@@ -6,6 +6,7 @@ import { Timer } from "./timer/timer.js";
 import { APU } from "./apu/apu.js";
 import { Cartridge } from "./cartridge/cartridge.js";
 import { Joypad } from "./joypad/joypad.js";
+import { Serial } from "./serial/serial.js";
 
 export type { GameBoyModel };
 
@@ -24,6 +25,7 @@ export class GameBoy {
   readonly apu: APU;
   readonly cartridge: Cartridge;
   readonly joypad: Joypad;
+  readonly serial: Serial;
 
   private cycles = 0;
   private frameCount = 0;
@@ -35,6 +37,7 @@ export class GameBoy {
     this.joypad = new Joypad();
     this.apu = new APU({ model: this.model });
     this.ppu = new PPU({ model: this.model });
+    this.serial = new Serial();
     this.bus = new Bus({
       cartridge: this.cartridge,
       ppu: this.ppu,
@@ -42,6 +45,7 @@ export class GameBoy {
       apu: this.apu,
       joypad: this.joypad,
       model: this.model,
+      serial: this.serial,
     });
     this.cpu = new CPU({ bus: this.bus, model: this.model });
   }
@@ -58,6 +62,7 @@ export class GameBoy {
     this.timer.reset();
     this.apu.reset();
     this.joypad.reset();
+    this.serial.reset();
     this.cycles = 0;
     this.frameCount = 0;
   }
@@ -90,6 +95,10 @@ export class GameBoy {
 
   framebuffer(): Uint8Array {
     return this.ppu.framebuffer();
+  }
+
+  serialOutput(): string {
+    return this.serial.getOutput() || this.bus.getSerialOutput();
   }
 
   press(button: string): void {

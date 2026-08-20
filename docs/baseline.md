@@ -2,55 +2,91 @@
 
 > Per prompt §3 — must be reproducible, must list exact versions, must not claim victory without evidence.
 
-**Status:** INITIAL SCAFFOLD — no real runs yet. This template defines the fields to be filled in Phase 2.
+**Status:** PHASE 2b — accuracy harness wired (real evaluator, CPU still stub → 0% expected). See STATUS.md.
 
 ## Snapshot
-- **Date:** 2026-08-20T17:00:00Z (BST)
-- **Commit:** `pocketwright@scaffold` (git rev-parse HEAD → fill after first commit)
+- **Date:** 2026-08-20T16:30:00Z (BST)
+- **Commit:** `2364f61` (Phase 2b evaluator) — `git rev-parse HEAD` after commit
 - **Machine:** Hatch VM — Linux 5.x x86_64, 2 vCPU, 4 GiB (non-final, benchmarks require bare-metal macOS/Linux)
 - **OS versions for final:**
   - macOS 14.x Sonoma arm64 — Apple M2
   - Ubuntu 22.04 x86_64 — Intel i7-12700 / Ryzen 5800
   - Windows 11 fallback where emulator requires it (BGB, Emulicious)
-- **Node:** 18.19.1 (with bun 1.3.10 providing pnpm 9.12.3)
+- **Node:** 18.19.1 (with bun 1.3.10 providing pnpm 9.12.3, tsx 4.19.1)
 - **Browser list for real-time test:** Chrome 126+, Firefox 126+, Safari 17.5+, Mobile Safari iOS 17.5
 
 ## Upstream Commits / Versions
 
 This section must be machine-verifiable. Use `git -C tools/shootout-reference rev-parse HEAD` etc.
 
+Current fetched (2026-08-20 `pnpm fetch-roms --clean`):
+
 ```
-GBEmulatorShootout (energeticbark/gbemulatorshootout): <rev> @ 2026-?? — https://github.com/energeticbark/gbemulatorshootout
+GBEmulatorShootout (energeticbark/gbemulatorshootout): <rev from tools/shootout-reference/.git> — https://github.com/energeticbark/gbemulatorshootout
+Test suites (tests/roms/ manifests):
+  Blargg (retrio/gb-test-roms): c240dd7d @ 2026-08-20 — 58 ROMs — https://github.com/retrio/gb-test-roms
+  Mooneye (Gekkio/mooneye-test-suite): 31510e12 — source-only (requires RGBDS build), 0 prebuilt ROMs — fallback via shootout-reference/testroms/mooneye/ (112 ROMs)
+  SameSuite (LIJI32/SameSuite): f15645fb — source-only, needs make — fallback via same mechanism
+  WilbertPol (wilbertpol/mooneye-gb): b78dd21f — Rust project, ROMs not prebuilt
+  Mealybug Tearoom (mattcurrie/mealybug-tearoom-tests): 70e88fb9 — zip contains 32+ PPU ROMs, fallback PNGs in tools/
+  Acid2 (mattcurrie/dmg-acid2, cgb-acid2, cgb-acid-hell): 8a98ce73, 04c6ca40, 107b7c5a — PNG refs only, need build for .gb
+  c-sp/gameboy-test-roms aggregate: f8c3da84 (source) + release asset optional
+  Gambatte core (pokemon-speedrunning/gambatte-core): 5a41a68c — tests only, GPL-2.0
+
 SameBoy (LIJI32/SameBoy): <version or rev> — reference oracle, MIT
 mGBA (mgba-emu/mgba): <version> — MPL-2.0
-Gambatte (pokemon-speedrunning/gambatte-core if upstream not public): <rev>
+Gambatte (pokemon-speedrunning/gambatte-core): <rev>
 PyBoy (Baekalfen/PyBoy): <version>
 BGB (beetroot): <version> — Windows only, run via Wine/VM
 Emulicious: <version>
-
-Test suites (via GBEmulatorShootout/testroms + c-sp/gameboy-test-roms):
-  Blargg (retrio/gb-test-roms): <rev>
-  Mooneye (Gekkio/mooneye-test-suite): <rev>
-  SameSuite (LIJI32/SameSuite): <rev>
-  Wilbert Pol (wilbertpol/mooneye-gb): <rev>
-  Mealybug Tearoom (mattcurrie/mealybug-tearoom-tests): <rev>
-  Acid2 (mattcurrie/dmg-acid2, cgb-acid2, cgb-acid-hell): <rev>
-  MBC3 RTC (aaaaaa123456789/rtc3test): <rev>
-  Bully/Strikethrough (Ashiepaws/Hacktix): <rev>
-  CasualPokePlayer (CasualPokePlayer/test-roms): <rev>
-  AGE (c-sp/age-test-roms): <rev>
-  GBMicrotest (aappleby/GBMicrotest): <rev>
 ```
 
-Fetch procedure (legal, no boot ROMs):
+Fetch procedure (legal, no boot ROMs, no commercial ROMs):
 
 ```bash
-mkdir -p tests/roms
-cd tools/shootout-reference
-python -m pip install -r requirements-core.txt
-python main.py --dump-tests-json
-python main.py --dump-emulators-json
-# ROMs auto-fetched via testroms/ scripts — check licence per suite, none committed unless MIT/PublicDomain
+# 1. Primary — typed TS fetcher (offline-safe)
+pnpm fetch-roms            # shallow clones into /tmp/pocketwright-roms/<suite>,
+                           # copies *.gb/*.gbc into tests/roms/<suite>/,
+                           # writes tests/roms/<suite>/manifest.json with {suite, repo, commit, roms: [{path, sha1, model, license}]}
+
+pnpm fetch-roms --clean    # re-clone
+
+# 2. Fallback — shootout-reference already ships prebuilt ROMs for many suites
+ls tools/shootout-reference/testroms/blargg/cpu_instrs/
+ls tools/shootout-reference/testroms/mooneye/acceptance/
+ls tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/
+
+# 3. Harness discovers both
+pnpm test:accuracy                        # finds tests/roms/** plus tools/shootout-reference/testroms/**,
+                                          # 292 ROMs in current env (blargg 52, mooneye 112, etc)
+pnpm test:accuracy -- --json > metrics/current.json
+cp metrics/current.json metrics/history/$(date -u +%Y-%m-%dT%H%MZ)-$(git rev-parse --short HEAD).json
+
+# 4. Build source-only suites if you have RGBDS
+# Mooneye
+cd /tmp/pocketwright-roms/mooneye && make
+# SameSuite
+cd /tmp/pocketwright-roms/samesuite && make
+# Acid
+cd /tmp/pocketwright-roms/dmg-acid2 && make
+
+# 5. c-sp aggregate release (optional)
+# fetch-roms attempts curl of GitHub releases v7.0 tarball if network available
+
+# 6. No boot ROMs / no commercial ROMs ever committed
+```
+
+Manifest format (`tests/roms/<suite>/manifest.json`):
+
+```json
+{
+  "suite": "blargg",
+  "repo": "https://github.com/retrio/gb-test-roms",
+  "commit": "c240dd7d...",
+  "date": "2026-08-20T...",
+  "license": "Mixed permissive",
+  "roms": [{ "path": "cpu_instrs/individual/01-special.gb", "sha1": "...", "model": "DMG", "license": "Mixed" }]
+}
 ```
 
 ## Competitive Landscape (as of 2026-08-20 research)

@@ -16,6 +16,7 @@
     "typecheck": "pnpm -r typecheck",
     "lint": "pnpm -r lint",
     "test": "pnpm -r test",
+    "fetch-roms": "tsx tools/fetch-roms.ts",
     "test:accuracy": "pnpm --filter @pocketwright/core test:accuracy",
     "test:accuracy:json": "pnpm --filter @pocketwright/core test:accuracy -- --json",
     "benchmark": "pnpm --filter @pocketwright/core benchmark",
@@ -23,8 +24,10 @@
     "format": "prettier --write ."
   },
   "devDependencies": {
-    "typescript": "^5.6.3",
+    "@types/node": "^26.2.0",
     "prettier": "^3.4.2",
+    "tsx": "^4.19.1",
+    "typescript": "^5.6.3",
     "vitest": "^2.1.8"
   }
 }

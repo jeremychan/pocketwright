@@ -1,11 +1,1 @@
-{
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "outDir": "dist",
-    "rootDir": "src",
-    "lib": ["ES2022", "DOM"],
-    "skipLibCheck": true
-  },
-  "include": ["src/**/*"],
-  "exclude": ["src/cli/**/*"]
-}
+{"compilerOptions":{"lib":["ES2022","DOM"],"moduleResolution":"Bundler","outDir":"dist","rootDir":"src","skipLibCheck":true,"types":["node"]},"exclude":["src/cli/**/*"],"extends":"../../tsconfig.base.json","include":["src/**/*"]}
