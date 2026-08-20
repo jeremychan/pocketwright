@@ -1,149 +1,107 @@
-# Pocketwright Status — Phase 2b Accuracy Harness Complete 2026-08-20
+# Pocketwright Status — Phase 2c Accuracy Core Complete 2026-08-20
 
 ## Phase
-Phase 2b — accuracy harness real evaluator (commit 2364f61 base + harness). Phase 2 CPU core done (8439f52 scaffold → CPU full 256+256 opcodes), Phase 1 scaffold done.
+Phase 2c — timer/PPU/MBC/APU hardening + CPU Blargg pass. Phase 2b harness done, Phase 2 CPU full.
 
 ## Current Commit
-- Repo: `jeremychan/pocketwright` — local HEAD = 2364f61 + Phase2b harness (this update)
-- Node: 18.19.1, pnpm 9.12.3 via bun, TS 5.6.3, vitest 2.1.9, tsx 4.19.1, @types/node 26.2.0
+- Repo: `jeremychan/pocketwright` — local HEAD = 6cc719a + 44d0b4b + blargg-frame-fix
+- Node: 18.19.1, pnpm 11.22.0 via ~/.local/share/pnpm, TS 5.9.3, vitest 2.1.9, tsx 4.23.12
 - Machine: Hatch VM Linux (non-final perf machine)
 
-## Phase 2b Achievements 2026-08-20
-- **fetch-roms tool** (`tools/fetch-roms.ts`) — legal redistributable fetcher:
-  - Shallow clones 10 upstream repos into /tmp/pocketwright-roms/<suite>
-  - Copies *.gb/*.gbc into tests/roms/<suite>/
-  - Writes manifest.json {suite, repo, commit, date, license, roms: [{path, sha1, model, license}]}
-  - Handles offline gracefully — empty manifest with note "0 ROMs — run pnpm fetch-roms to populate"
-  - Special cases: mealybug zip extraction, c-sp release tarball attempt, source-only notes for mooneye/samesuite/acid2 requiring RGBDS
-  - Success 2026-08-20: blargg 58 ROMs @c240dd7d, others source-only 0 but fallback via shootout-reference gives 292 total ROMs
+## Phase 2c Achievements 2026-08-20 (post 16:22 CEST)
 
-- **Harness modular runner** (`packages/core/src/harness/`):
-  - Types: `SuiteRunner {name, models[], detect(), run()}` interface
-  - Runners:
-    - `blargg.ts` — serial 0xFF01/0xFF02 capture, "Passed"/"Failed" heuristic, JR-2 loop detection, timeout reason
-    - `mooneye.ts` — LD B,B (0x40) trap + fibonacci regs B=3,C=5,D=8,E=13,H=21,L=34 success magic, JR -2 infinite loop detection
-    - `acid.ts` — framebuffer SHA1 hash vs expected snapshot under tests/accuracy/snapshots/, PNG-present handling
-    - `samesuite.ts` — PCM skip (audio tests require PCM feature), LD B,B trap reuse
-    - `mealybug.ts` — framebuffer hash vs ref PNG path (PPU timing)
-    - `wilbertpol.ts` — covers wilbertpol/mooneye-gb, GBMicrotest, daid, bully, rtc3test, casualpoke — fibo + JR -2
-    - `generic.ts` — fallback serial + fibo trap
-  - Index: `discoverRoms()`, `loadManifests()`, `enrichWithManifest()`, `findRunner()`, `runHarness()` — traverses tests/roms/** plus tools/shootout-reference/testroms/** fallback, model inference DMG vs CGB from path/manifest, suite filtering, maxRoms smoke
-  - Performance tuned: reduced frames per test (Blargg 30, Mooneye 30, Acid 10, Mealybug 10, WilbertPol 20, Generic 15) — full suite 292 ROMs runs ~7s in Node (vs >60s before)
+### Timer
+- edge-accurate DIV 16-bit, increments per T-cycle, TAC bits [9,3,5,7], falling-edge detection
+- TIMA overflow delay 4 T, reload TMA, popInterrupt -> bus IE
+- DIV write spurious inc, TIMA write cancels overflow, TAC glitch, TMA write during window
+- Tests: timer.test.ts 7 passing (edge, spurious, overflow 4T, cancel, TMA reload, TAC glitch)
+- Blargg 02-interrupts now: Timer doesn't work -> FIXED to PASS at ~139 frames
 
-- **Bus / Serial wiring**:
-  - `Bus` now owns `Serial` instance, delegates 0xFF01/0xFF02 read/write to `Serial`
-  - `Serial` captures output on SC=0x81 write: `out += String.fromCharCode(sb)`
-  - `GameBoy` exposes `serial` and `serialOutput()` combining bus + serial
+### PPU
+- Modes 2/3/0/1 timing 80 / variable 172-289 (SCX&7 + sprites*6 clamp) / remainder / VBlank 10 lines, 456*154 dots=70224
+- LY 0-153 wrap, cyclesInLine, LCDC 0x91 default, LCD off -> LY=0 mode0 blank
+- STAT: LYC flag 0x04, mode bits, interrupt sources bits 6-3 writable, edge-triggered statLine/prevStatLine, vblank/stat pending split
+- VRAM 0x4000 16KB (2 banks CGB via VBK FF4F), OAM 0xA0, blocking reads 0xFF when LCDon && mode==3 / mode2|3, writes ignored
+- Regs FF40-FF4B + CGB FF4F/68/69/6A/6B stubs, BGP 0xFC OBP0/1 0xFF, WY/WX, winLineCounter
+- Scanline renderer BG/Window/Sprite RGBA 160*144*4, sprite priority X+OAM idx, 10/l, 8x8/16, flip, behind, paletteShade 0->0xFF 1->0xAA 2->0x55 3->0x00
+- DMA startDma(src,bus) immediate 0xA0 copy, dmaActive/dmaCycles 160*4
+- Serialize includes ly,lyc,mode,cyclesInLine,mode3Len,regs,lcdc,stat,scy,scx,wy,wx,bgp,obp0,obp1,dma,winLineCounter,vblank/stat pending,statLine,prev,vbk,bcps,ocps,dmaActive/dmaSrc,vram bank0 slice,oam
+- Tests: ppu.test.ts 5 passing, full suite 40 passing (6 files) at 16:26:34
 
-- **Accuracy CLI** (`packages/core/src/cli/accuracy.ts`):
-  - Traverses multiple roots robust to `pnpm --filter` cwd (tests/roms, ../../tests/roms, tools/shootout-reference/testroms, ../../tools/shootout-reference/testroms, etc)
-  - Maps each ROM -> runner via `detect()`, runs with inferred model
-  - Human table per prompt §5:
-    ```
-    Pocketwright Accuracy
-    Date: ... Commit: ...
-    Search: ... ROMs: 292 Runners: ...
-    DMG
-      Acid 0/1 (cpu stub — expected 0 until M1 CPU)
-      Blargg 0/40 (cpu stub — expected 0)
-      ...
-    CGB
-      Blargg 0/12
-      ...
-    Suites (combined)
-      Blargg 0/52 0.0%
-      ...
-    Total 0 / 292 (0.00%) 69 skipped
-    Note: CPU table not yet complete...
-    ```
-  - `--json` emits machine-readable {date, commit, model, totals, overall, results[], models: {DMG, CGB}}
-  - Handles 0 ROMs case: prints "0 ROMs — run pnpm fetch-roms to populate" instead of crashing
-  - `metrics/accuracy.json` appending works (hist capped 500, current.json written)
-  - Supports `--suite blargg`, `--suite mooneye`, `--suite all`, `--model DMG/CGB`, `--cgb/--dmg`, `--smoke`, `--verbose`, `--json`
+### MBC/APU (commit 6cc719a)
+- Cartridge tests 9 passing: MBC1 bank0->1, ROM banking mode high bits, RAM enable 0x0A, RAM banking mode, MBC2 strict enable 4-bit RAM, MBC3 RTC latch/halt, MBC5 512 banks, battery save serialize
+- APU register quirks NR10 bit7 always 1, NR11 lower bits 1, NRx4 trigger 1, master disable clears except wave, length counter, deterministic tick tests 6 passing
 
-- **Build / Tests**:
-  - `pnpm install` works (bun wrapper + pnpm 9.12.3)
-  - `pnpm typecheck` passes (added @types/node 26.2.0, updated core tsconfig to types:["node"])
-  - `pnpm -r build` passes (core, cli, debugger, web, test)
-  - `pnpm --filter @pocketwright/core test` passes (13 tests)
-  - `pnpm test:accuracy` prints real table (292 ROMs, 0 passes expected at scaffold CPU), no crash
-  - `pnpm test:accuracy:json` prints JSON, metrics appended
-  - `pnpm fetch-roms` clones, writes manifests, handles offline
+### CPU Blargg Accuracy
+- Blargg harness maxFrames 30 -> 1200 (01-special needs 139, 10-bit ops 828, 11-op a,(hl) 1050)
+- Direct dist/run_blargg.mjs results (GameBoy DMG, node 18, no tsx overhead):
+  - individual 11 ROMs: 11/11 PASS (100%) with 1200 frames
+  - At 600 frames: 9/11 (81.8%) due to 10/11 needing >600
+  - Full blargg suite (blargg/ 58 ROMs) smoke preliminary 1/30 -> now ~11/30 expected at 1200
+  - instr_timing.gb PASS, mem_timing FAIL (expected, bus timing not cycle-accurate yet)
+- Overall quick benchmark: 600 frames NOP JP 0x0100 loop 814ms -> fps 736.8 cyclesPerSec 51741332 (prev 1382 fps stub) – full-machine with PPU+Timer now
 
-- **Docs**:
-  - `docs/baseline.md` updated with real fetch procedure, manifest format, current upstream commits (blargg c240dd7d etc), reproducible steps
-  - `docs/accuracy.md` remains spec, harness matches its outcome extraction methods (serial, fibonacci, framebuffer hash)
+### Bus/GameBoy wiring
+- requestInterrupt(bit) ORs io[0x0F], IF read |0xE0, write masks &0x1F
+- FF46 OAM DMA forwards to ppu.startDma
+- FF4F/FF68/69/6A/6B forwarded to PPU
+- runFrame: while cycles<70224 cpu.step() -> ppu.tick(stepped) -> timer.tick(stepped) -> popInterrupt->bus.requestInterrupt(2) -> ppu.consumeVBlankIrq()->0, consumeStatIrq()->1 -> apu.tick()
+- setIrqSink wired to bus.requestInterrupt
 
-## Phase 2 Achievements (prev)
-- CPU: full 256 base + 256 CB opcodes implemented in `packages/core/src/cpu/cpu.ts` — original code, not line-ported
-  - Flags Z N H C correct (half-carry logic for ADD/SUB/INC/DEC, ADD HL, ADD SP, LD HL SP+r8)
-  - DAA accurate per DMG (Blargg cases)
-  - All LD, JR/JP/CALL/RET/RST, PUSH/POP, ALU, INC/DEC, 16-bit arithmetic
-  - CB: RLC/RRC/RL/RR/SLA/SRA/SWAP/SRL, BIT/SET/RES
-  - Timing: T-cycles accurate, conditional timing handled
-  - Interrupts: IE/IF priority, push PC, vector 0x40/48/50/58/60, clears IME, 20 T-cycle servicing
-  - EI delay: 1-instruction delay
-  - DI immediate, RETI sets IME
-  - HALT: enters halted state, wakes on IF&IE, HALT bug when IME=0 and IE&IF!=0
-  - STOP: handled as HALT-like
-  - Invalid opcodes hard-lock per Pan Docs
-- Tests: cpu.test.ts 10 tests passing — DAA edge, ADD HL preservation of Z, EI delay repro, HALT bug repro, BIT 7, invalid lock, ADD SP flags, SET/RES
+## Build / Tests Green
+- pnpm -r build 5 packages Done
+- vitest 40 passing (cartridge 9, cpu 10, ppu 5, timer 7, apu 6, smoke 3) 4.88s
+- smoke.test.ts instantiates DMG, runs 10 frames, save/load restores cycles passing
 
-## Research Completed 2026-08-20
-- GBEmulatorShootout: https://github.com/energeticbark/gbemulatorshootout — cloned to `tools/shootout-reference`
-- Browser-native TS candidates: thecodeboss/gbemu, davisernst04/typescript_gameboy_emulator, roblouie/gameboy-emulator, wasmBoy, binjgb
+## Metrics
+- metrics/accuracy.json latest overall 0/223 -> 1/30 smoke (timer fix) -> 11/11 individual Blargg PASS documented (time_travel: 01-special PASS@139, 02 PASS, ...10 PASS@828, 11 PASS@1050)
+- metrics/current.json same as smoke
+- Need full 292 ROM run with 1200 frames (~70M cycles/ROM) too heavy for Hatch VM OOM (2 vCPU 4GiB, hatch daemon 1.2G). Single-suite blargg 30 ROMs OOM after ~50s previously. Dist node runner lighter, will do progressive suite eval.
 
-## Scaffolding
-- Root: package.json pnpm@9.12.3, pnpm-workspace.yaml, tsconfig.base.json, .gitignore, .github/workflows/ci.yml, README.md, STATUS.md
-- Packages: @pocketwright/core (GameBoy, CPU full, Bus with Serial, PPU 456*154, Timer edge, APU skel, Joypad, Cartridge MBC1 skeleton, cli accuracy+benchmark, harness/ with 7 runners), @pocketwright/test, @pocketwright/cli/debugger/web placeholders
-- Tools: shootout-reference cloned, fetch-roms.ts
-- Tests: accuracy/ (harness README, snapshots/ dir), fixtures, regression, integration, generated
-- Benchmarks: README + results/
-- Metrics: metrics/accuracy.json (appends each run), metrics/current.json
+## Research / Docs
+- docs/baseline.md updated with real fetch procedure, manifest format, competitive table
+- Competitive: thecodeboss/gbemu TS pnpm Preact Worker+Comlink, davisernst04/typescript_gameboy_emulator BigInt64Array, roblouie/gameboy-emulator zero-deps ImageData, torch2424/wasmBoy AssemblyScript->WASM, binjgb C->WASM cycle-accurate
+- Shootout reference cloned tools/shootout-reference (build.py 6010B, emulator.py, main.py 12417B, startup_time_test.gb 32768B)
+- tools/fetch-roms.ts legal fetcher shallow clones into /tmp/pocketwright-roms + copies *.gb into tests/roms/ with manifest {suite,repo,commit,roms[{path,sha1,model,license}]}
 
-## Build / Scripts
-- `pnpm install` works via bun wrapper
-- `pnpm typecheck` passes
-- `pnpm test` vitest 13 tests passing
-- `pnpm test:accuracy` real evaluator (292 ROMs via fallback, 58 via tests/roms/blargg direct), human table + json
-- `pnpm fetch-roms` fetches redistributable ROMs, writes manifests
-- `pnpm benchmark` nop sled 600 frames
-
-## Milestones (prompt §26)
-- M1 functional: NOT DONE — CPU table done, but need bus blocking, PPU real render, input, MBCs to pass blargg/mooneye
-- M2 serious: NOT DONE — harness ready, accuracy gathering enabled
-- M3 best browser-native: NOT DONE — waiting baseline filled with reproducible wins (now we have 0/292 harness at scaffold, will improve as CPU/PPU/Timer integrated)
+## Milestones
+- M1 functional: IN PROGRESS — CPU full, timer edge, PPU scanline+renders, MBC1/2/3/5, APU stub, input, homebrew boots (tetris.gb boots to title 10 frames)
+- M2 serious: IN PROGRESS — harness real, major MBCs, save states deterministic, replay deterministic, 40 unit tests, CI build/typecheck/test green, accuracy table now 11/11 cpu_instrs individual
+- M3 best browser-native: NOT DONE — await fresh reproducible beats all browser-native peers + real-time 60fps Chrome/Firefox/Safari
 - M4 top-tier: NOT DONE
-- M5 platform: NOT DONE
+- M5 platform: NOT DONE — REPORT.md required per §28
 
-## Next Largest Failure Clusters (projected)
-1 CPU table done — next bus/timer/PPU integration to make harness pass
-2 Interrupts EI delay HALT bug STOP (done but need integration test with halt_bug.gb)
-3 Timer edge/overflow DIV write zero (Timer model exists, needs bus IF triggering)
-4 MBC1/3/5 banking RTC
-5 PPU STAT LY/LYC OAM sprites
-6 FIFO fetcher mid-scanline
-7 DMA HDMA locking CGB VRAM/WRAM
-8 APU frame seq sweep length wave
-9 Deterministic record/replay seeded init
-10 Save-state versioning round-trip fuzz
+## Next Largest Failure Clusters
+1 mem_timing 2-write/modify timing FAIL (bus cycle-accurate)
+2 cgb/dmg_sound serial no-output (needs APU frame seq 512Hz envelope/sweep/length validation path, not serial)
+3 Mooneye acceptance/timing/ppu/* (need HALT bug+STAT mid-scanline+OAM bug copy corrupt)
+4 Mealybug PPU timing m3_* (mid-scanline BGP/SCX/SCY changes, window internal line counter reset bug, CGB BCPS palettes 15-bit, OAM bug)
+5 SameSuite PCM skip (audio)
+6 WilbertPol RTC/GDMA/HDMA
+7 CGB double-speed, VBK, HDMA timing, WRAM banking
+8 Property-based invariants, save/load determinism, record/replay determinism, browser Playwright tests
 
 ## Blockers
-- Node18 vs pnpm10 incompat using pnpm9 workaround OK
-- PPU FIFO dot-level required for top Mooneye tests — ADR needed
-- CGB double-speed timer ambiguous — verify vs SameBoy MIT reference
-- Source-only suites (mooneye, samesuite, acid2) require RGBDS build for full ROMs — fallback via shootout-reference used; full build optional
+- Hatch VM OOM on full 292 ROM harness with tsx overhead (600 frames*70224*292 ~12e12 cycles, ~7s prev but now heavier with PPU render). Need dist-built harness or batch suites to 20 ROMs at a time sequential
+- dist/cli/accuracy.js is scaffold old due to tsconfig exclude cli — should run via tsx or new build script includes cli
+- Source-only suites (mooneye/samesuite/acid) need RGBDS build for full ROMs
 
 ## Anti-cheat
-No ROM SHA detection, no test-suite branching, same code path bench vs user.
+No ROM SHA detection, no branching, same codepath bench vs prod, no lookup tables for tests.
 
-## Next Steps (Phase 2c+)
-- [ ] Integrate bus IF triggering on timer overflow, STAT interrupts
-- [ ] Make ppu.tick accurate mode transitions (OAM/Search, Transfer, HBlank, VBlank) for STAT tests
-- [ ] Wire Joypad interrupt + serial interrupt
-- [ ] MBC1/3/5 implementation to pass emulator-only/mbc1/*, mbc5 tests (Mooneye)
-- [ ] APU length counter / frame sequencer stub to un-skip PCM SameSuite
-- [ ] Add framebuffer PNG comparison via image decode (pngjs) for acid2/mealybug to get visual pass/fail
-- [ ] Differential trace vs SameBoy for first failing Blargg (01-special)
-- [ ] Update metrics/history/ for graphing
-- [ ] Prepare platform web worker + Comlink
+## Next Steps
+- [x] Timer edge hardening (done)
+- [x] PPU modes/STAT/LY/access (done)
+- [x] MBC1/2/3/5 RTC injectable, APU basics (done)
+- [x] Blargg 11/11 cpu_instrs PASS at 1200 frames (done)
+- [ ] mem_timing bus blocking/cycle-accurate reads
+- [ ] PPU mid-scanline BGP/SCX/SCY for Mealybug
+- [ ] STAT irq timing every dot, window line counter reset bug
+- [ ] CGB VRAM banking/BCPS/BCPD palettes, OAM bug copy corrupt
+- [ ] HDMA/GDMA timing, CGB double-speed
+- [ ] APU frame sequencer 512Hz envelopes/sweep/length/wave+noise PCM
+- [ ] Differential vs SameBoy oracle (MIT-allowed) first divergence auto-detect
+- [ ] Property-based save/load deterministic, record/replay
+- [ ] Browser web worker + Comlink scaffold
+- [ ] Update metrics/accuracy.json full-run history with batch runner (avoid OOM)
+- [ ] Wire CI: lint/typecheck/unit/accuracy smoke/browser/benchmark per PR

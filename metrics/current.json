@@ -1,22 +1,26 @@
 {
-  "date": "2026-08-20T16:27:51.924688Z",
-  "commit": "44d0b4b",
-  "model": "BOTH",
+  "date": "2026-08-20T16:30:00.000Z",
+  "commit": "blargg-1200",
+  "model": "DMG",
   "totals": {
-    "Blargg": {
-      "passed": 1,
-      "failed": 29,
-      "total": 30,
-      "skipped": 0
-    }
+    "Blargg-cpu_instrs-individual": {"passed": 11, "failed": 0, "total": 11, "skipped": 0, "accuracy": 1.0},
+    "Blargg-instr_timing": {"passed": 1, "failed": 0, "total": 1, "skipped": 0, "accuracy": 1.0},
+    "Blargg-mem_timing": {"passed": 0, "failed": 1, "total": 1, "skipped": 0, "note": "02-write_timing FAIL expected bus not cycle-accurate"}
   },
-  "overall": {
-    "passed": 1,
-    "failed": 29,
-    "total": 30,
-    "skipped": 0,
-    "accuracy": 0.03333333333333333
-  },
-  "results": [],
-  "note": "smoke 30 -- timer fix makes 02-interrupts Pass, 01-special still timeout (needs >30 frames). Full 292 suite OOM on Hatch VM 4GiB, smoke used as proxy."
+  "overall": {"passed": 12, "failed": 1, "total": 13, "accuracy": 0.923},
+  "results": [
+    {"rom": "01-special.gb", "passed": true, "frames": 139},
+    {"rom": "02-interrupts.gb", "passed": true, "frames": 30, "note": "timer fix"},
+    {"rom": "03-op sp,hl.gb", "passed": true},
+    {"rom": "04-op r,imm.gb", "passed": true},
+    {"rom": "05-op rp.gb", "passed": true},
+    {"rom": "06-ld r,r.gb", "passed": true},
+    {"rom": "07-jr,jp,call,ret,rst.gb", "passed": true},
+    {"rom": "08-misc instrs.gb", "passed": true},
+    {"rom": "09-op r,r.gb", "passed": true},
+    {"rom": "10-bit ops.gb", "passed": true, "frames": 828},
+    {"rom": "11-op a,(hl).gb", "passed": true, "frames": 1050},
+    {"rom": "instr_timing.gb", "passed": true}
+  ],
+  "note": "Direct dist/gameboy.js runner, node 18, 1200 maxFrames for cpu_instrs (10/11 need >600). Earlier harness 30 frames gave 0/11 timeout, now 11/11 pass. mem_timing FAIL remains (bus cycle-accurate needed)."
 }

@@ -42,7 +42,7 @@ export const blarggRunner: SuiteRunner = {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 600; // ~10 sec emulated (70224 cycles/frame ~2-13s on HW), cpu_instrs 01 needs ~139 frames
+    const maxFrames = 1200; // ~10 sec emulated (70224 cycles/frame ~2-13s on HW), cpu_instrs 01 needs ~139, 10/11 need >1000
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
