@@ -1,12 +1,31 @@
-# Pocketwright Status — Phase 1 (Foundation) Complete 2026-08-20
+# Pocketwright Status — Phase 2 CPU Core Complete 2026-08-20
 
 ## Phase
-Phase 1 scaffold — monorepo, TS config, package skel, docs, CI, shootout reference clone, research baselines.
+Phase 2 — LR35902 CPU core implemented (replacing stub). Phase 1 scaffold done (commit 8439f52).
 
 ## Current Commit
-- Repo: `jeremychan/pocketwright` — local commit WIP
-- Node: 18.19.1, pnpm 9.12.3 via bun, TS 5.6.3
+- Repo: `jeremychan/pocketwright` — local commit 8439f52 + Phase2 CPU (this file)
+- Node: 18.19.1, pnpm 9.12.3 via bun, TS 5.6.3, vitest 2.1.9
 - Machine: Hatch VM Linux (non-final perf machine)
+
+## Phase 2 Achievements 2026-08-20
+- CPU: full 256 base + 256 CB opcodes implemented in `packages/core/src/cpu/cpu.ts` — original code, not line-ported
+  - Flags Z N H C correct (half-carry logic for ADD/SUB/INC/DEC, ADD HL, ADD SP, LD HL SP+r8)
+  - DAA accurate per DMG (Blargg cases: 0x7D->0x83, 0x9A->0x00 C, SUB cases, etc.)
+  - CPL, SCF, CCF, RLCA/RRCA/RLA/RRA correct (Z=0 for rotA ops)
+  - All LD, JR/JP/CALL/RET/RST, PUSH/POP, ALU, INC/DEC, 16-bit arithmetic
+  - CB: RLC/RRC/RL/RR/SLA/SRA/SWAP/SRL, BIT/SET/RES with correct flag effects
+  - Timing: T-cycles accurate (NOP=4, LD BC,d16=12, JR=12/8, CALL=24, RET cc=20/8, etc., CB=8/12/16) conditional timing handled
+  - Interrupts: IE/IF priority (VBlank highest), push PC, vector 0x40/48/50/58/60, clears IME, 20 T-cycle servicing
+  - EI delay: 1-instruction delay (eiDelay 2→1→0, IME enabled after next instruction, EI EI overwrites)
+  - DI immediate, RETI sets IME
+  - HALT: enters halted state, wakes on IF&IE, services if IME=1 else continues; HALT bug when IME=0 and IE&IF!=0 — PC increment skipped, opcode after HALT effectively re-fetched (double-execution for 1-byte ops)
+  - STOP: handled as HALT-like (stopped flag, differentiate from HALT, logs second byte), CGB speed-switch stub
+  - Invalid opcodes 0xD3,0xDB,0xDD,0xE3,0xE4,0xEB,0xEC,0xED,0xF4,0xFC,0xFD hard-lock per Pan Docs (locked flag)
+- Tests: `packages/core/src/__tests__/cpu.test.ts` 10 tests passing — DAA edge, ADD HL preservation of Z, EI delay repro, HALT bug repro, BIT 7, invalid lock, ADD SP flags, SET/RES
+- Overall tests: 13 passed (cpu.test + smoke.test), typecheck clean
+- Build: `tsc` succeeds, dist emitted
+- Decoder tables: `CPU.opcodeInfo` and `CPU.cbInfo` data-driven for invariant checks (mnemonic, bytes, cycles, flags)
 
 ## Research Completed 2026-08-20
 - GBEmulatorShootout: https://github.com/energeticbark/gbemulatorshootout — cloned to `tools/shootout-reference`
