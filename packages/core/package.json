@@ -1,0 +1,28 @@
+{
+  "name": "@pocketwright/core",
+  "version": "0.1.0",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:accuracy": "tsx src/cli/accuracy.ts",
+    "benchmark": "tsx src/cli/benchmark.ts",
+    "dev": "vitest --watch"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "tsx": "^4.19.1",
+    "vitest": "^2.1.8",
+    "typescript": "^5.6.3"
+  }
+}

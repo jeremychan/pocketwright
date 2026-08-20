@@ -1,0 +1,30 @@
+{
+  "name": "pocketwright",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Pocketwright: Playwright for Game Boy ROMs — accurate browser-native GB/GBC emulator and testing platform",
+  "type": "module",
+  "packageManager": "pnpm@9.12.3",
+  "engines": {
+    "node": ">=18"
+  },
+  "workspaces": [
+    "packages/*"
+  ],
+  "scripts": {
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "lint": "pnpm -r lint",
+    "test": "pnpm -r test",
+    "test:accuracy": "pnpm --filter @pocketwright/core test:accuracy",
+    "test:accuracy:json": "pnpm --filter @pocketwright/core test:accuracy -- --json",
+    "benchmark": "pnpm --filter @pocketwright/core benchmark",
+    "dev:web": "pnpm --filter @pocketwright/web dev",
+    "format": "prettier --write ."
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "prettier": "^3.4.2",
+    "vitest": "^2.1.8"
+  }
+}

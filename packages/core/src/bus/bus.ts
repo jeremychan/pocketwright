@@ -1,0 +1,86 @@
+export class Bus {
+  private cartridge: any;
+  private ppu: any;
+  private timer: any;
+  private apu: any;
+  private joypad: any;
+  private model: string;
+  private vram = new Uint8Array(0x4000); // 16KB max, CGB 2 banks
+  private wram = new Uint8Array(0x8000);
+  private hram = new Uint8Array(0x7f);
+  private io = new Uint8Array(0x80);
+
+  constructor(opts: { cartridge: any; ppu: any; timer: any; apu: any; joypad: any; model: string }) {
+    this.cartridge = opts.cartridge;
+    this.ppu = opts.ppu;
+    this.timer = opts.timer;
+    this.apu = opts.apu;
+    this.joypad = opts.joypad;
+    this.model = opts.model;
+  }
+
+  reset(): void {
+    this.vram.fill(0); this.wram.fill(0); this.hram.fill(0); this.io.fill(0);
+  }
+
+  read8(addr: number): number {
+    if (addr < 0x8000) return this.cartridge.readRom(addr);
+    if (addr < 0xa000) return this.ppu.readVram(addr - 0x8000);
+    if (addr < 0xc000) return this.cartridge.readRam(addr);
+    if (addr < 0xe000) return this.wram[addr - 0xc000];
+    if (addr < 0xfe00) return this.wram[addr - 0xe000]; // echo
+    if (addr < 0xfea0) return this.ppu.readOam(addr - 0xfe00);
+    if (addr < 0xff00) return 0xff; // unusable
+    if (addr < 0xff80) return this.readIo(addr);
+    if (addr < 0xffff) return this.hram[addr - 0xff80];
+    return this.io[0x4f] ?? 0; // IE
+  }
+
+  write8(addr: number, v: number): void {
+    v &= 0xff;
+    if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
+    if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
+    if (addr < 0xc000) { this.cartridge.writeRam(addr, v); return; }
+    if (addr < 0xe000) { this.wram[addr - 0xc000] = v; return; }
+    if (addr < 0xfe00) { this.wram[addr - 0xe000] = v; return; }
+    if (addr < 0xfea0) { this.ppu.writeOam(addr - 0xfe00, v); return; }
+    if (addr < 0xff00) return;
+    if (addr < 0xff80) { this.writeIo(addr, v); return; }
+    if (addr < 0xffff) { this.hram[addr - 0xff80] = v; return; }
+    this.io[0x4f] = v;
+  }
+
+  private readIo(addr: number): number {
+    switch (addr) {
+      case 0xff00: return this.joypad.read();
+      case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
+      case 0xff0f: return this.io[addr - 0xff00] ?? 0xe0;
+      default: {
+        if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
+        if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
+        return this.io[addr - 0xff00] ?? 0xff;
+      }
+    }
+  }
+
+  private writeIo(addr: number, v: number): void {
+    switch (addr) {
+      case 0xff00: this.joypad.write(v); break;
+      case 0xff04: case 0xff05: case 0xff06: case 0xff07: this.timer.write(addr, v); break;
+      case 0xff0f: this.io[addr - 0xff00] = v; break;
+      default: {
+        if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.write(addr, v); break; }
+        if (addr >= 0xff40 && addr <= 0xff4b) { this.ppu.writeReg(addr, v); break; }
+        this.io[addr - 0xff00] = v;
+      }
+    }
+  }
+
+  serialize(): unknown { return { vram: Array.from(this.vram), wram: Array.from(this.wram), hram: Array.from(this.hram), io: Array.from(this.io) }; }
+  deserialize(s: any): void {
+    if (s.vram) this.vram.set(s.vram);
+    if (s.wram) this.wram.set(s.wram);
+    if (s.hram) this.hram.set(s.hram);
+    if (s.io) this.io.set(s.io);
+  }
+}

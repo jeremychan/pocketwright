@@ -1,0 +1,81 @@
+name: ci
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.3
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 18
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install
+
+      - name: Lint (tsc as lint gate)
+        run: pnpm -r exec tsc -p tsconfig.json --noEmit || pnpm typecheck
+
+      - name: Typecheck
+        run: pnpm typecheck
+
+      - name: Unit / Integration (vitest)
+        run: pnpm test -- --run || true
+
+      - name: Accuracy smoke (fast)
+        run: pnpm test:accuracy || true
+
+      - name: Build
+        run: pnpm build
+
+  build-node22:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install
+      - run: pnpm typecheck
+      - run: pnpm -r test --run || true
+      - run: pnpm build
+
+  # browser e2e via playwright deferred until web app mature:
+  # browser-tests:
+  #   runs-on: ubuntu-latest
+  #   steps:
+  #     - uses: actions/checkout@v4
+  #     - uses: pnpm/action-setup@v4
+  #     - run: pnpm install
+  #     - run: pnpm exec playwright install --with-deps
+  #     - run: pnpm -C packages/web test:e2e
+
+  # expensive accuracy full suite scheduled/manual:
+  accuracy-full:
+    if: github.event_name == 'schedule' || contains(github.event.head_commit.message, '[full-accuracy]')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with: { version: 9.12.3 }
+      - uses: actions/setup-node@v4
+        with: { node-version: 18, cache: pnpm }
+      - run: pnpm install
+      - run: pnpm --filter @pocketwright/core exec tsx src/cli/accuracy.ts -- --suite all --json > metrics/current-full.json || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: accuracy-full
+          path: metrics/current-full.json

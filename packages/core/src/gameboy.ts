@@ -1,0 +1,147 @@
+import type { GameBoyModel, SerializedState } from "./types/index.js";
+import { CPU } from "./cpu/cpu.js";
+import { Bus } from "./bus/bus.js";
+import { PPU } from "./ppu/ppu.js";
+import { Timer } from "./timer/timer.js";
+import { APU } from "./apu/apu.js";
+import { Cartridge } from "./cartridge/cartridge.js";
+import { Joypad } from "./joypad/joypad.js";
+
+export type { GameBoyModel };
+
+export interface GameBoyOptions {
+  model?: GameBoyModel;
+  bootRom?: Uint8Array | null;
+  seed?: number;
+}
+
+export class GameBoy {
+  readonly model: GameBoyModel;
+  readonly cpu: CPU;
+  readonly bus: Bus;
+  readonly ppu: PPU;
+  readonly timer: Timer;
+  readonly apu: APU;
+  readonly cartridge: Cartridge;
+  readonly joypad: Joypad;
+
+  private cycles = 0;
+  private frameCount = 0;
+
+  constructor(opts: GameBoyOptions = {}) {
+    this.model = opts.model ?? "DMG";
+    this.cartridge = new Cartridge();
+    this.timer = new Timer();
+    this.joypad = new Joypad();
+    this.apu = new APU({ model: this.model });
+    this.ppu = new PPU({ model: this.model });
+    this.bus = new Bus({
+      cartridge: this.cartridge,
+      ppu: this.ppu,
+      timer: this.timer,
+      apu: this.apu,
+      joypad: this.joypad,
+      model: this.model,
+    });
+    this.cpu = new CPU({ bus: this.bus, model: this.model });
+  }
+
+  async loadRom(rom: Uint8Array): Promise<void> {
+    this.cartridge.load(rom);
+    this.reset();
+  }
+
+  reset(): void {
+    this.cpu.reset();
+    this.bus.reset();
+    this.ppu.reset();
+    this.timer.reset();
+    this.apu.reset();
+    this.joypad.reset();
+    this.cycles = 0;
+    this.frameCount = 0;
+  }
+
+  // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
+  runFrame(): void {
+    const targetCycles = this.cycles + 70224;
+    while (this.cycles < targetCycles) {
+      const stepped = this.cpu.step();
+      // PPU, timer, APU tick by cycles
+      this.ppu.tick(stepped);
+      this.timer.tick(stepped);
+      this.apu.tick(stepped);
+      this.cycles += stepped;
+    }
+    this.frameCount++;
+  }
+
+  runFrames(n: number): void {
+    for (let i = 0; i < n; i++) this.runFrame();
+  }
+
+  runUntil(predicate: (gb: GameBoy) => boolean, maxFrames = 60_000): boolean {
+    for (let i = 0; i < maxFrames; i++) {
+      if (predicate(this)) return true;
+      this.runFrame();
+    }
+    return false;
+  }
+
+  framebuffer(): Uint8Array {
+    return this.ppu.framebuffer();
+  }
+
+  press(button: string): void {
+    this.joypad.press(button);
+  }
+
+  release(button: string): void {
+    this.joypad.release(button);
+  }
+
+  saveState(): SerializedState {
+    return {
+      version: 1,
+      model: this.model,
+      cpu: this.cpu.serialize(),
+      bus: this.bus.serialize(),
+      ppu: this.ppu.serialize(),
+      timer: this.timer.serialize(),
+      apu: this.apu.serialize(),
+      cartridge: this.cartridge.serialize(),
+      joypad: this.joypad.serialize(),
+      cycles: this.cycles,
+    };
+  }
+
+  loadState(state: SerializedState): void {
+    if (state.model !== this.model) throw new Error("Model mismatch in save state");
+    this.cpu.deserialize(state.cpu);
+    this.bus.deserialize(state.bus);
+    this.ppu.deserialize(state.ppu);
+    this.timer.deserialize(state.timer);
+    this.apu.deserialize(state.apu);
+    this.cartridge.deserialize(state.cartridge);
+    this.joypad.deserialize(state.joypad);
+    this.cycles = state.cycles;
+  }
+
+  async record(fn: (gb: GameBoy) => Promise<void> | void): Promise<unknown> {
+    // Deterministic recording stub — real impl records inputs + seed
+    const rec: any = { seed: 0, model: this.model, startState: this.saveState(), actions: [] };
+    await fn(this);
+    rec.endState = this.saveState();
+    rec.frameCount = this.frameCount;
+    return rec;
+  }
+
+  async replay(recording: any): Promise<void> {
+    if (recording.startState) this.loadState(recording.startState);
+    // Real impl would replay inputs; for now restore end state deterministically
+    if (recording.endState) this.loadState(recording.endState);
+  }
+
+  get cyclesCount(): number { return this.cycles; }
+  get frames(): number { return this.frameCount; }
+}
