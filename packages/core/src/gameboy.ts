@@ -69,6 +69,12 @@ export class GameBoy {
     this.serial.reset();
     this.cycles = 0;
     this.frameCount = 0;
+    // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
+    (this.cpu as any).setCycleCallback?.((c: number) => {
+      this.ppu.tick(c);
+      this.timer.tick(c);
+      this.apu.tick(c);
+    });
   }
 
   // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
@@ -76,9 +82,8 @@ export class GameBoy {
     const targetCycles = this.cycles + 70224;
     while (this.cycles < targetCycles) {
       const stepped = this.cpu.step();
-      // PPU, timer, APU tick by cycles
-      this.ppu.tick(stepped);
-      this.timer.tick(stepped);
+      // PPU/timer/APU already ticked inside CPU via onCycle per M-cycle.
+      // Handle interrupt requests after instruction to keep boundary timing
       if (this.timer.popInterrupt()) {
         this.bus.requestInterrupt(2);
       }
@@ -88,7 +93,6 @@ export class GameBoy {
       if ((this.ppu as any).consumeStatIrq?.()) {
         this.bus.requestInterrupt(1);
       }
-      this.apu.tick(stepped);
       this.cycles += stepped;
     }
     this.frameCount++;

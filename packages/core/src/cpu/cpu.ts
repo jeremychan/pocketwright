@@ -35,9 +35,18 @@ export class CPU {
   private eiDelay = 0; // 2 -> 1 -> 0 then IME enabled
   private haltBug = false;
   private locked = false; // invalid opcode hard-lock
+  private onCycle?: (cycles: number) => void;
+  private cyclesTickedInStep = 0;
 
   private bus: BusLike;
+  private rawBus: BusLike;
   private model: string;
+
+  setCycleCallback(cb?: (cycles: number) => void): void { this.onCycle = cb; }
+  private tick(cycles = 4): void {
+    this.cyclesTickedInStep += cycles;
+    if (this.onCycle) this.onCycle(cycles);
+  }
 
   // exposed for decoder tests
   static readonly opcodeInfo: OpInfo[] = (() => {
@@ -112,9 +121,25 @@ export class CPU {
     return arr;
   })();
 
-  constructor(opts: { bus: BusLike; model: string }) {
-    this.bus = opts.bus;
+  constructor(opts: { bus: BusLike; model: string; onCycle?: (cycles: number)=>void }) {
     this.model = opts.model;
+    this.onCycle = opts.onCycle;
+    // wrap bus so every read/write auto-ticks PPU/timer via callback
+    const raw = opts.bus;
+    this.rawBus = raw;
+    const that = this;
+    this.bus = {
+      read8(addr: number): number {
+        // tick before to reflect hardware where PPU/timer advance during M-cycle before bus access at ~T2
+        that.tick(4);
+        const v = raw.read8(addr) & 0xff;
+        return v;
+      },
+      write8(addr: number, v: number): void {
+        that.tick(4);
+        raw.write8(addr, v & 0xff);
+      }
+    };
   }
 
   reset(): void {
@@ -178,6 +203,13 @@ export class CPU {
 
   private readHL(): number { return this.bus.read8(this.getHL())&0xff; }
   private writeHL(v: number): void { this.bus.write8(this.getHL(), v&0xff); }
+
+  private read8At(addr: number): number {
+    return this.bus.read8(addr)&0xff;
+  }
+  private write8At(addr: number, v: number): void {
+    this.bus.write8(addr, v&0xff);
+  }
 
   private push16(v: number): void {
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
@@ -275,25 +307,38 @@ export class CPU {
   }
 
   step(): number {
+    // Reset per-step tick counter – wrapper increments on each bus access
+    this.cyclesTickedInStep = 0;
+
     // Hard lock (invalid opcode)
     if (this.locked) {
       // CPU does nothing, still tick timer at 4 T per step
+      if (this.cyclesTickedInStep < 4) this.tick(4 - this.cyclesTickedInStep);
       return 4;
     }
 
     // HALT handling
     if (this.halted) {
-      const ie = this.bus.read8(0xffff)&0xff;
-      const iff = this.bus.read8(0xff0f)&0xff;
+      const ie = this.rawBus.read8(0xffff)&0xff;
+      const iff = this.rawBus.read8(0xff0f)&0xff;
       const pending = (ie & iff) &0x1f;
       if (pending!==0) {
         // wake
         this.halted=false;
         this.stopped=false;
         if (this.ime) {
-          const svc = this.serviceInterrupt();
-          if (svc!==null) {
-            // EI delay handling after interrupt? IME now false, eiDelay cleared below.
+          // Service interrupt using the pending we just computed – avoid re-reading IE/IF to keep cycle count 20
+          let bit=0;
+          for (;bit<5;bit++) if (pending & (1<<bit)) break;
+          if (bit<5) {
+            this.ime=false;
+            this.push16(this.pc);
+            const newIF = (iff & (~(1<<bit))) &0xff;
+            this.bus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
+            this.pc = INT_VECTORS[bit] &0xffff;
+            const svc = 20;
+            const remaining = svc - this.cyclesTickedInStep;
+            if (remaining>0) this.tick(remaining);
             this.eiDelay=0;
             return svc;
           }
@@ -302,6 +347,8 @@ export class CPU {
         // fall through to fetch next instruction (will take normal cycles)
       } else {
         // remain halted, consume 4 T (1 M) and let timer/ppu advance
+        // HALT poll is internal, not 2 bus reads
+        this.tick(4);
         return 4;
       }
     }
@@ -312,6 +359,8 @@ export class CPU {
       if (intCycles!==null) {
         // after servicing, EI delay should be cleared and IME false
         this.eiDelay=0;
+        const remaining = intCycles - this.cyclesTickedInStep;
+        if (remaining>0) this.tick(remaining);
         return intCycles;
       }
     }
@@ -340,6 +389,9 @@ export class CPU {
         this.eiDelay--;
         if (this.eiDelay===0) this.ime=true;
       }
+      // Ensure total ticked equals 4 (fetch already ticked 4)
+      const remaining = 4 - this.cyclesTickedInStep;
+      if (remaining>0) this.tick(remaining);
       return 4;
     }
 
@@ -726,6 +778,15 @@ export class CPU {
 
     // Ensure F lower nibble always 0
     this.f &= 0xf0;
+
+    // Tick any remaining internal cycles not yet accounted via bus accesses
+    if (this.cyclesTickedInStep < cycles) {
+      this.tick(cycles - this.cyclesTickedInStep);
+    } else if (this.cyclesTickedInStep > cycles) {
+      // Over-ticked due to extra reads (e.g., halt wake) – should not happen for normal opcodes
+      // Clamp – we already ticked more than declared, keep as ticked
+      cycles = this.cyclesTickedInStep;
+    }
 
     // If PC increment was skipped due to HALT bug, we already left PC at opcode addr.
     // Need to ensure that for multi-byte instructions that fetched immediates, those fetches already advanced PC from that base but with off-by-one duplicate fetch.

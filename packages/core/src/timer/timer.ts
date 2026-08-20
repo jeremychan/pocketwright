@@ -16,7 +16,7 @@ export class Timer {
   private interruptPending = false;
 
   reset(): void {
-    this.div = 0xabcc;
+    this.div = 0x0000;
     this.tima = 0; this.tma = 0; this.tac = 0;
     this.prevAndResult = 0;
     this.timaOverflowDelay = 0;
