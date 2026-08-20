@@ -55,15 +55,21 @@ export class Bus {
     this.io[0x4f] = v;
   }
 
+  requestInterrupt(bit: number): void {
+    const cur = this.io[0x0f] ?? 0x00;
+    this.io[0x0f] = (cur | (1 << bit)) & 0xff;
+  }
+
   private readIo(addr: number): number {
     switch (addr) {
       case 0xff00: return this.joypad.read();
       case 0xff01: case 0xff02: return this.serial.read(addr);
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
-      case 0xff0f: return this.io[addr - 0xff00] ?? 0xe0;
+      case 0xff0f: return ((this.io[addr - 0xff00] ?? 0x00) | 0xe0) & 0xff;
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
+        if (addr === 0xff4f || addr === 0xff68 || addr === 0xff69 || addr === 0xff6a || addr === 0xff6b) return this.ppu.readReg(addr);
         return this.io[addr - 0xff00] ?? 0xff;
       }
     }
@@ -74,10 +80,18 @@ export class Bus {
       case 0xff00: this.joypad.write(v); break;
       case 0xff01: case 0xff02: this.serial.write(addr, v); break;
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: this.timer.write(addr, v); break;
-      case 0xff0f: this.io[addr - 0xff00] = v; break;
+      case 0xff0f: this.io[addr - 0xff00] = v & 0x1f; break;
+      case 0xff46: {
+        // OAM DMA
+        this.io[addr - 0xff00] = v;
+        this.ppu.writeReg?.(addr, v);
+        (this.ppu as any).startDma?.(v, { read8: (a:number)=> this.read8(a) });
+        break;
+      }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.write(addr, v); break; }
         if (addr >= 0xff40 && addr <= 0xff4b) { this.ppu.writeReg(addr, v); break; }
+        if (addr === 0xff4f || addr === 0xff68 || addr === 0xff69 || addr === 0xff6a || addr === 0xff6b) { this.ppu.writeReg(addr, v); break; }
         this.io[addr - 0xff00] = v;
       }
     }

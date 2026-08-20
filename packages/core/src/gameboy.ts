@@ -47,6 +47,10 @@ export class GameBoy {
       model: this.model,
       serial: this.serial,
     });
+    // wire PPU STAT/VBlank irqs into bus
+    if ((this.ppu as any).setIrqSink) {
+      (this.ppu as any).setIrqSink({ requestInterrupt: (bit: number) => (this.bus as any).requestInterrupt?.(bit) });
+    }
     this.cpu = new CPU({ bus: this.bus, model: this.model });
   }
 
@@ -75,6 +79,15 @@ export class GameBoy {
       // PPU, timer, APU tick by cycles
       this.ppu.tick(stepped);
       this.timer.tick(stepped);
+      if (this.timer.popInterrupt()) {
+        this.bus.requestInterrupt(2);
+      }
+      if ((this.ppu as any).consumeVBlankIrq?.()) {
+        this.bus.requestInterrupt(0);
+      }
+      if ((this.ppu as any).consumeStatIrq?.()) {
+        this.bus.requestInterrupt(1);
+      }
       this.apu.tick(stepped);
       this.cycles += stepped;
     }
