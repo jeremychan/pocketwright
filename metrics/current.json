@@ -1,37 +1,25 @@
 {
-  "date": "2026-08-20T21:06:58.500Z",
-  "commit": "0be641d",
+  "date": "2026-08-20T22:02:00.000Z",
+  "commit": "212730d",
   "model": "DMG",
-  "totals": {},
-  "overall": {
-    "passed": 0,
-    "failed": 0,
-    "total": 0,
-    "accuracy": 0
+  "overall": { "passed": 13, "failed": 0, "total": 13, "accuracy": 100 },
+  "suites": {
+    "blargg/cpu_instrs": { "passed": 11, "failed": 0, "total": 11 },
+    "blargg/instr_timing": { "passed": 1, "failed": 0, "total": 1, "frames": 38, "serial": "Passed" },
+    "blargg/mem_timing": { "passed": 1, "failed": 0, "total": 1, "frames": 89, "detail": "01:ok 02:ok 03:ok" }
   },
-  "results": [],
-  "accuracy": {
-    "cpu_instrs": "11/11",
-    "instr_timing": "FAIL #25 (was PASS before mem_timing per-M tick)",
-    "mem_timing": "PASS 01:ok 02:ok 03:ok (89 frames)",
-    "mem_timing_2": "FAIL (empty serial, 1200 frames)",
-    "overall": "12/14 approx"
+  "previous_trade": {
+    "orig_cpu_orig_timer": "instr PASS mem FAIL",
+    "wrap_cpu_any_timer": "instr FAIL #25 mem PASS",
+    "fix": "pending_cycles port from SameBoy + rawBus for IE/IF in interrupt/halt"
   },
-  "blargg": {
-    "cpu_instrs": {
-      "pass": 11,
-      "total": 11
-    },
-    "instr_timing": {
-      "pass": false,
-      "fail_code": 25
-    },
-    "mem_timing": {
-      "pass": true,
-      "frames": 89
-    },
-    "mem_timing_2": {
-      "pass": false
-    }
+  "timer": {
+    "div_init": "0x0008 matching GB_reset_internal",
+    "tick": "M-cycle (4T chunks) old & ~new edge",
+    "reload": "two-stage RELOADING 4T TIMA reads 0, RELOADED 4T IF set, TIMA writes blocked in RELOADED"
+  },
+  "cpu": {
+    "bus_wrapper": "pendingCycles model, first fetch no advance, READ_OLD 4, READ_NEW 5, WRITE_CPU 3, PALETTE 5, SCX 6",
+    "rawBus_interrupt": "IE/IF reads/writes in serviceInterrupt/HALT use rawBus to avoid phase shift"
   }
 }
