@@ -121,26 +121,74 @@ export class CPU {
     return arr;
   })();
 
+  private pendingCycles = 0;
+
   constructor(opts: { bus: BusLike; model: string; onCycle?: (cycles: number)=>void }) {
     this.model = opts.model;
     this.onCycle = opts.onCycle;
-    // wrap bus so every read/write auto-ticks PPU/timer via callback
+    // wrap bus to model SameBoy pending_cycles
     const raw = opts.bus;
     this.rawBus = raw;
     const that = this;
+    const isIO = (a:number)=> a>=0xFF00 && a<=0xFF7F;
+    const conflictDMG:any = {
+      0x0F: 'WRITE_CPU', // IF
+      0x41: 'STAT_DMG',
+      0x42: 'READ_NEW', // SCY
+      0x43: 'SCX_DMG', // SCX special 6
+      0x47: 'PALETTE_DMG',
+      0x48: 'PALETTE_DMG',
+      0x49: 'PALETTE_DMG',
+    };
     this.bus = {
       read8(addr: number): number {
-        // tick before to reflect hardware where PPU/timer advance during M-cycle before bus access at ~T2
-        that.tick(4);
-        const v = raw.read8(addr) & 0xff;
-        return v;
+        if (that.pendingCycles) {
+          that.tick(that.pendingCycles);
+        }
+        that.pendingCycles = 4;
+        return raw.read8(addr) & 0xff;
       },
       write8(addr: number, v: number): void {
-        that.tick(4);
+        // assert pending >0 in SameBoy - but opcode fetch ensures it
+        const off = addr & 0x7F;
+        const kind = isIO(addr)? (conflictDMG[off]||'READ_OLD') : 'READ_OLD';
+        if (kind==='READ_NEW') {
+          // advance pending-1
+          if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
+          else if (that.pendingCycles) that.tick(that.pendingCycles);
+          that.pendingCycles = 5;
+        } else if (kind==='WRITE_CPU') {
+          that.tick(that.pendingCycles+1);
+          that.pendingCycles = 3;
+        } else if (kind==='STAT_DMG') {
+          that.tick(that.pendingCycles);
+          that.pendingCycles = 3;
+          // STAT bug double write emulated via extra tick? simplified
+        } else if (kind==='PALETTE_DMG') {
+          const adv = Math.max(0, that.pendingCycles-2);
+          if (adv) that.tick(adv);
+          that.pendingCycles = 5;
+        } else if (kind==='SCX_DMG') {
+          const adv = Math.max(0, that.pendingCycles-2);
+          if (adv) that.tick(adv);
+          that.pendingCycles = 6;
+        } else {
+          // READ_OLD default
+          that.tick(that.pendingCycles);
+          that.pendingCycles = 4;
+        }
         raw.write8(addr, v & 0xff);
       }
     };
   }
+
+  private flushPending(): void {
+    if (this.pendingCycles) {
+      this.tick(this.pendingCycles);
+      this.pendingCycles = 0;
+    }
+  }
+
 
   reset(): void {
     this.pc = 0x0100;
@@ -281,8 +329,8 @@ export class CPU {
   private serviceInterrupt(): number | null {
     if (!this.ime) return null;
     if (this.eiDelay>0) return null; // EI delay blocks
-    const ie = this.bus.read8(0xffff)&0xff;
-    const iff = this.bus.read8(0xff0f)&0xff;
+    const ie = this.rawBus.read8(0xffff)&0xff;
+    const iff = this.rawBus.read8(0xff0f)&0xff;
     const pending = (ie & iff) &0x1f;
     if (pending===0) return null;
     // priority: lowest bit highest
@@ -296,11 +344,9 @@ export class CPU {
     this.stopped=false;
     // Push PC — 2 M-cycles already counted in 5-cycle total
     this.push16(this.pc);
-    // Clear IF bit
+    // Clear IF bit - use rawBus to avoid extra pending tick during interrupt service (matches SameBoy flush semantics)
     const newIF = (iff & (~(1<<bit))) &0xff;
-    // Preserve high bits as they read 111? Bus implementation stores raw; we write back with high bits forced to 1? We'll keep low bits only, high bits set to 0xE0? Simpler preserve high bits of current IF if present.
-    // Bus's IF high bits are always 1 when read (0xE0), but stored may contain them. We'll write newIF | (iff & 0xe0)
-    this.bus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
+    this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
     this.pc = INT_VECTORS[bit] &0xffff;
     // 20 T-cycles (5 M)
     return 20;
@@ -596,8 +642,8 @@ export class CPU {
       case 0x74: this.writeHL(this.h); cycles=8; break;
       case 0x75: this.writeHL(this.l); cycles=8; break;
       case 0x76: { // HALT
-        const ie=this.bus.read8(0xffff)&0xff;
-        const iff=this.bus.read8(0xff0f)&0xff;
+        const ie=this.rawBus.read8(0xffff)&0xff;
+        const iff=this.rawBus.read8(0xff0f)&0xff;
         const pending=(ie & iff)&0x1f;
         if (!this.ime && pending!==0) {
           // HALT bug
@@ -779,6 +825,11 @@ export class CPU {
     // Ensure F lower nibble always 0
     this.f &= 0xf0;
 
+    // SameBoy: flush pending cycles at end of instruction
+    if (this.pendingCycles) {
+      // Pending holds the last M's 4 T not yet advanced
+      this.flushPending();
+    }
     // Tick any remaining internal cycles not yet accounted via bus accesses
     if (this.cyclesTickedInStep < cycles) {
       this.tick(cycles - this.cyclesTickedInStep);
