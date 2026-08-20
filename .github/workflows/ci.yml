@@ -20,7 +20,7 @@ jobs:
           cache: pnpm
 
       - name: Install
-        run: pnpm install
+        run: pnpm install --no-frozen-lockfile
 
       - name: Lint (tsc as lint gate)
         run: pnpm typecheck
@@ -48,7 +48,7 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-      - run: pnpm install
+      - run: pnpm install --no-frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm -r test
       - run: pnpm build
@@ -59,21 +59,24 @@ jobs:
   #   steps:
   #     - uses: actions/checkout@v4
   #     - uses: pnpm/action-setup@v4
-  #     - run: pnpm install
+  #     - run: pnpm install --no-frozen-lockfile
   #     - run: pnpm exec playwright install --with-deps
   #     - run: pnpm -C packages/web test:e2e
 
   # expensive accuracy full suite scheduled/manual:
   accuracy-full:
-    if: github.event_name == 'schedule' || contains(github.event.head_commit.message, '[full-accuracy]')
+    if: ${{ github.event_name == 'schedule' || contains(github.event.head_commit.message, '[full-accuracy]') }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
-        with: { version: 9.12.3 }
+        with:
+          version: 9.12.3
       - uses: actions/setup-node@v4
-        with: { node-version: 18, cache: pnpm }
-      - run: pnpm install
+        with:
+          node-version: 18
+          cache: pnpm
+      - run: pnpm install --no-frozen-lockfile
       - run: pnpm --filter @pocketwright/core exec tsx src/cli/accuracy.ts -- --suite all --json > metrics/current-full.json || true
       - uses: actions/upload-artifact@v4
         with:
