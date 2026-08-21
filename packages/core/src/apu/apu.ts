@@ -269,7 +269,7 @@ export class APU {
         w.currentSampleByte = w.waveRam[byteIdx] ?? 0;
         w.waveAccessibleIdx = byteIdx;
         w.waveAccessible = true;
-        w.waveAccessWindow = 2;
+        w.waveAccessWindow = 1;
       }
     }
     const n = this.ch4;
@@ -296,15 +296,20 @@ export class APU {
   read(addr: number): number {
     if (addr >= 0xff30 && addr <= 0xff3f) {
       // Wave RAM read quirk: DMG vs CGB while active
-      // DMG: returns 0xFF when not accessible, currentSampleByte when accessible (2-cycle window)
-      // CGB: returns current sample byte (waveRam[sampleIdx/2])
+      // DMG: returns currentSampleByte when waveAccessible (1 T-cycle after sample advance), else 0xFF
+      // CGB: returns current sample byte
       if (this.ch3.enabled && this.ch3.dacEnabled) {
         if (this.model === 'CGB') {
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           return this.ch3.waveRam[idx] ?? 0xFF;
         } else {
           if (this.ch3.waveAccessible) {
-            return this.ch3.currentSampleByte ?? 0xFF;
+            const v = this.ch3.currentSampleByte ?? 0xFF;
+            // SameBoy: reading during just-read clears the flag? Actually bugged_read_countdown=2 then 1 then 0
+            // For DMG, after one successful read, subsequent reads in same window should be 0xFF
+            this.ch3.waveAccessible = false;
+            this.ch3.waveAccessWindow = 0;
+            return v;
           } else {
             return 0xFF;
           }
@@ -361,8 +366,8 @@ export class APU {
         return;
       } else {
         // DMG: length regs writable while off to support 08-len ctr during power (real HW allows NR11,NR21,NR31,NR41)
-        // but should NOT update readable regs, only length counters, so that 01-registers "ignore writes while off" still passes
-        // (regs_should_be_clear checks readable regs, not length counters)
+        // For 11-regs after power, NR41 should be preserved across power cycles, so update regs for NR41.
+        // For NR11/NR21/NR31, preserve length only (don't update readable upper bits) to keep 01-registers passing.
         switch (addr) {
           case 0xff11: {
             this.ch1.lengthLoad = v & 0x3f;
@@ -382,6 +387,7 @@ export class APU {
           case 0xff20: {
             this.ch4.lengthLoad = v & 0x3f;
             this.ch4.lengthCtr = 64 - (v & 0x3f);
+            this.regs[off] = v;
             return;
           }
           default: return;
@@ -572,10 +578,19 @@ export class APU {
             this.ch1.lengthCtr = 0; this.ch2.lengthCtr = 0; this.ch3.lengthCtr = 0; this.ch4.lengthCtr = 0;
             this.ch1.lengthLoad = 0; this.ch2.lengthLoad = 0; this.ch3.lengthLoad = 0; this.ch4.lengthLoad = 0;
             this.ch1.lengthEnabled = false; this.ch2.lengthEnabled = false; this.ch3.lengthEnabled = false; this.ch4.lengthEnabled = false;
+            this.regs.fill(0);
           } else {
-            // DMG preserves length ctr and lengthEnabled (real HW), only clears channel enable
+            // DMG: power off clears all regs except NR41 preserved per 11-regs after power
+            // Preserve length ctr for all channels per 08-len ctr during power (real HW)
+            const saveNR41 = this.regs[0x10];
+            const saveLen1 = this.ch1.lengthCtr, saveLen2 = this.ch2.lengthCtr, saveLen3 = this.ch3.lengthCtr, saveLen4 = this.ch4.lengthCtr;
+            const saveLenEn1 = this.ch1.lengthEnabled, saveLenEn2 = this.ch2.lengthEnabled, saveLenEn3 = this.ch3.lengthEnabled;
+            this.regs.fill(0);
+            this.regs[0x10]=saveNR41;
+            this.ch1.lengthCtr=saveLen1; this.ch2.lengthCtr=saveLen2; this.ch3.lengthCtr=saveLen3; this.ch4.lengthCtr=saveLen4;
+            this.ch1.lengthEnabled=saveLenEn1; this.ch2.lengthEnabled=saveLenEn2; this.ch3.lengthEnabled=saveLenEn3; this.ch4.lengthEnabled=false;
+            this.ch4.lengthLoad=saveNR41&0x3F;
           }
-          this.regs.fill(0);
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
         } else if (!this.masterEnable) {
           this.masterEnable = true;
@@ -686,9 +701,10 @@ export class APU {
     w.freqTimer = (2048 - w.freq) * 2 + 6;
     w.sampleIdx = 0;
     w.currentSampleByte = w.waveRam[0] ?? 0;
-    w.waveAccessible = true;
+    // Trigger does NOT make wave accessible (SameBoy: accessible only after sample advance)
+    w.waveAccessible = false;
     w.waveAccessibleIdx = 0;
-    w.waveAccessWindow = 8;
+    w.waveAccessWindow = 0;
     return alreadyClocked;
   }
   private triggerNoise(newLenEn?: boolean): boolean {
