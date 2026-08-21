@@ -1,0 +1,10 @@
+{
+  "date": "2026-08-21T05:04:52.701Z",
+  "model": "DMG",
+  "frames": 600,
+  "ms": 2090.670185999945,
+  "fps": 286.9893128135974,
+  "cyclesPerSec": 20153537.503022064,
+  "commit": "2e830b0",
+  "note": "post-accuracy hardening, CGB+PPU+APU, slower but still >>60fps realtime target"
+}
