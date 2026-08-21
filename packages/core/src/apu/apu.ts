@@ -311,11 +311,7 @@ export class APU {
         const newShift = v & 0x07;
         const newPeriod = (v >> 4) & 0x07;
         if ((this as any)._sweepNegUsed && !newNeg) {
-          const shadow = this.ch1.shadowFreq;
-          const comp = this.ch1.completedAddend;
-          if (shadow + comp + 1 > 0x7FF) {
-            this.ch1.enabled = false;
-          }
+          this.ch1.enabled = false;
         }
         this.ch1.sweepPeriod = newPeriod;
         this.ch1.sweepNeg = newNeg;
