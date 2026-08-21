@@ -741,7 +741,7 @@ export class PPU {
         if (this.cyclesInLine === 80) {
           if (this.mode !== 3) {
             this.mode = 3 as PpuMode;
-            this.modeForIrq = -1;
+            this.modeForIrq = 3;
           }
         } else if (this.cyclesInLine === 80 + this.mode3Len) {
           if (this.mode !== 0) {
@@ -750,20 +750,6 @@ export class PPU {
             this.renderScanline(this.ly);
           }
         }
-        if (this.cyclesInLine === 80 + this.mode3Len - 4) {
-          this.modeForIrq = 0;
-        }
-      }
-
-      const MODE2_IRQ_DOT = 452;
-      if (this.cyclesInLine === MODE2_IRQ_DOT && this.ly < 143) {
-        if (!this.firstLineAfterEnable && !this.secondLineAfterEnable) {
-          this.modeForIrq = 2;
-        }
-      }
-
-      if (this.cyclesInLine === 1 && this.ly === 0) {
-        this.modeForIrq = 2;
       }
 
       this.evaluateStatIrq();
