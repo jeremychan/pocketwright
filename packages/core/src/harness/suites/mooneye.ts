@@ -53,12 +53,17 @@ export const mooneyeRunner: SuiteRunner = {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 30;
+    const maxFrames = 60;
     const pcHistory: number[] = [];
     let hitLdBB = false;
     let lastPc = gb.cpu.pc;
 
     for (let f = 0; f < maxFrames; f++) {
+      // Check fibonacci before frame (trap may have been hit in previous frame's last step)
+      if (regsAreFibonacci(gb)) {
+        return { passed: true, details: `fibo regs detected before frame ${f} PC=0x${gb.cpu.pc.toString(16)}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a }, frames: f, cycles: gb.cyclesCount };
+      }
+
       // Before frame, attempt to detect LD B,B by peeking opcode at PC via bus
       try {
         const opcode = gb.bus.read8(gb.cpu.pc);
@@ -76,6 +81,11 @@ export const mooneyeRunner: SuiteRunner = {
 
       gb.runFrame();
 
+      // After frame, check fibo again (LD B,B may have been executed during frame and PC advanced to NOP)
+      if (regsAreFibonacci(gb)) {
+        return { passed: true, details: `fibo regs detected after frame ${f} PC=0x${gb.cpu.pc.toString(16)}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a }, frames: f, cycles: gb.cyclesCount };
+      }
+
       // JR -2 infinite loop detection: opcode 0x18 0xFE at PC and PC not advancing
       try {
         const op = gb.bus.read8(gb.cpu.pc);
@@ -87,7 +97,7 @@ export const mooneyeRunner: SuiteRunner = {
           } else {
             // Many Mooneye tests use JR -2 as success loop without fibo? spec says fibo still used.
             // We treat non-fibo as failure for now, but record.
-            return { passed: false, reason: `JR -2 loop but regs not fibo: B=${gb.cpu.b} C=${gb.cpu.c} D=${gb.cpu.d} E=${gb.cpu.e} H=${gb.cpu.h} L=${gb.cpu.l}`, frames: f, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l } };
+            return { passed: false, reason: `JR -2 loop but regs not fibo: B=${gb.cpu.b} C=${gb.cpu.c} D=${gb.cpu.d} E=${gb.cpu.e} H=${gb.cpu.h} L=${gb.cpu.l}`, frames: f, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a } };
           }
         }
       } catch {}

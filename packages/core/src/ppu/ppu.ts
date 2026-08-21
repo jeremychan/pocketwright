@@ -71,6 +71,14 @@ export class PPU {
 
   // first line after LCD enable has no OAM search (mode 0 -> mode 3) per Mooneye lcdon_timing-GS
   private firstLineAfterEnable = false;
+  private secondLineAfterEnable = false;
+  private thirdLineAfterEnable = false;
+  private statMode = 0; // mode seen by STAT (4T lag)
+  private modeForIrq = 2; // mode used for IRQ edge (early firing)
+  private lycEqLy = false;
+  private lycEqLyFrozen = false;
+  private lyEarly = 0;
+  private oamPulseDelay = 0;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -132,6 +140,14 @@ export class PPU {
     this.wyTriggered = false;
     this.wyTriggerLine = -1;
     this.firstLineAfterEnable = false;
+    this.secondLineAfterEnable = false;
+    this.thirdLineAfterEnable = false;
+    this.statMode = 2;
+    this.modeForIrq = 2;
+    this.lycEqLy = this.ly === this.lyc;
+    this.lycEqLyFrozen = this.lycEqLy;
+    this.lyEarly = 0;
+    this.oamPulseDelay = 0;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
@@ -408,12 +424,34 @@ export class PPU {
     switch (addr) {
       case 0xff40: return this.lcdc;
       case 0xff41: {
-        // STAT RO bits: LYC flag and mode
-        const lycFlag = this.ly === this.lyc ? STAT_LYC_FLAG : 0;
-        const modeBits = this.mode & 0x03;
-        // lower 7 bits: high bits of stat writable (6-3) plus lycFlag + mode
-        // bit7 always 1 on DMG?
-        const high = this.stat & 0x78; // bits 6-3 as stored
+        // STAT RO bits: LYC flag and mode with DMG quirks
+        let lycFlag = 0;
+        if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+          // Scan1 LYC flag delayed until dot>=4
+          if (this.cyclesInLine >= 4) {
+            lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = 0;
+          }
+        } else {
+          if (this.oamPulseDelay > 0) {
+            lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
+          }
+        }
+        let modeBits = this.mode & 0x03;
+        // Mode bits lag using statMode for scan1 PixelTransfer and scan2 OamScan/PixelTransfer per neser #2127
+        if (this.secondLineAfterEnable) {
+          if (this.cyclesInLine >= 80) {
+            modeBits = this.statMode & 0x03;
+          }
+        } else if (this.thirdLineAfterEnable) {
+          if (this.cyclesInLine < 80 || this.cyclesInLine < 80 + this.mode3Len) {
+            modeBits = this.statMode & 0x03;
+          }
+        }
+        const high = this.stat & 0x78;
         return 0x80 | high | lycFlag | modeBits;
       }
       case 0xff42: return this.scy;
@@ -496,10 +534,18 @@ export class PPU {
           this.ly = 0;
           this.cyclesInLine = 0;
           this.mode = 0;
+          this.statMode = 0;
+          this.modeForIrq = 0;
+          this.lycEqLy = false;
+          this.lycEqLyFrozen = false;
+          this.lyEarly = 0;
+          this.oamPulseDelay = 0;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
           this.fb.fill(0);
           this.vblankIrqPending = false;
@@ -514,7 +560,15 @@ export class PPU {
           this.ly = 0;
           this.cyclesInLine = 4;
           this.mode = 2;
-          this.firstLineAfterEnable = false;
+          this.statMode = 2;
+          this.modeForIrq = 2;
+          this.lycEqLy = this.ly === this.lyc;
+          this.lycEqLyFrozen = this.lycEqLy;
+          this.lyEarly = 0;
+          this.oamPulseDelay = 0;
+          this.firstLineAfterEnable = true;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
@@ -660,7 +714,6 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
-    // cycles = T-cycles (dots)
     if (!this.isLcdOn()) {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
@@ -669,37 +722,50 @@ export class PPU {
       return;
     }
 
-    // Per-dot stepping for Mooneye STAT accuracy (intr_2_*, stat_*, lcdon_*)
-    // Previously batched >16 dots caused missed STAT edges and mode timing drift.
-    // Now always per-dot (max 456 per line, ~70k per frame) — acceptable for accuracy runner.
     let remaining = cycles;
     while (remaining > 0) {
-      // Mode at current dot is derived from cyclesInLine, but we handle transitions
-      // *after* increment to mimic hardware where mode changes at exact dot.
-      // For first dot after line start, cyclesInLine 0..79 => mode 2 etc.
-      // Ensure this.mode matches expected before first dot (should be set by line wrap).
+      if (this.cyclesInLine % 4 === 0) {
+        this.statMode = this.mode;
+      }
 
-      // Advance one dot
       this.cyclesInLine++;
-      // On visible lines, check for mode2->3 and mode3->0 transitions
+
+      if (this.oamPulseDelay > 0) {
+        this.oamPulseDelay--;
+        if (this.oamPulseDelay === 0) {
+          this.lycEqLyFrozen = this.lycEqLy;
+        }
+      }
+
       if (this.ly < 144) {
         if (this.cyclesInLine === 80) {
-          // Enter mode 3
           if (this.mode !== 3) {
             this.mode = 3 as PpuMode;
-            // no STAT irq for mode3 entry (no enable bit), but evaluate for LYC edge if any
-            // keep prevStatLine unchanged evaluation below will handle blocking
+            this.modeForIrq = -1;
           }
         } else if (this.cyclesInLine === 80 + this.mode3Len) {
           if (this.mode !== 0) {
             this.mode = 0 as PpuMode;
+            this.modeForIrq = 0;
             this.renderScanline(this.ly);
           }
         }
+        if (this.cyclesInLine === 80 + this.mode3Len - 4) {
+          this.modeForIrq = 0;
+        }
       }
 
-      // Per-dot STAT evaluation (LYC + mode enables) — crucial for Mooneye
-      // Evaluates edge and blocks correctly.
+      const MODE2_IRQ_DOT = 452;
+      if (this.cyclesInLine === MODE2_IRQ_DOT && this.ly < 143) {
+        if (!this.firstLineAfterEnable && !this.secondLineAfterEnable) {
+          this.modeForIrq = 2;
+        }
+      }
+
+      if (this.cyclesInLine === 1 && this.ly === 0) {
+        this.modeForIrq = 2;
+      }
+
       this.evaluateStatIrq();
 
       if (this.cyclesInLine >= 456) {
@@ -707,9 +773,18 @@ export class PPU {
         const oldLy = this.ly;
         this.ly = (this.ly + 1) % 154;
 
-        // When leaving first line after LCD enable, clear first-line exception
+        this.oamPulseDelay = 1;
+        this.lycEqLy = this.ly === this.lyc;
+
         if (oldLy === 0 && this.firstLineAfterEnable) {
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = true;
+          this.thirdLineAfterEnable = false;
+        } else if (oldLy === 1 && this.secondLineAfterEnable) {
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = true;
+        } else if (oldLy === 2 && this.thirdLineAfterEnable) {
+          this.thirdLineAfterEnable = false;
         }
 
         if (this.ly < 144) {
@@ -726,13 +801,18 @@ export class PPU {
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
           this.mode = 2 as PpuMode;
+          this.statMode = 2;
+          this.modeForIrq = 2;
           this.updateMode3Len();
           this.evaluateStatIrq();
         } else if (this.ly < 144) {
           this.mode = 2 as PpuMode;
-          // keep mid-scanline history filtered to this ly for m3 tests
+          this.statMode = 2;
+          this.modeForIrq = 2;
           this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
           this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
           this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
@@ -746,10 +826,11 @@ export class PPU {
           this.evaluateStatIrq();
         } else {
           this.mode = 1 as PpuMode;
+          this.statMode = 1;
+          this.modeForIrq = 1;
           this.evaluateStatIrq();
         }
 
-        // LYC edge after LY change already handled via evaluate above, but double-check
         this.evaluateStatIrq();
       }
 
@@ -806,53 +887,45 @@ export class PPU {
 
   private enterVBlank(): void {
     this.mode = 1 as PpuMode;
-    // render frame already done line by line; present placeholder
-    // Trigger VBlank interrupt
+    this.statMode = 1;
+    this.modeForIrq = 1;
     this.vblankIrqPending = true;
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
-    // STAT mode1 irq if enabled
-    const prev = this.prevStatLine;
     this.evaluateStatIrq();
-    // for saveState differentiation of window line counter on VBlank?
-    // DMG window line counter not reset in VBlank until gathering? Keep
   }
 
   private evaluateStatIrq(force = false): void {
-    // Compute current STAT line state: true if any enabled condition true
-    const lycCoinc = this.ly === this.lyc;
     const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
     const mode2Enable = (this.stat & STAT_MODE2_INT) !== 0;
     const mode1Enable = (this.stat & STAT_MODE1_INT) !== 0;
     const mode0Enable = (this.stat & STAT_MODE0_INT) !== 0;
 
-    let line = false;
-    if (lycCoinc && lycEnable) line = true;
-    if (this.mode === 2 && mode2Enable && this.ly < 144) line = true;
-    if (this.mode === 1 && mode1Enable) {
-      // mode1 triggers on entering VBlank and also when LY==144? spec says fires at start of VBlank and also when in VBlank? One pulse per VBlank entry typical.
-      if (this.ly === 144 && this.cyclesInLine < 4) line = true; // first dots only to avoid repeat spam
-      // but also continue if already high? We'll gate to edge below.
+    let lycCoincNow: boolean;
+    if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+      lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.oamPulseDelay > 0) {
+      lycCoincNow = this.lycEqLyFrozen;
+    } else {
+      lycCoincNow = this.lycEqLy;
     }
-    if (this.mode === 0 && mode0Enable && this.ly < 144) line = true;
 
-    // LYC flag in STAT RO bit
-    // We don't store it separately, readReg composes. But we need flag for interrupt edge.
-    // For edge-trigger model many resources: STAT irq triggers on rising edge of line (0->1). Emulate that to avoid spamming every dot.
+    const modeIrq = this.modeForIrq;
+
+    let line = false;
+    if (lycCoincNow && lycEnable) line = true;
+    if (modeIrq === 2 && mode2Enable) line = true;
+    if (modeIrq === 1 && mode1Enable) {
+      if (this.ly === 144 && this.cyclesInLine < 8) line = true;
+      else if (this.ly > 144) line = true;
+    }
+    if (modeIrq === 0 && mode0Enable && this.ly < 144) line = true;
+
     this.statLine = line;
     if (line && (!this.prevStatLine || force)) {
-      // Rising edge -> request STAT irq
-      if (this.lyc !== this.ly || !lycEnable || this.prevStatLine === false) {
-        // To avoid double trigger when both coincidence and mode active, still only one irq per edge
-      }
       this.statIrqPending = true;
       if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
     }
     this.prevStatLine = line;
-
-    // Also handle case where STAT write with line already true should trigger (force)
-    if (force && line && this.prevStatLine) {
-      // force case: STAT write while condition true may re-trigger on real HW? Implementation above already triggers via force.
-    }
   }
 
   // Public interrupt consumption for GameBoy/Buses without sink
@@ -968,29 +1041,31 @@ export class PPU {
     if (!this.isLcdOn()) return;
     const fb = this.fb;
 
-    // Sprite pre-collection: include sprites that could be visible for either 8 or 16 height,
-    // to allow mid-scanline OBJ size change to affect rendering.
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
-    // Always collect (for mid-scanline OBJ enable toggle)
     for (let i = 0; i < 40; i++) {
       const sy = this.oam[i * 4] - 16;
       const sx = this.oam[i * 4 + 1] - 8;
       const tile = this.oam[i * 4 + 2];
       const flags = this.oam[i * 4 + 3];
-      // Max height 16 to include both modes
       if (ly >= sy && ly < sy + 16) {
         if (sprites.length < 10) sprites.push({ x: sx, tile, flags, idx: i, y: sy });
       }
     }
     sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
 
+    // True 8-pixel FIFO + fetcher (improves Mealybug m3_* mid-scanline tests)
+    let fifo: number[] = [];
+    let fetcherX = 0;
     let windowPixelsDrawn = 0;
-    let winDelay = 0; // 6-dot delay after window becomes active per line
+    let winDelay = 0;
     let prevInWindow = false;
+    let inWindowPhase = false;
+    let winTileX = 0;
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x; // approx dot in line where pixel is fetched (80 dots OAM + x)
+      const dot = 80 + x;
+      const dotDelayed = dot - 8 >= 80 ? dot - 8 : 80;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || this.model === "CGB";
@@ -1000,8 +1075,8 @@ export class PPU {
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
-      const scxEff = this.getScxAt(dot);
-      const scyEff = this.getScyAt(dot);
+      const scxEff = this.getScxAt(dotDelayed);
+      const scyEff = this.getScyAt(dotDelayed);
       const bgpEff = this.getBgpAt(dot);
       const obp0Eff = this.getObp0At(dot);
       const obp1Eff = this.getObp1At(dot);
@@ -1009,38 +1084,35 @@ export class PPU {
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // WY triggering: window becomes triggered when LY >= WY and win enabled.
-      // Once triggered, stays triggered for rest of frame (sticky), unless window disabled then re-enabled resets.
       if (!this.wyTriggered && winMasterEnable && ly >= wyEff) {
-        this.wyTriggered = true;
-        this.wyTriggerLine = ly;
+        if (ly === wyEff || ly > wyEff) {
+          this.wyTriggered = true;
+          this.wyTriggerLine = ly;
+        }
       }
 
-      let bgColorIdx = 0;
       let inWindow = false;
       let winXpos = -1;
-
       if (winMasterEnable && this.wyTriggered) {
-        // DMG: window requires BG enabled to be visible (bit0 controls both)
         if (this.model === "CGB" || bgEnabledDMG) {
           const wxScreen = wxEff - 7;
           if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-            // Window visible for this x
-            // Handle 6-dot delay after window activation (Pan Docs)
             if (!prevInWindow && winDelay === 0) {
-              // Starting window, begin delay
               winDelay = 6;
-              // For WX <7, delay is shorter? Approximate: delay = 7 - wxEff? But keep 6 for simplicity
-              // If WX is 0-6, window starts partially off-screen, delay still applies but first pixels off-screen already skipped
             }
             if (winDelay > 0) {
-              // During delay, window not yet drawn, BG continues
               winDelay--;
               inWindow = false;
             } else {
               inWindow = true;
               winXpos = x - wxScreen;
               windowPixelsDrawn++;
+              if (!inWindowPhase) {
+                inWindowPhase = true;
+                fifo = [];
+                winTileX = 0;
+                fetcherX = 0;
+              }
             }
           }
         }
@@ -1048,27 +1120,71 @@ export class PPU {
 
       prevInWindow = inWindow || (winDelay > 0 && winMasterEnable && this.wyTriggered && (wxEff - 7) <= x);
 
-      if (inWindow) {
-        const tileY = this.winLineCounter; // internal line
-        const tileX = winXpos;
-        const mapY = (tileY >> 3) & 31;
-        const mapX = (tileX >> 3) & 31;
-        const mapAddr = winMapBase + mapY * 32 + mapX;
-        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, tileX & 7);
-        bgColorIdx = pix;
-      } else if (bgEnabled) {
-        const mapY = (scyEff + ly) & 0xff;
-        const mapX = (scxEff + x) & 0xff;
-        const mapAddr = bgMapBase + ((mapY >> 3) * 32) + (mapX >> 3);
-        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, mapY & 7, mapX & 7);
-        bgColorIdx = pix;
-      } else {
-        bgColorIdx = 0;
+      if (inWindowPhase && !inWindow && winDelay === 0) {
+        inWindowPhase = false;
+        fifo = [];
+        fetcherX = Math.floor((scxEff + x) / 8) + 1;
       }
 
-      // Sprite pixel
+      let bgColorIdx: number;
+
+      if (inWindow) {
+        if (fifo.length === 0) {
+          const tileY = this.winLineCounter;
+          const mapY = (tileY >> 3) & 31;
+          const mapX = (winTileX) & 31;
+          const mapAddr = winMapBase + mapY * 32 + mapX;
+          const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+          for (let col = 0; col < 8; col++) {
+            const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, col);
+            fifo.push(pix);
+          }
+          winTileX++;
+        }
+        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
+      } else if (bgEnabled) {
+        while (fifo.length <= 8) {
+          const mapY = (scyEff + ly) & 0xff;
+          const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
+          const mapRow = (mapY >> 3) & 31;
+          const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+          const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+          const rowInTile = mapY & 7;
+          for (let col = 0; col < 8; col++) {
+            const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, col);
+            fifo.push(pix);
+          }
+          fetcherX++;
+          if (fetcherX > 40) break;
+          if (fifo.length > 16) break;
+        }
+
+        if (x === 0) {
+          const discard = scxEff & 7;
+          for (let d = 0; d < discard; d++) {
+            if (fifo.length > 0) fifo.shift();
+          }
+          if (fifo.length <= 8) {
+            const mapY = (scyEff + ly) & 0xff;
+            const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
+            const mapRow = (mapY >> 3) & 31;
+            const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+            const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+            const rowInTile = mapY & 7;
+            for (let col = 0; col < 8; col++) {
+              const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, col);
+              fifo.push(pix);
+            }
+            fetcherX++;
+          }
+        }
+
+        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
+      } else {
+        bgColorIdx = 0;
+        if (fifo.length > 0) fifo = [];
+      }
+
       let spriteColorIdx: number | null = null;
       let spritePalette = 0;
       let spriteBehind = false;
@@ -1077,7 +1193,6 @@ export class PPU {
         for (let si = 0; si < sprites.length; si++) {
           const sp = sprites[si];
           if (x < sp.x || x >= sp.x + 8) continue;
-          // Per-dot tall: check if this sprite is actually within height for current tall
           const h = tallEff ? 16 : 8;
           if (ly < sp.y || ly >= sp.y + h) continue;
           const flags = sp.flags;

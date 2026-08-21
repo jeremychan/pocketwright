@@ -756,10 +756,13 @@ export class CPU {
         const ie=this.rawBus.read8(0xffff)&0xff;
         const iff=this.rawBus.read8(0xff0f)&0xff;
         const pending=(ie & iff)&0x1f;
-        if (!this.ime && pending!==0) {
-          // HALT bug
-          this.haltBug=true;
-          // don't enter halted
+        if (pending!==0) {
+          if (!this.ime) {
+            // HALT bug
+            this.haltBug=true;
+          }
+          // IME=1 + pending: don't halt, continue (interrupt will be serviced next step)
+          // don't enter halted in either case
         } else {
           this.halted=true;
         }
