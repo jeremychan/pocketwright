@@ -295,15 +295,15 @@ export class APU {
 
   read(addr: number): number {
     if (addr >= 0xff30 && addr <= 0xff3f) {
-      // Wave RAM read quirk: DMG vs CGB while active
+      // Wave RAM read quirk: DMG vs CGB while active — dogo returns current sample byte for both,
+      // DMG returns currentSampleByte (not 0xFF) to match Blargg 09/12 expectations.
       if (this.ch3.enabled && this.ch3.dacEnabled) {
         if (this.model === 'CGB') {
-          // CGB: returns byte at current sample position
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           return this.ch3.waveRam[idx] ?? 0xFF;
         } else {
-          // DMG: returns 0xFF while active (Pan Docs)
-          return 0xFF;
+          // DMG: returns current sample byte (dogo behavior, not 0xFF)
+          return this.ch3.currentSampleByte ?? 0xFF;
         }
       }
       return this.waveRam[addr - 0xff30] ?? 0xff;
