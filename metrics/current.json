@@ -1,21 +1,21 @@
 {
-  "date": "2026-08-21T14:14:18Z",
-  "commit": "36f0019",
+  "date": "2026-08-21T14:38:20.468475Z",
+  "commit": "7a633f8",
   "model": "BOTH",
   "totals": {
     "Blargg": {
-      "passed": 98,
-      "failed": 12,
+      "passed": 101,
+      "failed": 9,
       "total": 110,
       "skipped": 0
     }
   },
   "overall": {
-    "passed": 98,
-    "failed": 12,
+    "passed": 101,
+    "failed": 9,
     "total": 110,
     "skipped": 0,
-    "accuracy": 0.8909090909090909
+    "accuracy": 0.9181818181818182
   },
   "results": [
     {
@@ -24,9 +24,9 @@
       "model": "CGB",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
-      "details": "",
-      "frames": 0,
+      "reason": "timeout mem $A000=128",
+      "details": "cgb_sound\n\n01:ok  02:ok  03",
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -38,7 +38,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-registers\n\n\nPassed\n",
-      "frames": 50,
+      "frames": 51,
       "registers": null,
       "serial": null
     },
@@ -50,7 +50,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
-      "frames": 565,
+      "frames": 566,
       "registers": null,
       "serial": null
     },
@@ -62,7 +62,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
-      "frames": 1009,
+      "frames": 1010,
       "registers": null,
       "serial": null
     },
@@ -74,7 +74,7 @@
       "skipped": false,
       "reason": null,
       "details": "04-sweep\n\n\nPassed\n",
-      "frames": 74,
+      "frames": 75,
       "registers": null,
       "serial": null
     },
@@ -86,7 +86,7 @@
       "skipped": false,
       "reason": null,
       "details": "05-sweep details\n\n\nPassed\n",
-      "frames": 71,
+      "frames": 72,
       "registers": null,
       "serial": null
     },
@@ -98,7 +98,7 @@
       "skipped": false,
       "reason": null,
       "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
-      "frames": 55,
+      "frames": 56,
       "registers": null,
       "serial": null
     },
@@ -110,7 +110,7 @@
       "skipped": false,
       "reason": null,
       "details": "07-len sweep period sync\n\n\nPassed\n",
-      "frames": 35,
+      "frames": 36,
       "registers": null,
       "serial": null
     },
@@ -122,7 +122,7 @@
       "skipped": false,
       "reason": null,
       "details": "08-len ctr during power\n\n40 00 40 40 \nPassed\n",
-      "frames": 147,
+      "frames": 148,
       "registers": null,
       "serial": null
     },
@@ -134,7 +134,7 @@
       "skipped": false,
       "reason": null,
       "details": "09-wave read while on\n\n00 00 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 \nPassed\n",
-      "frames": 36,
+      "frames": 37,
       "registers": null,
       "serial": null
     },
@@ -145,7 +145,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "F \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 ",
+      "details": "22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -158,7 +158,7 @@
       "skipped": false,
       "reason": null,
       "details": "11-regs after power\n\n\nPassed\n",
-      "frames": 54,
+      "frames": 55,
       "registers": null,
       "serial": null
     },
@@ -170,7 +170,7 @@
       "skipped": false,
       "reason": null,
       "details": "12-wave\n\n\nPassed\n",
-      "frames": 26,
+      "frames": 27,
       "registers": null,
       "serial": null
     },
@@ -180,11 +180,11 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
+      "reason": "timeout no Passed, no memory sig",
       "details": "",
-      "frames": 0,
+      "frames": 1200,
       "registers": null,
-      "serial": "cpu_instrs\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:ok  09"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -196,7 +196,7 @@
       "details": "01-special\n\n\nPassed\n",
       "frames": 140,
       "registers": null,
-      "serial": "01-special\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -208,7 +208,7 @@
       "details": "02-interrupts\n\n\nPassed\n",
       "frames": 26,
       "registers": null,
-      "serial": "02-interrupts\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -220,7 +220,7 @@
       "details": "03-op sp,hl\n\n\nPassed\n",
       "frames": 141,
       "registers": null,
-      "serial": "03-op sp,hl\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -232,7 +232,7 @@
       "details": "04-op r,imm\n\n\nPassed\n",
       "frames": 164,
       "registers": null,
-      "serial": "04-op r,imm\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -244,7 +244,7 @@
       "details": "05-op rp\n\n\nPassed\n",
       "frames": 225,
       "registers": null,
-      "serial": "05-op rp\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -256,7 +256,7 @@
       "details": "06-ld r,r\n\n\nPassed\n",
       "frames": 35,
       "registers": null,
-      "serial": "06-ld r,r\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -268,7 +268,7 @@
       "details": "07-jr,jp,call,ret,rst\n\n\nPassed\n",
       "frames": 43,
       "registers": null,
-      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -280,7 +280,7 @@
       "details": "08-misc instrs\n\n\nPassed\n",
       "frames": 33,
       "registers": null,
-      "serial": "08-misc instrs\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -292,7 +292,7 @@
       "details": "09-op r,r\n\n\nPassed\n",
       "frames": 546,
       "registers": null,
-      "serial": "09-op r,r\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -304,7 +304,7 @@
       "details": "10-bit ops\n\n\nPassed\n",
       "frames": 829,
       "registers": null,
-      "serial": "10-bit ops\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -316,7 +316,7 @@
       "details": "11-op a,(hl)\n\n\nPassed\n",
       "frames": 1051,
       "registers": null,
-      "serial": "11-op a,(hl)\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -324,9 +324,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
-      "details": "",
-      "frames": 0,
+      "reason": "timeout mem $A000=128",
+      "details": "dmg_sound\n\n01:ok  02:ok  03",
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -338,7 +338,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-registers\n\n\nPassed\n",
-      "frames": 49,
+      "frames": 51,
       "registers": null,
       "serial": null
     },
@@ -350,7 +350,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
-      "frames": 564,
+      "frames": 566,
       "registers": null,
       "serial": null
     },
@@ -362,7 +362,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
-      "frames": 1008,
+      "frames": 1010,
       "registers": null,
       "serial": null
     },
@@ -374,7 +374,7 @@
       "skipped": false,
       "reason": null,
       "details": "04-sweep\n\n\nPassed\n",
-      "frames": 73,
+      "frames": 75,
       "registers": null,
       "serial": null
     },
@@ -386,7 +386,7 @@
       "skipped": false,
       "reason": null,
       "details": "05-sweep details\n\n\nPassed\n",
-      "frames": 71,
+      "frames": 73,
       "registers": null,
       "serial": null
     },
@@ -398,7 +398,7 @@
       "skipped": false,
       "reason": null,
       "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
-      "frames": 54,
+      "frames": 56,
       "registers": null,
       "serial": null
     },
@@ -410,7 +410,7 @@
       "skipped": false,
       "reason": null,
       "details": "07-len sweep period sync\n\n\nPassed\n",
-      "frames": 34,
+      "frames": 36,
       "registers": null,
       "serial": null
     },
@@ -422,7 +422,7 @@
       "skipped": false,
       "reason": null,
       "details": "08-len ctr during power\n\n33 44 11 22 \nPassed\n",
-      "frames": 81,
+      "frames": 83,
       "registers": null,
       "serial": null
     },
@@ -434,7 +434,7 @@
       "skipped": false,
       "reason": null,
       "details": "09-wave read while on\n\nFF FF 00 FF 11 FF 11 FF 22 FF 22 FF 33 FF 33 FF 44 FF 44 FF 55 FF 55 FF 66 FF 66 FF 77 FF 77 FF 88 FF 88 FF 99 FF 99 FF AA FF AA FF BB FF BB FF CC FF CC FF DD FF DD FF EE FF EE FF FF FF FF FF 00 FF 00 FF 11 \nPassed\n",
-      "frames": 35,
+      "frames": 37,
       "registers": null,
       "serial": null
     },
@@ -445,7 +445,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "F \n22 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 ",
+      "details": "22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -458,7 +458,7 @@
       "skipped": false,
       "reason": null,
       "details": "11-regs after power\n\n\nPassed\n",
-      "frames": 42,
+      "frames": 44,
       "registers": null,
       "serial": null
     },
@@ -469,7 +469,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 F7 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11",
+      "details": " F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 F7 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 F7 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 F",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -480,9 +480,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
+      "reason": "timeout no Passed, no memory sig",
       "details": "",
-      "frames": 0,
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -496,7 +496,7 @@
       "details": "instr_timing\n\n\nPassed\n",
       "frames": 39,
       "registers": null,
-      "serial": "instr_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -504,9 +504,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
+      "reason": "timeout no Passed, no memory sig",
       "details": "",
-      "frames": 0,
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -518,7 +518,7 @@
       "skipped": false,
       "reason": null,
       "details": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed\n",
-      "frames": 164,
+      "frames": 166,
       "registers": null,
       "serial": null
     },
@@ -530,7 +530,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-read_timing\n\n\nPassed\n",
-      "frames": 27,
+      "frames": 29,
       "registers": null,
       "serial": null
     },
@@ -542,7 +542,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-write_timing\n\n\nPassed\n",
-      "frames": 26,
+      "frames": 28,
       "registers": null,
       "serial": null
     },
@@ -554,7 +554,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-modify_timing\n\n\nPassed\n",
-      "frames": 29,
+      "frames": 31,
       "registers": null,
       "serial": null
     },
@@ -568,7 +568,7 @@
       "details": "01-read_timing\n\n\nPassed\n",
       "frames": 28,
       "registers": null,
-      "serial": "01-read_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -580,7 +580,7 @@
       "details": "02-write_timing\n\n\nPassed\n",
       "frames": 27,
       "registers": null,
-      "serial": "02-write_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -592,7 +592,7 @@
       "details": "03-modify_timing\n\n\nPassed\n",
       "frames": 30,
       "registers": null,
-      "serial": "03-modify_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -604,17 +604,17 @@
       "details": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed all",
       "frames": 90,
       "registers": null,
-      "serial": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed all"
+      "serial": null
     },
     {
       "suite": "Blargg",
       "rom": "tests/roms/blargg/oam_bug/oam_bug.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "mem $A000=8 oam_bug\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:03  \n\nRun failed tests\nindividually for\nmore details.\n\nFailed #8\n",
-      "details": "oam_bug\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:03  \n\nRun failed tests\nindividually for\nmore details.\n\nFailed #8\n",
-      "frames": 1132,
+      "reason": null,
+      "details": "oam_bug\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:ok  \n\nPassed\n",
+      "frames": 1186,
       "registers": null,
       "serial": null
     },
@@ -626,7 +626,7 @@
       "skipped": false,
       "reason": null,
       "details": "1-lcd_sync\n\n\nPassed\n",
-      "frames": 28,
+      "frames": 30,
       "registers": null,
       "serial": null
     },
@@ -638,7 +638,7 @@
       "skipped": false,
       "reason": null,
       "details": "2-causes\n\n\nPassed\n",
-      "frames": 100,
+      "frames": 102,
       "registers": null,
       "serial": null
     },
@@ -650,7 +650,7 @@
       "skipped": false,
       "reason": null,
       "details": "3-non_causes\n\n\nPassed\n",
-      "frames": 96,
+      "frames": 98,
       "registers": null,
       "serial": null
     },
@@ -662,7 +662,7 @@
       "skipped": false,
       "reason": null,
       "details": "4-scanline_timing\n\n\nPassed\n",
-      "frames": 55,
+      "frames": 57,
       "registers": null,
       "serial": null
     },
@@ -674,7 +674,7 @@
       "skipped": false,
       "reason": null,
       "details": "5-timing_bug\n\n\nPassed\n",
-      "frames": 55,
+      "frames": 57,
       "registers": null,
       "serial": null
     },
@@ -685,8 +685,8 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": " -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\nPassed\n",
-      "frames": 85,
+      "details": "-- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\nPassed\n",
+      "frames": 87,
       "registers": null,
       "serial": null
     },
@@ -696,9 +696,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
-      "details": "",
-      "frames": 0,
+      "reason": "timeout mem $A000=128",
+      "details": "E 0F -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- ",
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -706,11 +706,11 @@
       "suite": "Blargg",
       "rom": "tests/roms/blargg/oam_bug/rom_singles/8-instr_effect.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "mem $A000=3 -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -",
-      "details": " -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -",
-      "frames": 193,
+      "reason": null,
+      "details": "- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- 4A 4B 4C 4D 4E 4F -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- ",
+      "frames": 354,
       "registers": null,
       "serial": null
     },
@@ -722,7 +722,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-registers\n\n\nPassed\n",
-      "frames": 50,
+      "frames": 51,
       "registers": null,
       "serial": null
     },
@@ -734,7 +734,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
-      "frames": 565,
+      "frames": 566,
       "registers": null,
       "serial": null
     },
@@ -746,7 +746,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
-      "frames": 1009,
+      "frames": 1010,
       "registers": null,
       "serial": null
     },
@@ -758,7 +758,7 @@
       "skipped": false,
       "reason": null,
       "details": "04-sweep\n\n\nPassed\n",
-      "frames": 74,
+      "frames": 75,
       "registers": null,
       "serial": null
     },
@@ -770,7 +770,7 @@
       "skipped": false,
       "reason": null,
       "details": "05-sweep details\n\n\nPassed\n",
-      "frames": 71,
+      "frames": 72,
       "registers": null,
       "serial": null
     },
@@ -782,7 +782,7 @@
       "skipped": false,
       "reason": null,
       "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
-      "frames": 55,
+      "frames": 56,
       "registers": null,
       "serial": null
     },
@@ -794,7 +794,7 @@
       "skipped": false,
       "reason": null,
       "details": "07-len sweep period sync\n\n\nPassed\n",
-      "frames": 35,
+      "frames": 36,
       "registers": null,
       "serial": null
     },
@@ -806,7 +806,7 @@
       "skipped": false,
       "reason": null,
       "details": "08-len ctr during power\n\n40 00 40 40 \nPassed\n",
-      "frames": 147,
+      "frames": 148,
       "registers": null,
       "serial": null
     },
@@ -818,7 +818,7 @@
       "skipped": false,
       "reason": null,
       "details": "09-wave read while on\n\n00 00 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 \nPassed\n",
-      "frames": 36,
+      "frames": 37,
       "registers": null,
       "serial": null
     },
@@ -829,7 +829,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "F \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 ",
+      "details": "22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -842,7 +842,7 @@
       "skipped": false,
       "reason": null,
       "details": "11-regs after power\n\n\nPassed\n",
-      "frames": 54,
+      "frames": 55,
       "registers": null,
       "serial": null
     },
@@ -854,7 +854,7 @@
       "skipped": false,
       "reason": null,
       "details": "12-wave\n\n\nPassed\n",
-      "frames": 26,
+      "frames": 27,
       "registers": null,
       "serial": null
     },
@@ -868,7 +868,7 @@
       "details": "01-special\n\n\nPassed\n",
       "frames": 140,
       "registers": null,
-      "serial": "01-special\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -880,7 +880,7 @@
       "details": "02-interrupts\n\n\nPassed\n",
       "frames": 26,
       "registers": null,
-      "serial": "02-interrupts\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -892,7 +892,7 @@
       "details": "03-op sp,hl\n\n\nPassed\n",
       "frames": 141,
       "registers": null,
-      "serial": "03-op sp,hl\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -904,7 +904,7 @@
       "details": "04-op r,imm\n\n\nPassed\n",
       "frames": 164,
       "registers": null,
-      "serial": "04-op r,imm\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -916,7 +916,7 @@
       "details": "05-op rp\n\n\nPassed\n",
       "frames": 225,
       "registers": null,
-      "serial": "05-op rp\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -928,7 +928,7 @@
       "details": "06-ld r,r\n\n\nPassed\n",
       "frames": 35,
       "registers": null,
-      "serial": "06-ld r,r\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -940,7 +940,7 @@
       "details": "07-jr,jp,call,ret,rst\n\n\nPassed\n",
       "frames": 43,
       "registers": null,
-      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -952,7 +952,7 @@
       "details": "08-misc instrs\n\n\nPassed\n",
       "frames": 33,
       "registers": null,
-      "serial": "08-misc instrs\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -964,7 +964,7 @@
       "details": "09-op r,r\n\n\nPassed\n",
       "frames": 546,
       "registers": null,
-      "serial": "09-op r,r\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -976,7 +976,7 @@
       "details": "10-bit ops\n\n\nPassed\n",
       "frames": 829,
       "registers": null,
-      "serial": "10-bit ops\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -988,7 +988,7 @@
       "details": "11-op a,(hl)\n\n\nPassed\n",
       "frames": 1051,
       "registers": null,
-      "serial": "11-op a,(hl)\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -998,7 +998,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-registers\n\n\nPassed\n",
-      "frames": 49,
+      "frames": 51,
       "registers": null,
       "serial": null
     },
@@ -1010,7 +1010,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
-      "frames": 564,
+      "frames": 566,
       "registers": null,
       "serial": null
     },
@@ -1022,7 +1022,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
-      "frames": 1008,
+      "frames": 1010,
       "registers": null,
       "serial": null
     },
@@ -1034,7 +1034,7 @@
       "skipped": false,
       "reason": null,
       "details": "04-sweep\n\n\nPassed\n",
-      "frames": 73,
+      "frames": 75,
       "registers": null,
       "serial": null
     },
@@ -1046,7 +1046,7 @@
       "skipped": false,
       "reason": null,
       "details": "05-sweep details\n\n\nPassed\n",
-      "frames": 71,
+      "frames": 73,
       "registers": null,
       "serial": null
     },
@@ -1058,7 +1058,7 @@
       "skipped": false,
       "reason": null,
       "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
-      "frames": 54,
+      "frames": 56,
       "registers": null,
       "serial": null
     },
@@ -1070,7 +1070,7 @@
       "skipped": false,
       "reason": null,
       "details": "07-len sweep period sync\n\n\nPassed\n",
-      "frames": 34,
+      "frames": 36,
       "registers": null,
       "serial": null
     },
@@ -1082,7 +1082,7 @@
       "skipped": false,
       "reason": null,
       "details": "08-len ctr during power\n\n33 44 11 22 \nPassed\n",
-      "frames": 81,
+      "frames": 83,
       "registers": null,
       "serial": null
     },
@@ -1094,7 +1094,7 @@
       "skipped": false,
       "reason": null,
       "details": "09-wave read while on\n\nFF FF 00 FF 11 FF 11 FF 22 FF 22 FF 33 FF 33 FF 44 FF 44 FF 55 FF 55 FF 66 FF 66 FF 77 FF 77 FF 88 FF 88 FF 99 FF 99 FF AA FF AA FF BB FF BB FF CC FF CC FF DD FF DD FF EE FF EE FF FF FF FF FF 00 FF 00 FF 11 \nPassed\n",
-      "frames": 35,
+      "frames": 37,
       "registers": null,
       "serial": null
     },
@@ -1105,7 +1105,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "F \n22 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 ",
+      "details": "22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n33 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n44 55 66 77 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -1118,7 +1118,7 @@
       "skipped": false,
       "reason": null,
       "details": "11-regs after power\n\n\nPassed\n",
-      "frames": 42,
+      "frames": 44,
       "registers": null,
       "serial": null
     },
@@ -1129,7 +1129,7 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": "\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 F7 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11",
+      "details": " F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 F7 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 F7 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 F7 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 F",
       "frames": 235,
       "registers": null,
       "serial": null
@@ -1140,9 +1140,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
+      "reason": "timeout no Passed, no memory sig",
       "details": "",
-      "frames": 0,
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -1156,7 +1156,7 @@
       "details": "instr_timing\n\n\nPassed\n",
       "frames": 39,
       "registers": null,
-      "serial": "instr_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -1164,9 +1164,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
+      "reason": "timeout no Passed, no memory sig",
       "details": "",
-      "frames": 0,
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -1178,7 +1178,7 @@
       "skipped": false,
       "reason": null,
       "details": "01-read_timing\n\n\nPassed\n",
-      "frames": 27,
+      "frames": 29,
       "registers": null,
       "serial": null
     },
@@ -1190,7 +1190,7 @@
       "skipped": false,
       "reason": null,
       "details": "02-write_timing\n\n\nPassed\n",
-      "frames": 26,
+      "frames": 28,
       "registers": null,
       "serial": null
     },
@@ -1202,7 +1202,7 @@
       "skipped": false,
       "reason": null,
       "details": "03-modify_timing\n\n\nPassed\n",
-      "frames": 29,
+      "frames": 31,
       "registers": null,
       "serial": null
     },
@@ -1216,7 +1216,7 @@
       "details": "01-read_timing\n\n\nPassed\n",
       "frames": 28,
       "registers": null,
-      "serial": "01-read_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -1228,7 +1228,7 @@
       "details": "02-write_timing\n\n\nPassed\n",
       "frames": 27,
       "registers": null,
-      "serial": "02-write_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -1240,7 +1240,7 @@
       "details": "03-modify_timing\n\n\nPassed\n",
       "frames": 30,
       "registers": null,
-      "serial": "03-modify_timing\n\n\nPassed\n"
+      "serial": null
     },
     {
       "suite": "Blargg",
@@ -1250,7 +1250,7 @@
       "skipped": false,
       "reason": null,
       "details": "1-lcd_sync\n\n\nPassed\n",
-      "frames": 28,
+      "frames": 30,
       "registers": null,
       "serial": null
     },
@@ -1262,7 +1262,7 @@
       "skipped": false,
       "reason": null,
       "details": "2-causes\n\n\nPassed\n",
-      "frames": 100,
+      "frames": 102,
       "registers": null,
       "serial": null
     },
@@ -1274,7 +1274,7 @@
       "skipped": false,
       "reason": null,
       "details": "3-non_causes\n\n\nPassed\n",
-      "frames": 96,
+      "frames": 98,
       "registers": null,
       "serial": null
     },
@@ -1286,7 +1286,7 @@
       "skipped": false,
       "reason": null,
       "details": "4-scanline_timing\n\n\nPassed\n",
-      "frames": 55,
+      "frames": 57,
       "registers": null,
       "serial": null
     },
@@ -1298,7 +1298,7 @@
       "skipped": false,
       "reason": null,
       "details": "5-timing_bug\n\n\nPassed\n",
-      "frames": 55,
+      "frames": 57,
       "registers": null,
       "serial": null
     },
@@ -1309,8 +1309,8 @@
       "passed": true,
       "skipped": false,
       "reason": null,
-      "details": " -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\nPassed\n",
-      "frames": 85,
+      "details": "-- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\nPassed\n",
+      "frames": 87,
       "registers": null,
       "serial": null
     },
@@ -1320,9 +1320,9 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "timeout",
-      "details": "",
-      "frames": 0,
+      "reason": "timeout mem $A000=128",
+      "details": "E 0F -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- ",
+      "frames": 1200,
       "registers": null,
       "serial": null
     },
@@ -1330,11 +1330,11 @@
       "suite": "Blargg",
       "rom": "tools/shootout-reference/testroms/blargg/oam_bug/8-instr_effect.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "mem $A000=3 -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -",
-      "details": " -- -- -- -- -- -- \n90 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -",
-      "frames": 193,
+      "reason": null,
+      "details": "- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n50 -- -- 4A 4B 4C 4D 4E 4F -- -- -- -- -- -- -- -- \n60 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n70 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n80 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n90 -- -- -- -- ",
+      "frames": 354,
       "registers": null,
       "serial": null
     }
