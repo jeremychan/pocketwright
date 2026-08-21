@@ -305,65 +305,66 @@ export class PPU {
     const isTertiaryGroup = (rowOff & 0x18) === 0x00;
 
     if (isSecondary && rowOff < 0x98) {
-      // SameBoy oam_bug_secondary_read_corruption
-      // base = oam+rowOff, base[-4] = glitch_secondary(base[-8], base[-4], base[0], base[-2])
-      // copy row-8 -> row-16
-      const a = this.getOamWord(rowOff-0x10); // base[-8]
-      const b = this.getOamWord(rowOff-8); // base[-4]
-      const c = this.getOamWord(rowOff); // base[0]
-      const d = this.getOamWord(rowOff-8+4); // base[-2]
+      // secondary read corruption: corrupts prev row first, copies prev into 2-back
+      const a = this.getOamWord(rowOff-0x10); // two rows before first word (base-8)
+      const b = this.getOamWord(rowOff-8); // prev first (base-4)
+      const c = this.getOamWord(rowOff); // cur first (base 0)
+      const d = this.getOamWord(rowOff-8+4); // prev third (base-2)
       const glitched = this.bitwiseGlitchReadSecondary(a,b,c,d);
       this.setOamWord(rowOff-8, glitched);
       for (let i=0;i<8;i++) this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
-      return;
-    }
-
-    if (isTertiaryGroup && rowOff < 0x98) {
+    } else if (isTertiaryGroup && rowOff < 0x98) {
+      // tertiary / quaternary — DMG instance specific
       if (rowOff === 0x40) {
-        // quaternary DMG — SameBoy GB_trigger_oam_bug_read row 0x40
-        const a0 = this.getOamWord(0);
-        const b = this.getOamWord(rowOff);
-        const c = this.getOamWord(rowOff-8+4);
-        const d = this.getOamWord(rowOff-8+2);
-        const e = this.getOamWord(rowOff-8);
-        const f = this.getOamWord(rowOff-0x10+2);
-        const g = this.getOamWord(rowOff-0x10);
-        const h = this.getOamWord(rowOff-0x20);
+        // quaternary DMG (row 0x40 = 8th row)
+        const a0 = this.getOamWord(0); // OAM[0] first word
+        const b = this.getOamWord(rowOff); // cur first
+        const c = this.getOamWord(rowOff-8+4); // prev third
+        const d = this.getOamWord(rowOff-8+2); // prev second
+        const e = this.getOamWord(rowOff-8); // prev first (to be corrupted)
+        const f = this.getOamWord(rowOff-0x10+2); // two-back second
+        const g = this.getOamWord(rowOff-0x10); // two-back first
+        const h = this.getOamWord(rowOff-0x20); // four-back first (0x20 = 32 bytes = 4 rows)
         const glitched = this.bitwiseGlitchQuaternaryDmg(a0,b,c,d,e,f,g,h);
         this.setOamWord(rowOff-8, glitched);
         for (let i=0;i<8;i++) {
           this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
           this.oam[rowOff-0x20+i] = this.oam[rowOff-8+i];
         }
-        return;
       } else {
-        const a = this.getOamWord(rowOff);
-        const b = this.getOamWord(rowOff-8+4);
-        const c = this.getOamWord(rowOff-8);
-        const d = this.getOamWord(rowOff-0x10);
-        const e = (rowOff >= 0x20) ? this.getOamWord(rowOff-0x20) : 0;
+        // tertiary 1/2/3
+        const a = this.getOamWord(rowOff); // cur first
+        const b = this.getOamWord(rowOff-8+4); // prev third
+        const c = this.getOamWord(rowOff-8); // prev first
+        const d = this.getOamWord(rowOff-0x10); // two-back first
+        const e = (rowOff >= 0x20) ? this.getOamWord(rowOff-0x20) : 0; // four-back first, may be OOB for row 0x00 (already excluded) but guard
         let glitched: number;
         if (rowOff === 0x20) glitched = this.bitwiseGlitchTertiary2(a,b,c,d,e);
         else if (rowOff === 0x60) glitched = this.bitwiseGlitchTertiary3(a,b,c,d,e);
-        else glitched = this.bitwiseGlitchTertiary1(a,b,c,d,e);
+        else glitched = this.bitwiseGlitchTertiary1(a,b,c,d,e); // 0x00,0x80 etc
         this.setOamWord(rowOff-8, glitched);
         for (let i=0;i<8;i++) {
           this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
           if (rowOff >= 0x20) this.oam[rowOff-0x20+i] = this.oam[rowOff-8+i];
         }
-        return;
       }
+    } else {
+      // generic 0x08,0x18 : b | (a & c)
+      const a = this.getOamWord(rowOff);
+      const b = this.getOamWord(rowOff-8);
+      const c = this.getOamWord(rowOff-8+4);
+      const glitched = this.bitwiseGlitchRead(a,b,c);
+      this.setOamWord(rowOff, glitched);
+      this.setOamWord(rowOff-8, glitched);
     }
 
-    // generic 0x08,0x18 — SameBoy: base[-4]=base[0]=read_glitch(base[0],base[-4],base[-2]); copy prev->cur; if row==0x80 copy to row0
-    const a = this.getOamWord(rowOff);
-    const b = this.getOamWord(rowOff-8);
-    const c = this.getOamWord(rowOff-8+4);
-    const glitched = this.bitwiseGlitchRead(a,b,c);
-    this.setOamWord(rowOff, glitched);
-    this.setOamWord(rowOff-8, glitched);
-    for (let i=0;i<8;i++) this.oam[rowOff+i] = this.oam[rowOff-8+i];
+    // final copy prev -> current (always)
+    for (let i=0;i<8;i++) {
+      this.oam[rowOff+i] = this.oam[rowOff-8+i];
+    }
     if (rowOff===0x80) {
+      for (let i=0;i<8;i++) this.oam[i] = this.oam[rowOff+i];
+    } else if ((this as any).model==="MGB" && rowOff===0x40) {
       for (let i=0;i<8;i++) this.oam[i] = this.oam[rowOff+i];
     }
   }
