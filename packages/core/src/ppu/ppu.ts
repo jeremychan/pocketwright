@@ -69,6 +69,9 @@ export class PPU {
   private wyTriggered = false;
   private wyTriggerLine = -1; // internal tracking for mid-frame WY writes
 
+  // first line after LCD enable has no OAM search (mode 0 -> mode 3) per Mooneye lcdon_timing-GS
+  private firstLineAfterEnable = false;
+
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
   private statIrqPending = false;
@@ -124,6 +127,7 @@ export class PPU {
     this.winLineCounter = 0;
     this.wyTriggered = false;
     this.wyTriggerLine = -1;
+    this.firstLineAfterEnable = false;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
@@ -215,6 +219,7 @@ export class PPU {
   // --- OAM corruption helpers (SameBoy) ---
   private getAccessedOamRow(): number {
     if (!this.isLcdOn()) return 0xff;
+    if (this.firstLineAfterEnable) return 0xff; // first line after LCD enable has no OAM search per Mooneye
     if (this.mode !== 2) return 0xff;
     if (this.ly >= 144) return 0xff;
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
@@ -410,6 +415,7 @@ export class PPU {
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
+          this.firstLineAfterEnable = false;
           this.clearMidScanlineHistory();
           this.fb.fill(0);
           this.vblankIrqPending = false;
@@ -417,12 +423,17 @@ export class PPU {
           this.statLine = false;
           this.prevStatLine = false;
         } else if (!wasOn && willOn) {
-          // turning on resets to beginning of first scanline, but first line is slightly shorter on hardware.
-          // Blargg oam_bug/1-lcd_sync: LY should be 0 after 109 M-cycles, 1 after 110.
-          // Empirical sweep: cyclesInLine 0 fails #3, 4 passes, 8+ fails #2.
+          // turning on resets to beginning of first scanline, but first line is special:
+          // Mooneye lcdon_timing-GS says DMG line 0 starts with mode 0 straight to mode 3,
+          // late by 2 T-cycles, different timings because PPU is late.
+          // Blargg 1-lcd_sync expects LY=0 after 109 M, 1 after 110.
+          // Empirical sweep: cyclesInLine 0 fails Blargg #3, 4 passes, 8+ fails #2.
+          // For Mooneye first line mode0 quirk, keep cyclesInLine=4 (1 M late) but start in mode 0,
+          // skipping OAM search for first line only.
           this.ly = 0;
           this.cyclesInLine = 4;
-          this.mode = 2;
+          this.mode = 0; // start mode 0 for first line (no OAM search) — Mooneye expects 0x84 mode0 at cycle 0
+          this.firstLineAfterEnable = true;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
@@ -556,7 +567,6 @@ export class PPU {
   tick(cycles: number): void {
     // cycles = T-cycles (dots)
     if (!this.isLcdOn()) {
-      // DMA still advances even when LCD off? Yes, OAM DMA still runs
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
@@ -564,39 +574,49 @@ export class PPU {
       return;
     }
 
+    // Per-dot stepping for Mooneye STAT accuracy (intr_2_*, stat_*, lcdon_*)
+    // Previously batched >16 dots caused missed STAT edges and mode timing drift.
+    // Now always per-dot (max 456 per line, ~70k per frame) — acceptable for accuracy runner.
     let remaining = cycles;
     while (remaining > 0) {
-      const dotsToLineEnd = 456 - this.cyclesInLine;
-      const consume = Math.min(remaining, dotsToLineEnd);
+      // Mode at current dot is derived from cyclesInLine, but we handle transitions
+      // *after* increment to mimic hardware where mode changes at exact dot.
+      // For first dot after line start, cyclesInLine 0..79 => mode 2 etc.
+      // Ensure this.mode matches expected before first dot (should be set by line wrap).
 
-      // process mode transitions within this line chunk — per-dot for STAT LYC edge accuracy
-      // for small consume, evaluate per dot within chunk to catch LYC coincidence per dot (Mooneye STAT)
-      // naive: if chunk < 16, step per dot for accurate STAT timing, else batch
-      if (consume <= 16) {
-        for (let d = 0; d < consume; d++) {
-          this.processLineModes(1);
-          this.cyclesInLine++;
-          remaining--;
-          if (this.cyclesInLine >= 456) break;
+      // Advance one dot
+      this.cyclesInLine++;
+      // On visible lines, check for mode2->3 and mode3->0 transitions
+      if (this.ly < 144) {
+        if (this.cyclesInLine === 80) {
+          // Enter mode 3
+          if (this.mode !== 3) {
+            this.mode = 3 as PpuMode;
+            // no STAT irq for mode3 entry (no enable bit), but evaluate for LYC edge if any
+            // keep prevStatLine unchanged evaluation below will handle blocking
+          }
+        } else if (this.cyclesInLine === 80 + this.mode3Len) {
+          if (this.mode !== 0) {
+            this.mode = 0 as PpuMode;
+            this.renderScanline(this.ly);
+          }
         }
-        // after per-dot loop, handle line wrap separately below after while if needed
-        if (this.cyclesInLine >= 456) {
-          // will be handled below outside this inner? rebalance by continuing outer
-        }
-      } else {
-        this.processLineModes(consume);
-        this.cyclesInLine += consume;
-        remaining -= consume;
       }
+
+      // Per-dot STAT evaluation (LYC + mode enables) — crucial for Mooneye
+      // Evaluates edge and blocks correctly.
+      this.evaluateStatIrq();
 
       if (this.cyclesInLine >= 456) {
         this.cyclesInLine -= 456;
-        // advance LY
         const oldLy = this.ly;
         this.ly = (this.ly + 1) % 154;
-        // window WY trigger latched handling per Pan Docs:
-        // WY == LY triggers window? Real HW latches when LY == WY but WY write mid-frame affects next line?
-        // Simplified: if LY == WY at start of line, mark wyTriggered
+
+        // When leaving first line after LCD enable, clear first-line exception
+        if (oldLy === 0 && this.firstLineAfterEnable) {
+          this.firstLineAfterEnable = false;
+        }
+
         if (this.ly < 144) {
           if (this.ly === this.wy) {
             this.wyTriggered = true;
@@ -605,39 +625,36 @@ export class PPU {
         }
 
         if (oldLy === 143 && this.ly === 144) {
-          // Enter VBlank
           this.enterVBlank();
         } else if (this.ly === 0 && oldLy === 153) {
-          // Wrap frame
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
+          this.firstLineAfterEnable = false;
           this.clearMidScanlineHistory();
-          // leaving VBlank, first line is mode2
-          this.mode = 2;
+          this.mode = 2 as PpuMode;
           this.updateMode3Len();
           this.evaluateStatIrq();
         } else if (this.ly < 144) {
-          // Next visible line starts in mode 2
-          this.mode = 2;
-          // clear mid-scanline writes for new line (keep border up to 32 earlier entries but reset for next line)
+          this.mode = 2 as PpuMode;
+          // keep mid-scanline history filtered to this ly for m3 tests
           this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
           this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
           this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
           this.updateMode3Len();
           this.evaluateStatIrq();
         } else {
-          // Still in VBlank 144-153 mode 1
-          this.mode = 1;
+          this.mode = 1 as PpuMode;
           this.evaluateStatIrq();
         }
 
-        // LYC coincidence after LY change — per dot needed for mid-line coincidence edge
+        // LYC edge after LY change already handled via evaluate above, but double-check
         this.evaluateStatIrq();
       }
+
+      remaining--;
     }
 
-    // DMA time
     if (this.dmaActive) {
       this.dmaCycles -= cycles;
       if (this.dmaCycles <= 0) {
@@ -647,54 +664,16 @@ export class PPU {
     }
   }
 
-  private processLineModes(dots: number): void {
-    if (this.ly >= 144) {
-      // VBlank line, mode stays 1 (no OAM/mode0 transitions)
-      return;
-    }
-
-    // We track progression within line: cyclesInLine (old) -> cyclesInLine+dots
-    const start = this.cyclesInLine;
-    const end = start + dots;
-
-    // Mode2 0-79
-    // Mode3 80 .. 80+mode3Len-1
-    // Mode0 remainder to 456
+  private processLineModes(_dots: number): void {
+    // Kept for compatibility but no longer used — tick now per-dot.
+    // Still provide mode recompute if called elsewhere.
+    if (this.ly >= 144) return;
     const mode2End = 80;
     const mode3End = mode2End + this.mode3Len;
-
-    // Determine mode at start (should match this.mode but recompute to be safe)
-    const modeAt = (d: number): PpuMode => {
-      if (d < mode2End) return 2;
-      if (d < mode3End) return 3;
-      return 0;
-    };
-
-    const startMode = modeAt(start);
-    const endMode = modeAt(end - 1); // inclusive? approx
-
-    // If we cross mode boundaries, handle transitions and rendering
-    if (startMode !== endMode) {
-      // Possibly cross two boundaries within one chunk (if chunk > e.g., 80)
-      // Simple stepwise check
-      if (start < mode2End && end >= mode2End) {
-        // Enter mode3
-        this.mode = 3;
-        // no STAT for mode3 entry
-      }
-      if (start < mode3End && end >= mode3End) {
-        // Enter mode0 — render scanline here (end of drawing)
-        this.mode = 0;
-        this.renderScanline(this.ly);
-        this.evaluateStatIrq(); // mode0 entry may trigger
-      }
-    } else {
-      this.mode = startMode as PpuMode;
-    }
-
-    // STAT LYC coincidence per dot for accurate STAT timing:
-    // evaluateStatIrq per dot would spam but we evaluate only when mode or LY changes; however LYC coincidence may change if LYC write mid-line? Handled via writeReg force.
-    // For Mealybug, extra per-dot is not needed here.
+    const cil = this.cyclesInLine;
+    if (cil < mode2End) this.mode = 2 as PpuMode;
+    else if (cil < mode3End) this.mode = 3 as PpuMode;
+    else this.mode = 0 as PpuMode;
   }
 
   private updateMode3Len(): void {
@@ -1083,6 +1062,7 @@ export class PPU {
       winLineCounter: this.winLineCounter,
       wyTriggered: this.wyTriggered,
       wyTriggerLine: this.wyTriggerLine,
+      firstLineAfterEnable: this.firstLineAfterEnable,
       vblankIrqPending: this.vblankIrqPending,
       statIrqPending: this.statIrqPending,
       statLine: this.statLine,
@@ -1126,6 +1106,7 @@ export class PPU {
     this.winLineCounter = s.winLineCounter ?? 0;
     this.wyTriggered = s.wyTriggered ?? false;
     this.wyTriggerLine = s.wyTriggerLine ?? -1;
+    this.firstLineAfterEnable = s.firstLineAfterEnable ?? false;
     this.vblankIrqPending = s.vblankIrqPending ?? false;
     this.statIrqPending = s.statIrqPending ?? false;
     this.statLine = s.statLine ?? false;
