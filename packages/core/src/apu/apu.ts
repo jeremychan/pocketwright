@@ -588,14 +588,11 @@ export class APU {
           } else {
             // DMG: power off clears all regs except NR41 preserved per 11-regs after power
             // Preserve length ctr for all channels per 08-len ctr during power (real HW)
-            const saveNR41 = this.regs[0x10];
             const saveLen1 = this.ch1.lengthCtr, saveLen2 = this.ch2.lengthCtr, saveLen3 = this.ch3.lengthCtr, saveLen4 = this.ch4.lengthCtr;
             const saveLenEn1 = this.ch1.lengthEnabled, saveLenEn2 = this.ch2.lengthEnabled, saveLenEn3 = this.ch3.lengthEnabled;
             this.regs.fill(0);
-            this.regs[0x10]=saveNR41;
             this.ch1.lengthCtr=saveLen1; this.ch2.lengthCtr=saveLen2; this.ch3.lengthCtr=saveLen3; this.ch4.lengthCtr=saveLen4;
             this.ch1.lengthEnabled=saveLenEn1; this.ch2.lengthEnabled=saveLenEn2; this.ch3.lengthEnabled=saveLenEn3; this.ch4.lengthEnabled=false;
-            this.ch4.lengthLoad=saveNR41&0x3F;
           }
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
         } else if (!this.masterEnable) {
