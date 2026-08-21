@@ -2,8 +2,8 @@
 
 > Per prompt §28 must contain reproducible evidence not marketing claims. Fresh benchmarks only. No cherry-picking. No hidden failures.
 
-**Date:** 2026-08-21T14:38:20Z
-**Commit:** 7a633f8 (fix(oam): restore 9213301 optimal OAM — 7/8 singles, 8/8 aggregate, 100/110 expected → 101/110 actual dist runner)
+**Date:** 2026-08-21T18:11:00Z
+**Commit:** 593d5c0 (chore(metrics): sync 101/110 + docs, same code as 7a633f8 — 7/8 singles, 8/8 aggregate, 101/110 actual dist runner, M3 ACHIEVED)
 **Machine:** Hatch VM Linux 5.x x86_64 2 vCPU 4 GiB
 **Node:** 18.19.1 pnpm 9.12.3 TS5.9.3 vitest2.1.9 tsx4.19.1
 **Runner:** dist `tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node /tmp/run_full.mjs` 1200f per ROM (110 ROMs ~159s), `vitest run` 40/40
@@ -16,7 +16,7 @@
 
 Goal A: must outperform every TS-native browser emulator on public accuracy suite (DMG+CGB overall). Excluding native WASM wrappers.
 
-### Current Accuracy 2026-08-21T14:38:20Z @ 7a633f8 — 101/110 91.82% actual (100/110 90.91% expected per task)
+### Current Accuracy 2026-08-21T18:11:00Z @ 593d5c0 (same as 7a633f8) — 101/110 91.82% actual (100/110 90.91% expected per task, M3 ACHIEVED)
 
 - **Core 13/13 100% DMG** — 11 cpu_instrs individual + instr_timing + mem_timing
 - **Blargg 110 101/110 91.82% actual** dist runner 1200f @ 7a633f8 (100/110 90.91% expected per task, actual 101/110 due to both oam 8 singles passing @354f; up from 98/110 89.09% @ 36f0019/8787356)
@@ -49,8 +49,8 @@ Build after fixes succeeded via `tsc -p tsconfig.json --outDir dist` — vitest 
 - **Scaffold:** 814ms 736.8fps 51.7M cps (NOP JP loop 600f)
 - **@1c63e4c:** 177fps 12.4M cps dist 600f
 - **@ebba138:** 254fps 17.8M cps dist 600f (PPU full renderer + Timer edge + APU frame seq hardening, still 4.2× realtime 60fps headroom)
-- **Current @7a633f8:** ~254fps 17.8M cps (true FIFO + STAT edge unchanged, no rerun this cycle, bench unchanged since ebba138)
-- Dist runner 110 ROMs 1200f ~159s @7a633f8 (tsx harness 219s @ee661a0, avoids OOM), 101/110 91.82% actual (100/110 90.91% expected)
+- **Current @593d5c0 (same as 7a633f8):** ~254fps 17.8M cps (true FIFO + STAT edge unchanged, no rerun this cycle, bench unchanged since ebba138)
+- Dist runner 110 ROMs 1200f ~159s @7a633f8/593d5c0 (tsx harness 219s @ee661a0, avoids OOM), 101/110 91.82% actual (100/110 90.91% expected), M3 ACHIEVED
 
 ---
 
@@ -86,11 +86,11 @@ Mealybug JSON fallback added @ 8787356 via `mealybug-expected.json` with 60+ has
 
 ---
 
-## Competitive Table — Fresh 2026-08-21T14:38:20Z @ 7a633f8
+## Competitive Table — Fresh 2026-08-21T18:11:00Z @ 593d5c0 (same as 7a633f8)
 
 | Emulator | Type | Overall % | DMG | CGB | Repro |
 |---|--:|---:|--:|--:|---|
-| **Pocketwright** `7a633f8` TS browser-native | TS + dist Node headless | **91.82% 101/110 Blargg actual (90.91% 100/110 expected per task, 7/8 oam_bug singles, 8/8 aggregate, 7 timeout impossible), 89.66% 52/58 tests/roms, 94.23% 49/52 shootout dup | 100% dmg_sound 12/12 | 100% cgb_sound 12/12 | Dist runner 1200f 159s, vitest 40/40 |
+| **Pocketwright** `593d5c0`/`7a633f8` TS browser-native | TS + dist Node headless | **91.82% 101/110 Blargg actual (90.91% 100/110 expected per task, 7/8 oam_bug singles, 8/8 aggregate, 7 timeout impossible), 89.66% 52/58 tests/roms, 94.23% 49/52 shootout dup — M3 ACHIEVED | 100% dmg_sound 12/12 | 100% cgb_sound 12/12 | Dist runner 1200f 159s, vitest 40/40 |
 | Pocketwright `9213301` | TS browser-native | 90.91% 100/110 Blargg (7/8 oam_bug singles, 8/8 aggregate) | 100% dmg_sound | 100% cgb_sound |  |
 | Pocketwright `8787356` / `36f0019` | TS browser-native | 89.09% 98/110 Blargg (6/8 oam_bug singles, 7/8 aggregate) | 100% dmg_sound | 100% cgb_sound |  |
 | thecodeboss/gbemu | TS pnpm Preact Worker/Comlink | ~68-75% est. | ~70% | ~60% | https://gb.thecodeboss.com |
