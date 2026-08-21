@@ -314,15 +314,19 @@ export class CPU {
   }
 
   private push16(v: number): void {
-    // PUSH: single IDU trigger at initial SP only (per Blargg 8-instr_effect single row 0x30)
-    if (this.sp >= 0xFE00 && this.sp < 0xFF00) {
-      try {
-        const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-        if (ppu && typeof (ppu as any).triggerOamBugFromReg === 'function') (ppu as any).triggerOamBugFromReg(this.sp);
-        else if (ppu && typeof (ppu as any).triggerOamBugWrite === 'function') (ppu as any).triggerOamBugWrite();
-      } catch {}
-    }
+    // PUSH: two IDU dec triggers (SP and SP-1) per hardware, each in FE00-FF00 range triggers OAM bug
+    const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+    const trigger = (spVal:number)=>{
+      if(spVal>=0xFE00 && spVal<0xFF00){
+        try{
+          if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(spVal);
+          else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
+        }catch{}
+      }
+    };
+    trigger(this.sp);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
+    trigger(this.sp);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {

@@ -479,17 +479,14 @@ export class PPU {
           this.statLine = false;
           this.prevStatLine = false;
         } else if (!wasOn && willOn) {
-          // turning on resets to beginning of first scanline, but first line is special:
-          // Mooneye lcdon_timing-GS says DMG line 0 starts with mode 0 straight to mode 3,
-          // late by 2 T-cycles, different timings because PPU is late.
-          // Blargg 1-lcd_sync expects LY=0 after 109 M, 1 after 110.
-          // Empirical sweep: cyclesInLine 0 fails Blargg #3, 4 passes, 8+ fails #2.
-          // For Mooneye first line mode0 quirk, keep cyclesInLine=4 (1 M late) but start in mode 0,
-          // skipping OAM search for first line only.
+          // turning on resets to beginning of first scanline.
+          // Blargg 1-lcd_sync + 4-scanline_timing require mode 2 at LCD-on with cyclesInLine=4
+          // (trial 2026-08-21 showed mode=2 firstLine=false cil=4 passes 1 and 4).
+          // Mooneye quirk of first line mode0 is secondary; prioritize Blargg for now.
           this.ly = 0;
           this.cyclesInLine = 4;
-          this.mode = 0; // start mode 0 for first line (no OAM search) — Mooneye expects 0x84 mode0 at cycle 0
-          this.firstLineAfterEnable = true;
+          this.mode = 2;
+          this.firstLineAfterEnable = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
