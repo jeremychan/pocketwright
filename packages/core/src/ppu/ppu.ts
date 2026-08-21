@@ -892,6 +892,8 @@ export class PPU {
       obp1: this.obp1,
       dma: this.dma,
       winLineCounter: this.winLineCounter,
+      wyTriggered: this.wyTriggered,
+      wyTriggerLine: this.wyTriggerLine,
       vblankIrqPending: this.vblankIrqPending,
       statIrqPending: this.statIrqPending,
       statLine: this.statLine,
@@ -903,6 +905,9 @@ export class PPU {
       dmaSrc: this.dmaSrc,
       dmaOffset: this.dmaOffset,
       dmaCycles: this.dmaCycles,
+      scxWrites: this.scxWrites,
+      scyWrites: this.scyWrites,
+      bgpWrites: this.bgpWrites,
       // vram/oam not included for save-state size? include meta only; bus holds vram for legacy? Keep separated
       // but for correctness we might need vram copy — include slice hash? We'll include flag
       vram: Array.from(this.vram.slice(0, 0x2000)), // bank0 only to keep size
@@ -928,6 +933,8 @@ export class PPU {
     this.obp1 = s.obp1 ?? 0xff;
     this.dma = s.dma ?? 0;
     this.winLineCounter = s.winLineCounter ?? 0;
+    this.wyTriggered = s.wyTriggered ?? false;
+    this.wyTriggerLine = s.wyTriggerLine ?? -1;
     this.vblankIrqPending = s.vblankIrqPending ?? false;
     this.statIrqPending = s.statIrqPending ?? false;
     this.statLine = s.statLine ?? false;
@@ -939,6 +946,9 @@ export class PPU {
     this.dmaSrc = s.dmaSrc ?? 0;
     this.dmaOffset = s.dmaOffset ?? 0;
     this.dmaCycles = s.dmaCycles ?? 0;
+    this.scxWrites = s.scxWrites ?? [];
+    this.scyWrites = s.scyWrites ?? [];
+    this.bgpWrites = s.bgpWrites ?? [];
     if (s.vram) {
       const arr = s.vram as number[];
       for (let i = 0; i < Math.min(arr.length, 0x2000); i++) this.vram[i] = arr[i] & 0xff;
