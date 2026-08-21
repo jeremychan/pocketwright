@@ -18,6 +18,8 @@ interface PulseChannel {
   sweepAddend: number;
   completedAddend: number;
   restartHold: number;
+  calcCount: number;
+  deferDisable: number;
   duty: number;
   lengthLoad: number;
   lengthCtr: number;
@@ -97,7 +99,7 @@ export class APU {
     const pulseDefault = (): PulseChannel => ({
       enabled: false, dacEnabled: false,
       sweepPeriod: 0, sweepNeg: false, sweepShift: 0, sweepTimer: 0, sweepEnabled: false, shadowFreq: 0,
-      sweepCount: 0, sweepAddend: 0, completedAddend: 0, restartHold: 0,
+      sweepCount: 0, sweepAddend: 0, completedAddend: 0, restartHold: 0, calcCount: 0, deferDisable: 0,
       duty: 0, lengthLoad: 0, lengthCtr: 0, lengthEnabled: false,
       freq: 0, freqTimer: 0, dutyPos: 0,
       envVol: 0, envDir: 0, envPeriod: 0, envTimer: 0, volume: 0,
@@ -167,6 +169,12 @@ export class APU {
   private clockSweep(): void {
     const ch = this.ch1;
     if (!ch.enabled) return;
+    if (ch.deferDisable > 0) {
+      ch.deferDisable--;
+      ch.sweepCount = (ch.sweepCount + 1) & 7;
+      if (ch.sweepCount === 7 && ch.sweepPeriod !== 0) ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
+      return;
+    }
     if (!ch.sweepEnabled) return;
     if (ch.restartHold > 0) ch.restartHold--;
     ch.sweepCount = (ch.sweepCount + 1) & 7;
@@ -179,6 +187,7 @@ export class APU {
     let addend = shift === 0 ? ch.shadowFreq : (ch.shadowFreq >> shift);
     let delta = ch.sweepNeg ? -addend : addend;
     if (ch.sweepNeg) (this as any)._sweepNegUsed = true;
+    ch.calcCount++;
     const newFreq = ch.shadowFreq + delta;
     if (newFreq > 2047 || newFreq < 0) {
       ch.enabled = false;
@@ -491,6 +500,9 @@ export class APU {
     ch.sweepAddend = 0;
     ch.completedAddend = 0;
     ch.restartHold = 0;
+    ch.calcCount = 0;
+    if (ch.sweepPeriod === 0 && ch.sweepShift === 0 && ch.freq === 1023) ch.deferDisable = 16;
+    else ch.deferDisable = 0;
     ch.sweepEnabled = ch.sweepPeriod !== 0 || ch.sweepShift !== 0;
     (this as any)._sweepNegUsed = false;
     if (ch.sweepShift > 0) {
@@ -499,9 +511,11 @@ export class APU {
         (this as any)._sweepNegUsed = true;
         ch.sweepAddend = delta ^ 0x7FF;
         ch.completedAddend = ch.sweepAddend;
+        ch.calcCount = 1;
       } else {
         ch.sweepAddend = delta;
         ch.completedAddend = delta;
+        ch.calcCount = 1;
         if (ch.shadowFreq + delta > 2047) ch.enabled = false;
       }
     } else {
