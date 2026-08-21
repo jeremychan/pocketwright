@@ -314,19 +314,15 @@ export class CPU {
   }
 
   private push16(v: number): void {
-    // PUSH: two IDU dec triggers (SP and SP-1) per hardware, each in FE00-FF00 range triggers OAM bug
+    // PUSH: single IDU trigger per SameBoy (SP original) — dual trigger caused extra corruption for 8-instr_effect
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-    const trigger = (spVal:number)=>{
-      if(spVal>=0xFE00 && spVal<0xFF00){
-        try{
-          if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(spVal);
-          else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
-        }catch{}
-      }
-    };
-    trigger(this.sp);
+    if(this.sp>=0xFE00 && this.sp<0xFF00){
+      try{
+        if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(this.sp);
+        else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
+      }catch{}
+    }
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
-    trigger(this.sp);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {
@@ -663,7 +659,15 @@ export class CPU {
       }
       case 0x28: { const off=signed8(this.fetch8()); if (this.getZ()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x29: { const hl=this.getHL(); const res=(hl+hl)&0xffff; this.setN(false); this.setH(((hl&0xfff)+(hl&0xfff))>0xfff); this.setC((hl+hl)>0xffff); this.setHL(res); cycles=8; break; }
-      case 0x2a: { const hl=this.getHL(); this.a = this.bus.read8(hl)&0xff; this.triggerOamBugIfNeeded(hl); this.setHL((hl+1)&0xffff); cycles=8; break; }
+      case 0x2a: { const hl=this.getHL();
+        // LD A,(HL+): read+inc in same M-cycle — triggers secondary read corruption when HL in OAM range
+        if(hl>=0xFE00 && hl<0xFF00){
+          try{
+            const ppu=(this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+            if(ppu && typeof (ppu as any).triggerOamBugRead==='function') (ppu as any).triggerOamBugRead();
+          }catch{}
+        }
+        this.a = this.bus.read8(hl)&0xff; this.setHL((hl+1)&0xffff); cycles=8; break; }
       case 0x2b: { const hl=this.getHL(); this.triggerOamBugIfNeeded(hl); this.setHL((hl-1)&0xffff); cycles=8; break; }
       case 0x2c: { this.l = this.inc8(this.l); cycles=4; break; }
       case 0x2d: { this.l = this.dec8(this.l); cycles=4; break; }
@@ -680,7 +684,14 @@ export class CPU {
       case 0x37: { this.setN(false); this.setH(false); this.setC(true); cycles=4; break; }
       case 0x38: { const off=signed8(this.fetch8()); if (this.getC()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x39: { const hl=this.getHL(); const sp=this.sp; const res=(hl+sp)&0xffff; this.setN(false); this.setH(((hl&0xfff)+(sp&0xfff))>0xfff); this.setC((hl+sp)>0xffff); this.setHL(res); cycles=8; break; }
-      case 0x3a: { const hl=this.getHL(); this.a = this.bus.read8(hl)&0xff; this.triggerOamBugIfNeeded(hl); this.setHL((hl-1)&0xffff); cycles=8; break; }
+      case 0x3a: { const hl=this.getHL();
+        if(hl>=0xFE00 && hl<0xFF00){
+          try{
+            const ppu=(this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+            if(ppu && typeof (ppu as any).triggerOamBugRead==='function') (ppu as any).triggerOamBugRead();
+          }catch{}
+        }
+        this.a = this.bus.read8(hl)&0xff; this.setHL((hl-1)&0xffff); cycles=8; break; }
       case 0x3b: { const sp=this.sp; this.triggerOamBugIfNeeded(sp); this.sp=(sp-1)&0xffff; cycles=8; break; }
       case 0x3c: { this.a = this.inc8(this.a); cycles=4; break; }
       case 0x3d: { this.a = this.dec8(this.a); cycles=4; break; }

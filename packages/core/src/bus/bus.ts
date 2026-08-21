@@ -126,7 +126,18 @@ export class Bus {
       this.wramWrite(addr - 0xe000, v); return;
     }
     if (addr < 0xfea0) { this.ppu.writeOam(addr - 0xfe00, v); return; }
-    if (addr < 0xff00) return;
+    if (addr < 0xff00) {
+      // unusable FEA0-FF00 write during mode2 triggers OAM bug
+      try {
+        if (this.model!=="CGB") {
+          const p:any = this.ppu as any;
+          if (p.lcdOnPublic && p.modePublic===2 && p.lyPublic<144) {
+            if (typeof p.triggerOamBugWrite==='function') p.triggerOamBugWrite();
+          }
+        }
+      } catch {}
+      return;
+    }
     if (addr < 0xff80) { this.writeIo(addr, v); return; }
     if (addr < 0xffff) { this.hram[addr - 0xff80] = v; return; }
     this.io[0x4f] = v;
