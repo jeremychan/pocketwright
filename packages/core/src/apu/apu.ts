@@ -269,7 +269,7 @@ export class APU {
         w.currentSampleByte = w.waveRam[byteIdx] ?? 0;
         w.waveAccessibleIdx = byteIdx;
         w.waveAccessible = true;
-        w.waveAccessWindow = 2;
+        w.waveAccessWindow = 1;
       }
     }
     const n = this.ch4;
