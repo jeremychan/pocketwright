@@ -479,10 +479,21 @@ export class CPU {
       // 0x1_
       case 0x10: { // STOP 0 — 2 bytes: 0x10 0x00
         const second = this.fetch8() &0xff; // expect 0x00, but still consume
-        // CGB speed switch would be handled via KEY1 — we treat as HALT-like for now
+        // CGB double-speed: if KEY1 prepare set, STOP triggers speed switch, does NOT halt
+        const raw: any = this.rawBus;
+        if (raw && typeof raw.handleStop === 'function') {
+          const switched = raw.handleStop();
+          if (switched) {
+            // Per Pan: STOP for speed switch takes ~ 2050 M-cycles on real HW, but for emulation we just switch and continue.
+            // Clear halt/stop flags, consume some cycles to mimic delay? Simplest 4 T and continue.
+            this.stopped=false;
+            this.halted=false;
+            cycles=4;
+            break;
+          }
+        }
         this.stopped=true;
         this.halted=true; // stop until joypad interrupt (or button)
-        // Pan: DMG STOP halts until button. For headless, we wake on next interrupt? Treat as HALT.
         cycles=4; break;
       }
       case 0x11: { const v=this.fetch16(); this.setDE(v); cycles=12; break; }

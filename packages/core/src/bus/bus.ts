@@ -7,11 +7,22 @@ export class Bus {
   private apu: any;
   private joypad: any;
   private model: string;
-  private vram = new Uint8Array(0x4000); // 16KB max, CGB 2 banks
-  private wram = new Uint8Array(0x8000);
+  private vram = new Uint8Array(0x4000); // legacy mirror, unused; real VRAM in PPU
+  private wram = new Uint8Array(0x8000); // 32KB CGB (8x4K)
   private hram = new Uint8Array(0x7f);
   private io = new Uint8Array(0x80);
   public readonly serial: Serial;
+  // CGB
+  private key1Prep = false;
+  private key1Double = false;
+  private wramBank = 1; // 1-7, 0->1
+  // HDMA/GDMA
+  private hdma1 = 0; private hdma2 = 0; private hdma3 = 0; private hdma4 = 0; private hdma5 = 0xff;
+  private hdmaActive = false;
+  private hdmaSrc = 0;
+  private hdmaDst = 0;
+  private hdmaLenBlocks = 0;
+  private hdmaLastLy = -1;
 
   constructor(opts: { cartridge: any; ppu: any; timer: any; apu: any; joypad: any; model: string; serial?: Serial }) {
     this.cartridge = opts.cartridge;
@@ -26,14 +37,43 @@ export class Bus {
   reset(): void {
     this.vram.fill(0); this.wram.fill(0); this.hram.fill(0); this.io.fill(0);
     this.serial.reset();
+    this.key1Prep = false; this.key1Double = false;
+    this.wramBank = 1;
+    this.hdma1=0; this.hdma2=0; this.hdma3=0; this.hdma4=0; this.hdma5=0xff;
+    this.hdmaActive=false; this.hdmaSrc=0; this.hdmaDst=0; this.hdmaLenBlocks=0; this.hdmaLastLy=-1;
+    this.io[0x0d]=0x01; // FF70 power-on? DMG Bank1
+    this.io[0x4d]=0x7e; // KEY1: double=0 prep=0 -> 0x7E
+    this.io[0x55]=0xff;
+  }
+
+  // WRAM banking helpers: C000-CFFF fixed bank0, D000-DFFF bank selected
+  private wramRead(offset: number): number {
+    // offset = addr - 0xC000, 0..0x1FFF
+    if (offset < 0x1000) return this.wram[offset] ?? 0xff;
+    const bank = this.model==="CGB" ? (this.wramBank&0x07) : 1;
+    const effective = bank===0?1:bank;
+    const bankOff = effective * 0x1000;
+    const idx = bankOff + (offset - 0x1000);
+    if (idx>=this.wram.length) return 0xff;
+    return this.wram[idx] &0xff;
+  }
+  private wramWrite(offset: number, v: number): void {
+    v&=0xff;
+    if (offset < 0x1000) { this.wram[offset]=v; return; }
+    const bank = this.model==="CGB" ? (this.wramBank&0x07) : 1;
+    const effective = bank===0?1:bank;
+    const bankOff = effective * 0x1000;
+    const idx = bankOff + (offset - 0x1000);
+    if (idx>=this.wram.length) return;
+    this.wram[idx]=v;
   }
 
   read8(addr: number): number {
     if (addr < 0x8000) return this.cartridge.readRom(addr);
     if (addr < 0xa000) return this.ppu.readVram(addr - 0x8000);
     if (addr < 0xc000) return this.cartridge.readRam(addr);
-    if (addr < 0xe000) return this.wram[addr - 0xc000];
-    if (addr < 0xfe00) return this.wram[addr - 0xe000]; // echo
+    if (addr < 0xe000) return this.wramRead(addr - 0xc000);
+    if (addr < 0xfe00) return this.wramRead(addr - 0xe000); // echo
     if (addr < 0xfea0) return this.ppu.readOam(addr - 0xfe00);
     if (addr < 0xff00) return 0xff; // unusable
     if (addr < 0xff80) return this.readIo(addr);
@@ -46,8 +86,8 @@ export class Bus {
     if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
     if (addr < 0xc000) { this.cartridge.writeRam(addr, v); return; }
-    if (addr < 0xe000) { this.wram[addr - 0xc000] = v; return; }
-    if (addr < 0xfe00) { this.wram[addr - 0xe000] = v; return; }
+    if (addr < 0xe000) { this.wramWrite(addr - 0xc000, v); return; }
+    if (addr < 0xfe00) { this.wramWrite(addr - 0xe000, v); return; }
     if (addr < 0xfea0) { this.ppu.writeOam(addr - 0xfe00, v); return; }
     if (addr < 0xff00) return;
     if (addr < 0xff80) { this.writeIo(addr, v); return; }
@@ -60,16 +100,79 @@ export class Bus {
     this.io[0x0f] = (cur | (1 << bit)) & 0xff;
   }
 
+  // CGB speed switch handling called from CPU STOP opcode
+  handleStop(): boolean {
+    if (this.model!=="CGB") return false;
+    if (!this.key1Prep) return false;
+    this.key1Double = !this.key1Double;
+    this.key1Prep = false;
+    this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
+    return true; // handled, don't HALT
+  }
+  isDoubleSpeed(): boolean { return this.key1Double; }
+
+  // HDMA HBlank stepping — call each 4 T-cycles or when Mode enters 0
+  pollHdmaOnHBlank(ppuMode: number, ly: number): void {
+    if (!this.hdmaActive) return;
+    if (ppuMode!==0) return;
+    if (ly>=144) return;
+    if (this.hdmaLastLy===ly) return; // already transferred this line
+    this.hdmaLastLy=ly;
+    // transfer 16 bytes
+    for (let i=0;i<0x10;i++) {
+      const srcAddr = (this.hdmaSrc + i) & 0xffff;
+      // wrap within 0x8000-0x9FFF mask handling? source general read
+      const b = this.read8(srcAddr);
+      const dstAbs = 0x8000 | ((this.hdmaDst + i) & 0x1fff); // VRAM 0x8000-0x9FFF
+      this.write8(dstAbs, b);
+    }
+    this.hdmaSrc = (this.hdmaSrc + 0x10) & 0xffff;
+    this.hdmaDst = (this.hdmaDst + 0x10) & 0x1fff; // low 13bits offset within VRAM area
+    this.hdmaLenBlocks--;
+    if (this.hdmaLenBlocks<=0) {
+      this.hdmaActive=false;
+      this.hdma5=0xff;
+      this.io[0x35]=0xff; // FF55
+    } else {
+      this.hdma5 = (this.hdmaLenBlocks-1) & 0x7f; // bit7=0 active
+      this.io[0x35]= this.hdma5 &0x7f; // active flag cleared bit7
+    }
+  }
+
+  private doGdma(src: number, dst: number, len: number): void {
+    // len bytes
+    for (let i=0;i<len;i++) {
+      const b = this.read8((src+i)&0xffff);
+      const dstAbs = 0x8000 | ((dst+i)&0x1fff);
+      this.write8(dstAbs, b);
+    }
+    this.hdma5=0xff; this.io[0x35]=0xff;
+    this.hdmaActive=false;
+  }
+
   private readIo(addr: number): number {
     switch (addr) {
       case 0xff00: return this.joypad.read();
       case 0xff01: case 0xff02: return this.serial.read(addr);
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
       case 0xff0f: return ((this.io[addr - 0xff00] ?? 0x00) | 0xe0) & 0xff;
+      case 0xff4d: {
+        if (this.model!=="CGB") return 0xff;
+        return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
+      }
+      case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
+      case 0xff51: case 0xff52: case 0xff53: case 0xff54: return 0xff; // write-only
+      case 0xff55: {
+        if (this.model!=="CGB") return 0xff;
+        return this.hdmaActive ? (this.hdma5 & 0x7f) : 0xff;
+      }
+      case 0xff70: {
+        if (this.model!=="CGB") return 0xff;
+        return 0xf8 | (this.wramBank & 0x07);
+      }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
-        if (addr === 0xff4f || addr === 0xff68 || addr === 0xff69 || addr === 0xff6a || addr === 0xff6b) return this.ppu.readReg(addr);
         return this.io[addr - 0xff00] ?? 0xff;
       }
     }
@@ -88,10 +191,56 @@ export class Bus {
         (this.ppu as any).startDma?.(v, { read8: (a:number)=> this.read8(a) });
         break;
       }
+      case 0xff4d: {
+        if (this.model!=="CGB") { this.io[addr-0xff00]=v; break; }
+        this.key1Prep = (v & 0x01) !==0;
+        this.io[addr-0xff00] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
+        break;
+      }
+      case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: { this.ppu.writeReg(addr, v); break; }
+      case 0xff51: this.hdma1=v; this.io[0x31]=v; break;
+      case 0xff52: this.hdma2=v & 0xf0; this.io[0x32]=v & 0xf0; break;
+      case 0xff53: this.hdma3=v & 0x1f; this.io[0x33]=v & 0x1f; break;
+      case 0xff54: this.hdma4=v & 0xf0; this.io[0x34]=v & 0xf0; break;
+      case 0xff55: {
+        if (this.model!=="CGB") { this.io[0x35]=v; break; }
+        const mode = (v & 0x80)!==0;
+        const blocks = (v & 0x7f)+1;
+        const src = ((this.hdma1<<8)|(this.hdma2)) & 0xffff;
+        const dst = ((this.hdma3<<8)|(this.hdma4)) & 0x1fff; // offset within VRAM
+        if (!mode) {
+          // GDMA immediate
+          const len = blocks*0x10;
+          this.doGdma(src, dst, len);
+        } else {
+          // HDMA start (or abort if already active and bit7=0? Spec abort)
+          if (this.hdmaActive && (v & 0x80)===0) {
+            // abort HDMA by writing 0xxxx
+            this.hdmaActive=false;
+            this.hdma5=0xff; this.io[0x35]=0xff;
+          } else {
+            this.hdmaActive=true;
+            this.hdmaSrc=src;
+            this.hdmaDst=dst;
+            this.hdmaLenBlocks=blocks;
+            this.hdma5=v & 0x7f;
+            this.io[0x35]=this.hdma5 &0x7f;
+            this.hdmaLastLy=-1;
+          }
+        }
+        break;
+      }
+      case 0xff70: {
+        if (this.model!=="CGB") { this.io[addr-0xff00]=v; break; }
+        let bank = v & 0x07;
+        if (bank===0) bank=1;
+        this.wramBank=bank;
+        this.io[addr-0xff00]=0xf8 | (bank&0x07);
+        break;
+      }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.write(addr, v); break; }
         if (addr >= 0xff40 && addr <= 0xff4b) { this.ppu.writeReg(addr, v); break; }
-        if (addr === 0xff4f || addr === 0xff68 || addr === 0xff69 || addr === 0xff6a || addr === 0xff6b) { this.ppu.writeReg(addr, v); break; }
         this.io[addr - 0xff00] = v;
       }
     }
@@ -101,12 +250,18 @@ export class Bus {
     return this.serial.getOutput();
   }
 
-  serialize(): unknown { return { vram: Array.from(this.vram), wram: Array.from(this.wram), hram: Array.from(this.hram), io: Array.from(this.io), serial: this.serial.serialize() }; }
+  serialize(): unknown { return { vram: Array.from(this.vram), wram: Array.from(this.wram), hram: Array.from(this.hram), io: Array.from(this.io), serial: this.serial.serialize(),
+    key1Prep: this.key1Prep, key1Double: this.key1Double, wramBank: this.wramBank,
+    hdma: { h1:this.hdma1,h2:this.hdma2,h3:this.hdma3,h4:this.hdma4,h5:this.hdma5, active:this.hdmaActive, src:this.hdmaSrc, dst:this.hdmaDst, len:this.hdmaLenBlocks, lastLy:this.hdmaLastLy }
+  }; }
   deserialize(s: any): void {
     if (s.vram) this.vram.set(s.vram);
     if (s.wram) this.wram.set(s.wram);
     if (s.hram) this.hram.set(s.hram);
     if (s.io) this.io.set(s.io);
     if (s.serial) this.serial.deserialize(s.serial);
+    this.key1Prep=s.key1Prep??false; this.key1Double=s.key1Double??false;
+    this.wramBank=s.wramBank??1;
+    if (s.hdma){ this.hdma1=s.hdma.h1??0; this.hdma2=s.hdma.h2??0; this.hdma3=s.hdma.h3??0; this.hdma4=s.hdma.h4??0; this.hdma5=s.hdma.h5??0xff; this.hdmaActive=s.hdma.active??false; this.hdmaSrc=s.hdma.src??0; this.hdmaDst=s.hdma.dst??0; this.hdmaLenBlocks=s.hdma.len??0; this.hdmaLastLy=s.hdma.lastLy??-1; }
   }
 }

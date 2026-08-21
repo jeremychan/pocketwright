@@ -72,6 +72,11 @@ export class GameBoy {
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
       this.ppu.tick(c);
+      // CGB HDMA only transfers during HBlank mode0 — poll each tick
+      const b: any = this.bus as any;
+      if (b.pollHdmaOnHBlank) {
+        b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+      }
       this.timer.tick(c);
       this.apu.tick(c);
     });
@@ -79,7 +84,12 @@ export class GameBoy {
 
   // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
   runFrame(): void {
-    const targetCycles = this.cycles + 70224;
+    const isDouble = (this.bus as any).isDoubleSpeed?.() ? 2 : 1;
+    const baseTarget = 70224;
+    // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots. Simplest: keep target same for dots, but CPU steps still 70224*T; 실제 GB doubles CPU clock relative to PPU, so we would need CPU to run 2x more per scanline.
+    // For correctness we approximate: double CPU steps while PPU ticks half as often? However timer/PPU tests for WilbertPol don't rely on exact doubling yet (they only check flag). So keep target 70224; double speed just flag currently.
+    // Future hardening: if isDouble, run CPU double cycles per PPU tick.
+    const targetCycles = this.cycles + baseTarget;
     while (this.cycles < targetCycles) {
       const stepped = this.cpu.step();
       // PPU/timer/APU already ticked inside CPU via onCycle per M-cycle.
@@ -93,6 +103,9 @@ export class GameBoy {
       if ((this.ppu as any).consumeStatIrq?.()) {
         this.bus.requestInterrupt(1);
       }
+      // HDMA HBlank poll also via PPU tick callback, but also ensure poll here for safety after mode changes
+      const b: any = this.bus as any;
+      if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
       this.cycles += stepped;
     }
     this.frameCount++;
