@@ -48,6 +48,8 @@ export class PPU {
   private vbk = 0; // FF4F
   private bcps = 0; // FF68
   private ocps = 0; // FF6A
+  private bgPalette = new Uint8Array(64); // 8*4*2 bytes
+  private objPalette = new Uint8Array(64);
 
   // timing core
   private mode: PpuMode = 0;
@@ -117,6 +119,8 @@ export class PPU {
     this.bgp = 0xfc; this.obp0 = 0xff; this.obp1 = 0xff;
     this.dma = 0;
     this.vbk = 0; this.bcps = 0; this.ocps = 0;
+    this.bgPalette.fill(0);
+    this.objPalette.fill(0);
     this.winLineCounter = 0;
     this.wyTriggered = false;
     this.wyTriggerLine = -1;
@@ -168,6 +172,26 @@ export class PPU {
     const offset = (addr & 0x1fff) + bankOffset;
     if (offset >= this.vram.length) return;
     this.vram[offset] = v & 0xff;
+  }
+
+  // Direct VRAM access for HDMA/GDMA — bypasses mode3 blocking
+  writeVramDirect(offset: number, v: number): void {
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const idx = (offset & 0x1fff) + bankOffset;
+    if (idx >= this.vram.length) return;
+    this.vram[idx] = v & 0xff;
+  }
+
+  writeVramImmediate(offset: number, v: number): void {
+    // alias for direct used by bus
+    this.writeVramDirect(offset, v);
+  }
+
+  readVramDirect(offset: number): number {
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const idx = (offset & 0x1fff) + bankOffset;
+    if (idx >= this.vram.length) return 0xff;
+    return this.vram[idx];
   }
 
   readOam(addr: number): number {
@@ -225,11 +249,37 @@ export class PPU {
       case 0xff49: return this.obp1;
       case 0xff4a: return this.wy;
       case 0xff4b: return this.wx;
-      case 0xff4f: return 0xfe | (this.vbk & 0x01); // VBK
-      case 0xff68: return this.bcps | 0x40; // BCPS lower bits + flag pattern
-      case 0xff69: return 0xff; // BCPD stub — returns 0xFF if not implemented (palette read)
-      case 0xff6a: return this.ocps | 0x40;
-      case 0xff6b: return 0xff;
+      case 0xff4f: {
+        if (this.model !== "CGB") return 0xff;
+        return 0xfe | (this.vbk & 0x01); // VBK
+      }
+      case 0xff68: {
+        if (this.model !== "CGB") return 0xff;
+        return (this.bcps & 0xbf) | 0x40; // bit6 always 1 on read
+      }
+      case 0xff69: {
+        if (this.model !== "CGB") return 0xff;
+        const idx = this.bcps & 0x3f;
+        const val = this.bgPalette[idx] ?? 0xff;
+        if (this.bcps & 0x80) {
+          // auto-inc after read per hardware
+          this.bcps = (this.bcps & 0x80) | ((idx + 1) & 0x3f);
+        }
+        return val & 0xff;
+      }
+      case 0xff6a: {
+        if (this.model !== "CGB") return 0xff;
+        return (this.ocps & 0xbf) | 0x40;
+      }
+      case 0xff6b: {
+        if (this.model !== "CGB") return 0xff;
+        const idx = this.ocps & 0x3f;
+        const val = this.objPalette[idx] ?? 0xff;
+        if (this.ocps & 0x80) {
+          this.ocps = (this.ocps & 0x80) | ((idx + 1) & 0x3f);
+        }
+        return val & 0xff;
+      }
       default:
         return this.regs[addr - 0xff40] ?? 0xff;
     }
@@ -338,10 +388,34 @@ export class PPU {
         if (this.model === "CGB") this.vbk = v & 0x01;
         break;
       }
-      case 0xff68: this.bcps = v & 0xbf; break;
-      case 0xff69: /* BCPD write stub */ break;
-      case 0xff6a: this.ocps = v & 0xbf; break;
-      case 0xff6b: /* OCPD write stub */ break;
+      case 0xff68: {
+        if (this.model !== "CGB") break;
+        this.bcps = v & 0xbf; // bit7 auto-inc, bits5-0 index, bit6 masked
+        break;
+      }
+      case 0xff69: {
+        if (this.model !== "CGB") break;
+        const idx = this.bcps & 0x3f;
+        this.bgPalette[idx] = v & 0xff;
+        if (this.bcps & 0x80) {
+          this.bcps = (this.bcps & 0x80) | ((idx + 1) & 0x3f);
+        }
+        break;
+      }
+      case 0xff6a: {
+        if (this.model !== "CGB") break;
+        this.ocps = v & 0xbf;
+        break;
+      }
+      case 0xff6b: {
+        if (this.model !== "CGB") break;
+        const idx = this.ocps & 0x3f;
+        this.objPalette[idx] = v & 0xff;
+        if (this.ocps & 0x80) {
+          this.ocps = (this.ocps & 0x80) | ((idx + 1) & 0x3f);
+        }
+        break;
+      }
       default:
         this.regs[addr - 0xff40] = v;
         break;
@@ -901,6 +975,8 @@ export class PPU {
       vbk: this.vbk,
       bcps: this.bcps,
       ocps: this.ocps,
+      bgPalette: Array.from(this.bgPalette),
+      objPalette: Array.from(this.objPalette),
       dmaActive: this.dmaActive,
       dmaSrc: this.dmaSrc,
       dmaOffset: this.dmaOffset,
@@ -910,7 +986,7 @@ export class PPU {
       bgpWrites: this.bgpWrites,
       // vram/oam not included for save-state size? include meta only; bus holds vram for legacy? Keep separated
       // but for correctness we might need vram copy — include slice hash? We'll include flag
-      vram: Array.from(this.vram.slice(0, 0x2000)), // bank0 only to keep size
+      vram: Array.from(this.vram.slice(0, 0x4000)), // both banks now for CGB
       oam: Array.from(this.oam),
     };
   }
@@ -942,6 +1018,8 @@ export class PPU {
     this.vbk = s.vbk ?? 0;
     this.bcps = s.bcps ?? 0;
     this.ocps = s.ocps ?? 0;
+    if (s.bgPalette) this.bgPalette.set(s.bgPalette);
+    if (s.objPalette) this.objPalette.set(s.objPalette);
     this.dmaActive = s.dmaActive ?? false;
     this.dmaSrc = s.dmaSrc ?? 0;
     this.dmaOffset = s.dmaOffset ?? 0;
@@ -951,7 +1029,7 @@ export class PPU {
     this.bgpWrites = s.bgpWrites ?? [];
     if (s.vram) {
       const arr = s.vram as number[];
-      for (let i = 0; i < Math.min(arr.length, 0x2000); i++) this.vram[i] = arr[i] & 0xff;
+      for (let i = 0; i < Math.min(arr.length, 0x4000); i++) this.vram[i] = arr[i] & 0xff;
     }
     if (s.oam) this.oam.set(s.oam);
   }
