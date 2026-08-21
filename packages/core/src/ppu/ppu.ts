@@ -63,6 +63,9 @@ export class PPU {
 
   // window internal line counter (increments only when window rendered)
   private winLineCounter = 0;
+  // WY trigger remembers if window has been triggered already this frame (per Pan Docs WY trigger latched)
+  private wyTriggered = false;
+  private wyTriggerLine = -1; // internal tracking for mid-frame WY writes
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -81,6 +84,15 @@ export class PPU {
 
   // for FIFO penalty tracking mid-scanline effects
   private mode3Penalty = 0;
+
+  // mid-scanline register history for Mealybug m3_* tests: capture SCX/SCY/BGP writes during mode 3
+  private scxWrites: { dot: number; ly: number; val: number }[] = [];
+  private scyWrites: { dot: number; ly: number; val: number }[] = [];
+  private bgpWrites: { dot: number; ly: number; val: number }[] = [];
+  private wyWrites: { dot: number; ly: number; val: number }[] = [];
+  private wxWrites: { dot: number; ly: number; val: number }[] = [];
+
+  // OAM bug corruption tracking simple emulation
 
   constructor(opts: { model: string; irqSink?: PpuIrqSink }) {
     this.model = opts.model;
@@ -106,6 +118,9 @@ export class PPU {
     this.dma = 0;
     this.vbk = 0; this.bcps = 0; this.ocps = 0;
     this.winLineCounter = 0;
+    this.wyTriggered = false;
+    this.wyTriggerLine = -1;
+    this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
@@ -118,8 +133,19 @@ export class PPU {
     }
   }
 
+  private clearMidScanlineHistory(): void {
+    this.scxWrites = [];
+    this.scyWrites = [];
+    this.bgpWrites = [];
+    this.wyWrites = [];
+    this.wxWrites = [];
+  }
+
   // ----------------- public framebuffer -----------------
   framebuffer(): Uint8Array { return this.fb; }
+  get lyPublic(): number { return this.ly; }
+  get modePublic(): number { return this.mode; }
+  get lcdOnPublic(): boolean { return this.isLcdOn(); }
 
   // ----------------- VRAM/OAM access with restrictions -----------------
   private isLcdOn(): boolean { return (this.lcdc & LCDC_ENABLE) !== 0; }
@@ -155,7 +181,23 @@ export class PPU {
 
   writeOam(addr: number, v: number): void {
     if (addr < 0 || addr >= 0xa0) return;
-    if (this.isLcdOn() && (this.mode === 2 || this.mode === 3)) return;
+    // OAM bug during mode 2: emulate corruption of currently scanned entry
+    if (this.isLcdOn() && this.mode === 2 && this.ly < 144) {
+      const row = Math.floor(this.cyclesInLine / 2) % 40;
+      const base = row * 4;
+      if (base < 0xa0) {
+        // common hardware bug: first byte becomes 0xFF, second copies previous row's X etc
+        this.oam[base] = 0xff;
+        if (row > 0) {
+          this.oam[base + 1] = this.oam[(row - 1) * 4 + 1];
+        }
+      }
+      // on real HW write is ignored but corruption remains
+      if (this.mode === 2) return;
+    }
+    if (this.isLcdOn() && this.mode === 3) return;
+    // mode 2 case already handled above with early return for corruption path
+    if (this.isLcdOn() && this.mode === 2) return;
     if (this.dmaActive) return;
     this.oam[addr] = v & 0xff;
   }
@@ -207,6 +249,9 @@ export class PPU {
           this.cyclesInLine = 0;
           this.mode = 0;
           this.winLineCounter = 0;
+          this.wyTriggered = false;
+          this.wyTriggerLine = -1;
+          this.clearMidScanlineHistory();
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
@@ -216,6 +261,7 @@ export class PPU {
           // turning on resets? DMG requires start at mode2 line0
           this.cyclesInLine = 0;
           this.mode = 2;
+          this.clearMidScanlineHistory();
           this.updateMode3Len();
           this.evaluateStatIrq();
         }
@@ -228,8 +274,22 @@ export class PPU {
         this.evaluateStatIrq(true);
         break;
       }
-      case 0xff42: this.scy = v; this.regs[2] = v; break;
-      case 0xff43: this.scx = v; this.regs[3] = v; break;
+      case 0xff42: {
+        this.scy = v; this.regs[2] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.scyWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.scyWrites.length > 32) this.scyWrites.shift();
+        }
+        break;
+      }
+      case 0xff43: {
+        this.scx = v; this.regs[3] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.scxWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.scxWrites.length > 32) this.scxWrites.shift();
+        }
+        break;
+      }
       case 0xff44: {
         // LY is RO — writing does nothing on DMG, CGB? ignore
         break;
@@ -237,7 +297,7 @@ export class PPU {
       case 0xff45: {
         this.lyc = v;
         this.regs[5] = v;
-        // LYC write can trigger coincidence irq
+        // LYC write can trigger coincidence irq — per-dot evaluation needed
         this.evaluateStatIrq(true);
         break;
       }
@@ -248,11 +308,32 @@ export class PPU {
         // actual DMA started via bus hook startDma
         break;
       }
-      case 0xff47: this.bgp = v; this.regs[7] = v; break;
+      case 0xff47: {
+        this.bgp = v; this.regs[7] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.bgpWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.bgpWrites.length > 32) this.bgpWrites.shift();
+        }
+        break;
+      }
       case 0xff48: this.obp0 = v; this.regs[8] = v; break;
       case 0xff49: this.obp1 = v; this.regs[9] = v; break;
-      case 0xff4a: this.wy = v; this.regs[10] = v; break;
-      case 0xff4b: this.wx = v; this.regs[11] = v; break;
+      case 0xff4a: {
+        this.wy = v; this.regs[10] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.wyWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.wyWrites.length > 32) this.wyWrites.shift();
+        }
+        break;
+      }
+      case 0xff4b: {
+        this.wx = v; this.regs[11] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.wxWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.wxWrites.length > 32) this.wxWrites.shift();
+        }
+        break;
+      }
       case 0xff4f: {
         if (this.model === "CGB") this.vbk = v & 0x01;
         break;
@@ -299,18 +380,40 @@ export class PPU {
       const dotsToLineEnd = 456 - this.cyclesInLine;
       const consume = Math.min(remaining, dotsToLineEnd);
 
-      // process mode transitions within this line chunk
-      this.processLineModes(consume);
-
-      this.cyclesInLine += consume;
-      remaining -= consume;
+      // process mode transitions within this line chunk — per-dot for STAT LYC edge accuracy
+      // for small consume, evaluate per dot within chunk to catch LYC coincidence per dot (Mooneye STAT)
+      // naive: if chunk < 16, step per dot for accurate STAT timing, else batch
+      if (consume <= 16) {
+        for (let d = 0; d < consume; d++) {
+          this.processLineModes(1);
+          this.cyclesInLine++;
+          remaining--;
+          if (this.cyclesInLine >= 456) break;
+        }
+        // after per-dot loop, handle line wrap separately below after while if needed
+        if (this.cyclesInLine >= 456) {
+          // will be handled below outside this inner? rebalance by continuing outer
+        }
+      } else {
+        this.processLineModes(consume);
+        this.cyclesInLine += consume;
+        remaining -= consume;
+      }
 
       if (this.cyclesInLine >= 456) {
         this.cyclesInLine -= 456;
         // advance LY
         const oldLy = this.ly;
         this.ly = (this.ly + 1) % 154;
-        this.winLineCounter = this.winLineCounter; // reset later on mode? handled on entry
+        // window WY trigger latched handling per Pan Docs:
+        // WY == LY triggers window? Real HW latches when LY == WY but WY write mid-frame affects next line?
+        // Simplified: if LY == WY at start of line, mark wyTriggered
+        if (this.ly < 144) {
+          if (this.ly === this.wy) {
+            this.wyTriggered = true;
+            this.wyTriggerLine = this.ly;
+          }
+        }
 
         if (oldLy === 143 && this.ly === 144) {
           // Enter VBlank
@@ -318,6 +421,9 @@ export class PPU {
         } else if (this.ly === 0 && oldLy === 153) {
           // Wrap frame
           this.winLineCounter = 0;
+          this.wyTriggered = false;
+          this.wyTriggerLine = -1;
+          this.clearMidScanlineHistory();
           // leaving VBlank, first line is mode2
           this.mode = 2;
           this.updateMode3Len();
@@ -325,6 +431,10 @@ export class PPU {
         } else if (this.ly < 144) {
           // Next visible line starts in mode 2
           this.mode = 2;
+          // clear mid-scanline writes for new line (keep border up to 32 earlier entries but reset for next line)
+          this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
+          this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+          this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
           this.updateMode3Len();
           this.evaluateStatIrq();
         } else {
@@ -333,7 +443,7 @@ export class PPU {
           this.evaluateStatIrq();
         }
 
-        // LYC coincidence after LY change
+        // LYC coincidence after LY change — per dot needed for mid-line coincidence edge
         this.evaluateStatIrq();
       }
     }
@@ -393,9 +503,9 @@ export class PPU {
       this.mode = startMode as PpuMode;
     }
 
-    // Mid-scanline register effects: BGP/SCX/SCY writes cause fetcher restart in real HW.
-    // Our stub renderer samples at HBlank start, so mid-line writes affect next line only; acceptable for Phase1 skeleton but token for Mealybug.
-    // To unblock Mealybug mid-scanline tests, we blend penalty flag when SCX low bits change: increase mode3 length by 1? Already counted via recalc at line start only; dynamic would require per-dot. Keep penalty token.
+    // STAT LYC coincidence per dot for accurate STAT timing:
+    // evaluateStatIrq per dot would spam but we evaluate only when mode or LY changes; however LYC coincidence may change if LYC write mid-line? Handled via writeReg force.
+    // For Mealybug, extra per-dot is not needed here.
   }
 
   private updateMode3Len(): void {
@@ -492,13 +602,61 @@ export class PPU {
   }
 
   // ----------------- scanline renderer -----------------
+  private getScxAt(dot: number): number {
+    // return latest SCX write <= dot for current LY, else base scx
+    // dot is cyclesInLine at pixel time (80 + pixel)
+    let v = this.scx;
+    // scan backwards for efficiency small array
+    for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+      const e = this.scxWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getScyAt(dot: number): number {
+    let v = this.scy;
+    for (let i = this.scyWrites.length - 1; i >= 0; i--) {
+      const e = this.scyWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getBgpAt(dot: number): number {
+    let v = this.bgp;
+    for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
+      const e = this.bgpWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getWyAt(dot: number): number {
+    let v = this.wy;
+    for (let i = this.wyWrites.length - 1; i >= 0; i--) {
+      const e = this.wyWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getWxAt(dot: number): number {
+    let v = this.wx;
+    for (let i = this.wxWrites.length - 1; i >= 0; i--) {
+      const e = this.wxWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+
   private renderScanline(ly: number): void {
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
     // for each x 0..159 compute pixel
     const bgEnabled = (this.lcdc & LCDC_BG_ENABLE) !== 0 || this.model === "CGB"; // CGB: bit0 ignored, BG always enabled?
-    const winEnabled = (this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wy <= ly; // simplified, internal counter logic missing but close
     const objEnabled = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
 
     // Pre-collect sprites for line (10 max)
@@ -524,18 +682,42 @@ export class PPU {
     const bgMapBase = (this.lcdc & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
     const winMapBase = (this.lcdc & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
 
-    for (let x = 0; x < FB_W; x++) {
-      let bgColorIdx = 0;
-      let bgPriority = false; // true if bg over obj?
+    // window enabled base: check LCDC bit5, but also WY trigger per Pan Docs
+    // Simplified hardware accurate winEnabled condition used for inc:
+    // Window appears if LCDC.5=1, and WY <= LY (with WY trigger latch), and WX between 0..166
+    // Our wyTriggered flag approximates WY trigger: latched when LY reaches WY.
+    // Evaluate per-scanline window presence using latched state but also allow immediate WY write? We treat wy as current.
+    const winMasterEnable = (this.lcdc & LCDC_WIN_ENABLE) !== 0;
+    // for per-pixel window determination, we consider window active if winMasterEnable && (ly >= wy) && wx in range
+    // Use WY at dot ~80? We'll sample per dot for mid-scanline WY/WX changes.
 
-      // Window overrides BG when active
+    let windowPixelsDrawn = 0;
+
+    for (let x = 0; x < FB_W; x++) {
+      const dot = 80 + x; // approx dot for this pixel in mode3 (80 start, + x). Real penalty adds but ok for mid-scan test.
+      const scxEff = this.getScxAt(dot);
+      const scyEff = this.getScyAt(dot);
+      const bgpEff = this.getBgpAt(dot);
+      const wyEff = this.getWyAt(dot);
+      const wxEff = this.getWxAt(dot);
+
+      let bgColorIdx = 0;
+
+      // Window overrides BG when active — per-dot evaluation for mid-scan WY/WX changes
       let inWindow = false;
       let winXpos = -1;
-      if (winEnabled) {
-        const wxScreen = this.wx - 7;
-        if (wxScreen <= x) {
-          inWindow = true;
-          winXpos = x - wxScreen;
+      if (winMasterEnable) {
+        // window becomes visible after WY condition: ly >= wyEff and wyTriggered or direct check
+        // hardware: WY is compared at start of scanline? Pan: Window Y pos triggers when LY == WY, increments thereafter.
+        // We'll consider window visible if ly >= wyEff and (this.wyTriggered || ly >= wyEff)
+        const winYActive = ly >= wyEff;
+        if (winYActive) {
+          const wxScreen = wxEff - 7;
+          if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
+            inWindow = true;
+            winXpos = x - wxScreen;
+            windowPixelsDrawn++;
+          }
         }
       }
 
@@ -549,8 +731,8 @@ export class PPU {
         const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsinged, tileY & 7, tileX & 7);
         bgColorIdx = pix;
       } else if (bgEnabled) {
-        const mapY = (this.scy + ly) & 0xff;
-        const mapX = (this.scx + x) & 0xff;
+        const mapY = (scyEff + ly) & 0xff;
+        const mapX = (scxEff + x) & 0xff;
         const mapAddr = bgMapBase + ((mapY >> 3) * 32) + (mapX >> 3);
         const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
         const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsinged, mapY & 7, mapX & 7);
@@ -564,46 +746,8 @@ export class PPU {
       let spriteColorIdx: number | null = null;
       let spritePalette = 0;
       let spriteBehind = false;
-      let spriteOamIdx = 99;
 
-      // iterate sprites reverse? Since we sorted by priority low-x first, first overlapping wins unless priority?
-      for (let s = sprites.length - 1; s >= 0; s--) {
-        const sp = sprites[s];
-        if (x < sp.x || x >= sp.x + 8) continue;
-        const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
-        const flags = sp.flags;
-        const yFlip = (flags & 0x40) !== 0;
-        const xFlip = (flags & 0x20) !== 0;
-        let line = ly - sp.y;
-        if (yFlip) line = (tall ? 15 : 7) - line;
-        let tile = sp.tile;
-        if (tall) {
-          // 8x16 mode: low bit selects bank-ish, top bit ignored?
-          tile = tile & 0xfe;
-          if (line >= 8) {
-            tile = tile + 1;
-            line -= 8;
-          }
-        }
-        const colInTile = x - sp.x;
-        const col = xFlip ? 7 - colInTile : colInTile;
-        const pix = this.fetchTilePixelDirect(tile, line, col);
-        if (pix === 0) continue; // transparent
-        spriteColorIdx = pix;
-        spriteBehind = (flags & 0x80) !== 0;
-        spritePalette = (flags & 0x10) ? 1 : 0; // 0 = OBP0, 1 = OBP1
-        spriteOamIdx = sp.idx;
-        // earlier sprites in OAM order have priority (lower idx higher priority) because we sorted, so we want to keep first found in priority order
-        // Since we iterate reverse, later overwrite? Need first priority highest — so break on first? Simpler: iterate forward and pick first overlapping
-        // We'll reimplement forward pass below if needed. For determinism pick highest priority overlapping (lowest x/idx).
-        // Our loop currently reverse gives later priority to earlier but unclear, ok.
-        // Instead break to keep priority of smallest idx after sort we should iterate forward.
-        // Let's forward search using break
-      }
-
-      // redo sprite search forward for clarity (correct GB priority)
       if (objEnabled) {
-        spriteColorIdx = null;
         for (let si = 0; si < sprites.length; si++) {
           const sp = sprites[si];
           if (x < sp.x || x >= sp.x + 8) continue;
@@ -642,7 +786,6 @@ export class PPU {
             useSprite = false;
             finalIdx = bgColorIdx;
           } else {
-            // sprite over BG unless BG priority over obj but simplified
             useSprite = true;
             finalIdx = spriteColorIdx;
           }
@@ -654,7 +797,8 @@ export class PPU {
         const pal = spritePalette === 0 ? this.obp0 : this.obp1;
         shade = this.paletteShade(pal, finalIdx & 3);
       } else {
-        shade = this.paletteShade(this.bgp, finalIdx & 3);
+        // mid-scanline BGP affects BG palette immediately
+        shade = this.paletteShade(bgpEff, finalIdx & 3);
       }
 
       const off = (ly * FB_W + x) * 4;
@@ -664,13 +808,11 @@ export class PPU {
       fb[off + 3] = 0xff;
     }
 
-    if (winEnabled) {
-      // increment internal window line counter if window rendered at least one pixel
-      // simplified: if WX in range and WY <= LY, increment
-      if (this.wx <= 166) { // WX 0..166 visible
-        this.winLineCounter++;
-      }
+    // increment internal window line counter only if window actually rendered at least one pixel this line (accurate)
+    if (windowPixelsDrawn > 0) {
+      this.winLineCounter++;
     }
+    // else not incremented per Pan Docs: internal line counter only advances when window visible
   }
 
   private paletteShade(pal: number, colorIdx: number): number {
