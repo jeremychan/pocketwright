@@ -715,9 +715,13 @@ export class APU {
   }
   private triggerWave(newLenEn?: boolean): boolean {
     const w = this.ch3;
-    // DMG quirk: retrigger while playing corrupts wave RAM
-    if (this.model !== 'CGB' && w.enabled) {
-      if (w.freqTimer <= 4) {
+    const wasActive = w.enabled;
+    const oldTimer = w.freqTimer;
+    const prevSampleByte = w.currentSampleByte;
+    w.pulsed = true;
+    // DMG quirk: retrigger while playing corrupts wave RAM when sample_countdown==0 (oldTimer<=1)
+    if (this.model !== 'CGB' && wasActive) {
+      if (oldTimer <= 1) {
         const byteIdx = (((w.sampleIdx as number) + 1) >> 1) & 0x0F;
         if (byteIdx < 4) {
           w.waveRam[0] = w.waveRam[byteIdx];
@@ -739,15 +743,25 @@ export class APU {
         alreadyClocked = true;
       }
     }
-    if (!w.dacEnabled) { w.enabled = false; return alreadyClocked; }
+    if (!w.dacEnabled) { w.enabled = false; w.pulsed = false; return alreadyClocked; }
     w.enabled = true;
     w.freqTimer = (2048 - w.freq) * 2 + 5;
     w.sampleIdx = 0;
-    w.currentSampleByte = w.waveRam[0] ?? 0;
+    if (wasActive) {
+      if (oldTimer <= 1) {
+        w.currentSampleByte = w.waveRam[0] ?? 0;
+      } else {
+        w.currentSampleByte = prevSampleByte;
+      }
+    } else {
+      w.currentSampleByte = w.waveRam[0] ?? 0;
+    }
     // Trigger does NOT make wave accessible (SameBoy: accessible only after sample advance)
     w.waveAccessible = false;
     w.waveAccessibleIdx = 0;
     w.waveAccessWindow = 0;
+    w.waveFormJustRead = false;
+    w.buggedReadCountdown = 0;
     return alreadyClocked;
   }
   private triggerNoise(newLenEn?: boolean): boolean {
