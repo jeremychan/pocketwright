@@ -171,8 +171,9 @@ export class APU {
     if (!ch.enabled) return;
     if (ch.deferDisable > 0) {
       ch.deferDisable--;
-      ch.sweepCount = (ch.sweepCount + 1) & 7;
-      if (ch.sweepCount === 7 && ch.sweepPeriod !== 0) ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
+      if (ch.deferDisable === 0) {
+        ch.enabled = false;
+      }
       return;
     }
     if (!ch.sweepEnabled) return;
@@ -501,7 +502,7 @@ export class APU {
     ch.completedAddend = 0;
     ch.restartHold = 0;
     ch.calcCount = 0;
-    if (ch.sweepPeriod === 0 && ch.sweepShift === 0 && ch.freq === 1023) ch.deferDisable = 16;
+    if (ch.sweepPeriod === 0 && ch.sweepShift === 0 && ch.freq === 1023) ch.deferDisable = 17;
     else ch.deferDisable = 0;
     ch.sweepEnabled = ch.sweepPeriod !== 0 || ch.sweepShift !== 0;
     (this as any)._sweepNegUsed = false;
