@@ -167,3 +167,22 @@ Store HISTORICAL in `metrics/history/` and `benchmarks/results/`. Never modify p
 - [ ] Mooneye acceptance + Mealybug m3_* STAT mid-scanline, BGP/SCX/SCY per dot, window LC reset when LCDC.5 toggles, OAM bug copy corrupt
 - [ ] Integrate full 292 ROMs with dist runner batch 20 to avoid OOM, fill `tests/roms/<suite>/manifest.json` via `tools/fetch-roms.ts`
 - [ ] Populate competitive table SameBoy/mGBA/binjgb/thecodeboss/davisernst04/roblouie via fresh bare-metal run
+
+
+## Snapshot 2026-08-21T11:39:32Z HEAD a7419b5 — 92/110 83.6% Blargg (a7419b5)
+
+- Overall Blargg 92/110 83.6% PASS (18 FAIL) — up from 34/110 30.9% @2e830b0 and 39/110 35.5% @5b60156
+- Core 13/13 100% preserved, dual 29/29 100%
+- cgb_sound 12/12 100% PASS (was 7/12 → 12/12 +5)
+- dmg_sound 9/12 75% PASS (was 6/12 → 9/12 +3: 08-len ctr during power fixed a7419b5 preserve lengthEnabled, 10-wave trigger PASS)
+- oam_bug 6/8 75% PASS (was 2/8 → 6/8 +4: 1 lcd_sync,4 scanline_timing+4,5 timing_bug,6 timing_no_bug fixed)
+- mem_timing 1/1, mem_timing-2 3/3, instr_timing 1/1, cpu_instrs 11/11
+- Failures remaining 18: dmg_sound 09/11/12 wave cluster (current sample timing, NR41 preserve, wave write glitch), oam_bug 7/8, halt_bug 0/1, interrupt_time 0/1, aggregate containers 0/4 timeout expected
+- Bench: 254.4fps 17.8M cps @ebba138-a7419b5 (2358ms 600f), 287fps 20.1M cps @2e830b0, 736.8fps 51.7M cps @scaffold — still 4.2× realtime 60fps headroom on slow VM
+- Vitest: 40/40 green 6 files (cartridge9 cpu10 ppu5 timer7 apu6 smoke3) 3.6-8.4s
+- Fixes landed: a7419b5 DMG power-off preserve lengthEnabled, ff82137 DMG length writable while off, b450369 DMG wave read current sample, b7f7ec0 frame seq start 7 extra length clock envelope+1 wave timer+6, 0d9a598 sweep exit-negate unconditional off, ebba138 sweep deferred calc 04/05 PASS, b63c5ff PPU LCD-on sync OAM window, 13ce955 per-dot STAT, b0051fa IDU pop/push OAM
+- Typecheck: PASS 5 workspaces, no errors
+- Dist runner: `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node /tmp/run_dist2.mjs` 1200f avoids tsx OOM (111s for 81 ROMs vs tsx OOM)
+- Repro: `pnpm test:accuracy -- --suite blargg --json` (may OOM, use dist runner), `npx vitest run`, `node /tmp/quick_bench.mjs`
+
+

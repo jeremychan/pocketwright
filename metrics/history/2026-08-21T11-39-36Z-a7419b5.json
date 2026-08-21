@@ -1,0 +1,1539 @@
+{
+  "date": "2026-08-21T11:39:36.578703Z",
+  "commit": "a7419b5",
+  "model": "BOTH",
+  "totals": {
+    "Blargg": {
+      "passed": 92,
+      "failed": 18,
+      "total": 110,
+      "skipped": 0
+    }
+  },
+  "overall": {
+    "passed": 92,
+    "failed": 18,
+    "total": 110,
+    "skipped": 0,
+    "accuracy": 0.8363636363636363
+  },
+  "results": [
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/cgb_sound.gb",
+      "model": "CGB",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output but memory string: cgb_sound\n\n01:ok  02:ok  03",
+      "details": "PC=0xc74d A=0x49",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/01-registers.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "01-registers\n\n\nPassed\n",
+      "frames": 51,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 24
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/02-len ctr.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
+      "frames": 566,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 32
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/03-trigger.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
+      "frames": 1010,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 35
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/04-sweep.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "04-sweep\n\n\nPassed\n",
+      "frames": 75,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/05-sweep details.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "05-sweep details\n\n\nPassed\n",
+      "frames": 72,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/06-overflow on trigger.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
+      "frames": 56,
+      "registers": {
+        "a": 0,
+        "b": 165,
+        "c": 233
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/07-len sweep period sync.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "07-len sweep period sync\n\n\nPassed\n",
+      "frames": 36,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/08-len ctr during power.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "08-len ctr during power\n\n40 00 40 40 \nPassed\n",
+      "frames": 148,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 10
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/09-wave read while on.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "09-wave read while on\n\n00 00 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 \nPassed\n",
+      "frames": 37,
+      "registers": {
+        "a": 0,
+        "b": 216,
+        "c": 242
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/10-wave trigger while on.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "10-wave trigger while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 ",
+      "frames": 235,
+      "registers": {
+        "a": 0,
+        "b": 126,
+        "c": 207
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/11-regs after power.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "11-regs after power\n\n\nPassed\n",
+      "frames": 55,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cgb_sound/rom_singles/12-wave.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "12-wave\n\n\nPassed\n",
+      "frames": 27,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 48
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/cpu_instrs.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "timeout without Passed in serial",
+      "frames": 1200,
+      "serial": "cpu_instrs\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:ok  09"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/01-special.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-special\n\n\nPassed\n",
+      "frames": 140,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 45
+      },
+      "serial": "01-special\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/02-interrupts.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-interrupts\n\n\nPassed\n",
+      "frames": 26,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 41
+      },
+      "serial": "02-interrupts\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/03-op sp,hl.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-op sp,hl\n\n\nPassed\n",
+      "frames": 141,
+      "registers": {
+        "a": 67,
+        "b": 253,
+        "c": 51
+      },
+      "serial": "03-op sp,hl\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/04-op r,imm.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "04-op r,imm\n\n\nPassed\n",
+      "frames": 164,
+      "registers": {
+        "a": 255,
+        "b": 253,
+        "c": 51
+      },
+      "serial": "04-op r,imm\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/05-op rp.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "05-op rp\n\n\nPassed\n",
+      "frames": 225,
+      "registers": {
+        "a": 68,
+        "b": 253,
+        "c": 45
+      },
+      "serial": "05-op rp\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/06-ld r,r.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "06-ld r,r\n\n\nPassed\n",
+      "frames": 35,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 38
+      },
+      "serial": "06-ld r,r\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/07-jr,jp,call,ret,rst.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "07-jr,jp,call,ret,rst\n\n\nPassed\n",
+      "frames": 43,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 43
+      },
+      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/08-misc instrs.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "08-misc instrs\n\n\nPassed\n",
+      "frames": 33,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 35
+      },
+      "serial": "08-misc instrs\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/09-op r,r.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "09-op r,r\n\n\nPassed\n",
+      "frames": 546,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 73
+      },
+      "serial": "09-op r,r\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/10-bit ops.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "10-bit ops\n\n\nPassed\n",
+      "frames": 829,
+      "registers": {
+        "a": 71,
+        "b": 253,
+        "c": 71
+      },
+      "serial": "10-bit ops\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/cpu_instrs/individual/11-op a,(hl).gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "11-op a,(hl)\n\n\nPassed\n",
+      "frames": 1051,
+      "registers": {
+        "a": 75,
+        "b": 253,
+        "c": 114
+      },
+      "serial": "11-op a,(hl)\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/dmg_sound.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output but memory string: dmg_sound\n\n01:ok  02:ok  03",
+      "details": "PC=0xc74d A=0x76",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/01-registers.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-registers\n\n\nPassed\n",
+      "frames": 51,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 24
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/02-len ctr.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
+      "frames": 566,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 32
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/03-trigger.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
+      "frames": 1010,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 35
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/04-sweep.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "04-sweep\n\n\nPassed\n",
+      "frames": 75,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/05-sweep details.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "05-sweep details\n\n\nPassed\n",
+      "frames": 73,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/06-overflow on trigger.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
+      "frames": 56,
+      "registers": {
+        "a": 0,
+        "b": 165,
+        "c": 233
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/07-len sweep period sync.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "07-len sweep period sync\n\n\nPassed\n",
+      "frames": 36,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/08-len ctr during power.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "08-len ctr during power\n\n33 44 11 22 \nPassed\n",
+      "frames": 83,
+      "registers": {
+        "a": 0,
+        "b": 205,
+        "c": 15
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/09-wave read while on.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=1 failed, 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 10CE21BF \nFailed\n",
+      "details": "09-wave read while on\n\nFF FF 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 10CE21BF \nFailed\n",
+      "frames": 38
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/10-wave trigger while on.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "10-wave trigger while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n11 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 ",
+      "frames": 235,
+      "registers": {
+        "a": 0,
+        "b": 172,
+        "c": 194
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/11-regs after power.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=4 failed, 11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
+      "details": "11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
+      "frames": 47
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/dmg_sound/rom_singles/12-wave write while on.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "frames": 235
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/halt_bug.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+      "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/instr_timing/instr_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "instr_timing\n\n\nPassed\n",
+      "frames": 39,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 42
+      },
+      "serial": "instr_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/interrupt_time/interrupt_time.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+      "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing-2/mem_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed\n",
+      "frames": 166,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 0
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing-2/rom_singles/01-read_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-read_timing\n\n\nPassed\n",
+      "frames": 29,
+      "registers": {
+        "a": 0,
+        "b": 3,
+        "c": 171
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing-2/rom_singles/02-write_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-write_timing\n\n\nPassed\n",
+      "frames": 28,
+      "registers": {
+        "a": 0,
+        "b": 4,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing-2/rom_singles/03-modify_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-modify_timing\n\n\nPassed\n",
+      "frames": 31,
+      "registers": {
+        "a": 0,
+        "b": 4,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing/individual/01-read_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-read_timing\n\n\nPassed\n",
+      "frames": 28,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 40
+      },
+      "serial": "01-read_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing/individual/02-write_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-write_timing\n\n\nPassed\n",
+      "frames": 27,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 40
+      },
+      "serial": "02-write_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing/individual/03-modify_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-modify_timing\n\n\nPassed\n",
+      "frames": 30,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 41
+      },
+      "serial": "03-modify_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/mem_timing/mem_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed all",
+      "frames": 90,
+      "registers": {
+        "a": 18,
+        "b": 3,
+        "c": 0
+      },
+      "serial": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed all"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/oam_bug.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=8 failed, oam_bug\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:04  \n\nRun failed tests\nindividually for\nmore details.\n\nFailed #8\n",
+      "details": "oam_bug\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:04  \n\nRun failed tests\nindividually for\nmore details.\n\nFailed #8\n",
+      "frames": 1153
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/1-lcd_sync.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "1-lcd_sync\n\n\nPassed\n",
+      "frames": 30,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/2-causes.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "2-causes\n\n\nPassed\n",
+      "frames": 102,
+      "registers": {
+        "a": 0,
+        "b": 255,
+        "c": 0
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/3-non_causes.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "3-non_causes\n\n\nPassed\n",
+      "frames": 98,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 1
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/4-scanline_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "4-scanline_timing\n\n\nPassed\n",
+      "frames": 57,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/5-timing_bug.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "5-timing_bug\n\n\nPassed\n",
+      "frames": 57,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/6-timing_no_bug.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "6-timing_no_bug\n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- ",
+      "frames": 87,
+      "registers": {
+        "a": 0,
+        "b": 132,
+        "c": 75
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/7-timing_effect.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output but memory string: 7-timing_effect\n\n02 \n00 -- -- -- -- -- -- -- -- -- -- 02 03 04 05 06 07 \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- --",
+      "details": "PC=0xc40c A=0x0",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tests/roms/blargg/oam_bug/rom_singles/8-instr_effect.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=4 failed, -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- 2A 2B 2C 2D 2E 2F -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -",
+      "details": "8-instr_effect\n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- 2A 2B 2C 2D 2E 2F -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -",
+      "frames": 250
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/01-registers.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "01-registers\n\n\nPassed\n",
+      "frames": 51,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 24
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/02-len_ctr.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
+      "frames": 566,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 32
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/03-trigger.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
+      "frames": 1010,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 35
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/04-sweep.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "04-sweep\n\n\nPassed\n",
+      "frames": 75,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/05-sweep_details.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "05-sweep details\n\n\nPassed\n",
+      "frames": 72,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/06-overflow_on_trigger.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
+      "frames": 56,
+      "registers": {
+        "a": 0,
+        "b": 165,
+        "c": 233
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/07-len_sweep_period_sync.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "07-len sweep period sync\n\n\nPassed\n",
+      "frames": 36,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/08-len_ctr_during_power.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "08-len ctr during power\n\n40 00 40 40 \nPassed\n",
+      "frames": 148,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 10
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/09-wave_read_while_on.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "09-wave read while on\n\n00 00 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 \nPassed\n",
+      "frames": 37,
+      "registers": {
+        "a": 0,
+        "b": 216,
+        "c": 242
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/10-wave_trigger_while_on.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "10-wave trigger while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 ",
+      "frames": 235,
+      "registers": {
+        "a": 0,
+        "b": 126,
+        "c": 207
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/11-regs_after_power.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "11-regs after power\n\n\nPassed\n",
+      "frames": 55,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/12-wave.gb",
+      "model": "CGB",
+      "passed": true,
+      "skipped": false,
+      "details": "12-wave\n\n\nPassed\n",
+      "frames": 27,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 48
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/01-special.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-special\n\n\nPassed\n",
+      "frames": 140,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 45
+      },
+      "serial": "01-special\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/02-interrupts.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-interrupts\n\n\nPassed\n",
+      "frames": 26,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 41
+      },
+      "serial": "02-interrupts\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/03-op_sp,hl.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-op sp,hl\n\n\nPassed\n",
+      "frames": 141,
+      "registers": {
+        "a": 67,
+        "b": 253,
+        "c": 51
+      },
+      "serial": "03-op sp,hl\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/04-op_r,imm.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "04-op r,imm\n\n\nPassed\n",
+      "frames": 164,
+      "registers": {
+        "a": 255,
+        "b": 253,
+        "c": 51
+      },
+      "serial": "04-op r,imm\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/05-op_rp.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "05-op rp\n\n\nPassed\n",
+      "frames": 225,
+      "registers": {
+        "a": 68,
+        "b": 253,
+        "c": 45
+      },
+      "serial": "05-op rp\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/06-ld_r,r.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "06-ld r,r\n\n\nPassed\n",
+      "frames": 35,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 38
+      },
+      "serial": "06-ld r,r\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/07-jr,jp,call,ret,rst.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "07-jr,jp,call,ret,rst\n\n\nPassed\n",
+      "frames": 43,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 43
+      },
+      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/08-misc_instrs.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "08-misc instrs\n\n\nPassed\n",
+      "frames": 33,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 35
+      },
+      "serial": "08-misc instrs\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/09-op_r,r.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "09-op r,r\n\n\nPassed\n",
+      "frames": 546,
+      "registers": {
+        "a": 253,
+        "b": 253,
+        "c": 73
+      },
+      "serial": "09-op r,r\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/10-bit_ops.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "10-bit ops\n\n\nPassed\n",
+      "frames": 829,
+      "registers": {
+        "a": 71,
+        "b": 253,
+        "c": 71
+      },
+      "serial": "10-bit ops\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/11-op_a,(hl).gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "11-op a,(hl)\n\n\nPassed\n",
+      "frames": 1051,
+      "registers": {
+        "a": 75,
+        "b": 253,
+        "c": 114
+      },
+      "serial": "11-op a,(hl)\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/01-registers.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-registers\n\n\nPassed\n",
+      "frames": 51,
+      "registers": {
+        "a": 0,
+        "b": 195,
+        "c": 24
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/02-len_ctr.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-len ctr\n\n0 1 2 3 \nPassed\n",
+      "frames": 566,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 32
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/03-trigger.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-trigger\n\n0 1 2 3 \nPassed\n",
+      "frames": 1010,
+      "registers": {
+        "a": 0,
+        "b": 8,
+        "c": 35
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/04-sweep.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "04-sweep\n\n\nPassed\n",
+      "frames": 75,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/05-sweep_details.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "05-sweep details\n\n\nPassed\n",
+      "frames": 73,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/06-overflow_on_trigger.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "06-overflow on trigger\n\n0555 0666 071C 0787 07C1 07E0 07F0 \n0556 0667 071D 0788 07C2 07E1 07F1 \nPassed\n",
+      "frames": 56,
+      "registers": {
+        "a": 0,
+        "b": 165,
+        "c": 233
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/07-len_sweep_period_sync.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "07-len sweep period sync\n\n\nPassed\n",
+      "frames": 36,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/08-len_ctr_during_power.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "08-len ctr during power\n\n33 44 11 22 \nPassed\n",
+      "frames": 83,
+      "registers": {
+        "a": 0,
+        "b": 205,
+        "c": 15
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/09-wave_read_while_on.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=1 failed, 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 10CE21BF \nFailed\n",
+      "details": "09-wave read while on\n\nFF FF 00 00 11 11 11 11 22 22 22 22 33 33 33 33 44 44 44 44 55 55 55 55 66 66 66 66 77 77 77 77 88 88 88 88 99 99 99 99 AA AA AA AA BB BB BB BB CC CC CC CC DD DD DD DD EE EE EE EE FF FF FF FF 00 00 00 00 11 10CE21BF \nFailed\n",
+      "frames": 38
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/10-wave_trigger_while_on.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "10-wave trigger while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n11 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 ",
+      "frames": 235,
+      "registers": {
+        "a": 0,
+        "b": 172,
+        "c": 194
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/11-regs_after_power.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=4 failed, 11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
+      "details": "11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
+      "frames": 47
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/12-wave_write_while_on.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "frames": 235
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/halt_bug.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+      "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/instr_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "instr_timing\n\n\nPassed\n",
+      "frames": 39,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 42
+      },
+      "serial": "instr_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/interrupt_time.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+      "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/01-read_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-read_timing\n\n\nPassed\n",
+      "frames": 29,
+      "registers": {
+        "a": 0,
+        "b": 3,
+        "c": 171
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/02-write_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-write_timing\n\n\nPassed\n",
+      "frames": 28,
+      "registers": {
+        "a": 0,
+        "b": 4,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/03-modify_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-modify_timing\n\n\nPassed\n",
+      "frames": 31,
+      "registers": {
+        "a": 0,
+        "b": 4,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing/01-read_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "01-read_timing\n\n\nPassed\n",
+      "frames": 28,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 40
+      },
+      "serial": "01-read_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing/02-write_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "02-write_timing\n\n\nPassed\n",
+      "frames": 27,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 40
+      },
+      "serial": "02-write_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/mem_timing/03-modify_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "03-modify_timing\n\n\nPassed\n",
+      "frames": 30,
+      "registers": {
+        "a": 66,
+        "b": 253,
+        "c": 41
+      },
+      "serial": "03-modify_timing\n\n\nPassed\n"
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/1-lcd_sync.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "1-lcd_sync\n\n\nPassed\n",
+      "frames": 30,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/2-causes.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "2-causes\n\n\nPassed\n",
+      "frames": 102,
+      "registers": {
+        "a": 0,
+        "b": 255,
+        "c": 0
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/3-non_causes.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "3-non_causes\n\n\nPassed\n",
+      "frames": 98,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 1
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/4-scanline_timing.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "4-scanline_timing\n\n\nPassed\n",
+      "frames": 57,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/5-timing_bug.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "5-timing_bug\n\n\nPassed\n",
+      "frames": 57,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/6-timing_no_bug.gb",
+      "model": "DMG",
+      "passed": true,
+      "skipped": false,
+      "details": "6-timing_no_bug\n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- ",
+      "frames": 87,
+      "registers": {
+        "a": 0,
+        "b": 132,
+        "c": 75
+      }
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/7-timing_effect.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "no-serial-output but memory string: 7-timing_effect\n\n02 \n00 -- -- -- -- -- -- -- -- -- -- 02 03 04 05 06 07 \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- --",
+      "details": "PC=0xc40c A=0x0",
+      "frames": 1200
+    },
+    {
+      "suite": "Blargg",
+      "rom": "tools/shootout-reference/testroms/blargg/oam_bug/8-instr_effect.gb",
+      "model": "DMG",
+      "passed": false,
+      "skipped": false,
+      "reason": "memory $A000=4 failed, -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- 2A 2B 2C 2D 2E 2F -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -",
+      "details": "8-instr_effect\n\n00 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n10 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n20 -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- -- \n30 -- -- 2A 2B 2C 2D 2E 2F -- -- -- -- -- -- -- -- \n40 -- -- -- -- -- -- -- -- -",
+      "frames": 250
+    }
+  ],
+  "models": {
+    "DMG": {
+      "Blargg": {
+        "passed": 68,
+        "failed": 17,
+        "total": 85,
+        "skipped": 0
+      }
+    },
+    "CGB": {
+      "Blargg": {
+        "passed": 24,
+        "failed": 1,
+        "total": 25,
+        "skipped": 0
+      }
+    }
+  }
+}
