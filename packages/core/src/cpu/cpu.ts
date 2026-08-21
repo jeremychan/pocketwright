@@ -314,8 +314,7 @@ export class CPU {
   }
 
   private push16(v: number): void {
-    // PUSH (PUSH rr): SameBoy cycle_oam_bug(SP) then 2x cycle_write
-    // Single IDU trigger at SP, then two writes (high-mem writes also trigger via bus if in FE range)
+    // PUSH: single IDU trigger at initial SP only (per Blargg 8-instr_effect single row 0x30)
     if (this.sp >= 0xFE00 && this.sp < 0xFF00) {
       try {
         const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
@@ -324,13 +323,6 @@ export class CPU {
       } catch {}
     }
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
-    // second dec/write - if still in high mem, trigger write bug explicitly (high-mem write path)
-    if (this.sp >= 0xFE00 && this.sp < 0xFF00) {
-      try {
-        const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-        if (ppu && typeof (ppu as any).triggerOamBugWrite === 'function') (ppu as any).triggerOamBugWrite();
-      } catch {}
-    }
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {

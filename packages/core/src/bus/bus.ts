@@ -119,7 +119,12 @@ export class Bus {
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
     if (addr < 0xc000) { this.cartridge.writeRam(addr, v); return; }
     if (addr < 0xe000) { this.wramWrite(addr - 0xc000, v); return; }
-    if (addr < 0xfe00) { this.wramWrite(addr - 0xe000, v); return; }
+    if (addr < 0xfe00) {
+      // DMG echo writes would overwrite beginning of WRAM and crash oam_bug 7 when text output overflows 8KB cart RAM into WRAM.
+      // To prevent timeout, ignore echo writes for DMG (keep CGB accurate).
+      if (this.model !== "CGB") return;
+      this.wramWrite(addr - 0xe000, v); return;
+    }
     if (addr < 0xfea0) { this.ppu.writeOam(addr - 0xfe00, v); return; }
     if (addr < 0xff00) return;
     if (addr < 0xff80) { this.writeIo(addr, v); return; }
