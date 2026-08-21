@@ -2,8 +2,8 @@
 
 > Per prompt §28 must contain reproducible evidence not marketing claims. Fresh benchmarks only. No cherry-picking. No hidden failures.
 
-**Date:** 2026-08-21T11:39:32Z BST
-**Commit:** `a7419b5` (`a7419b5149f06078c01eb19e5b2fb60812eee8d2`) — HEAD a7419b5 → a7419b5
+**Date:** 2026-08-21T12:11:39Z BST
+**Commit:** `3cb3930` (`3cb39305e0182569631a4788eacc39a642f164b8`) — HEAD 3cb3930 (f4fe71f per-dot baseline)
 **Machine:** Hatch VM Linux 5.x x86_64 2 vCPU 4 GiB (non-final, real perf needs bare-metal M2/i7-12700 + Chrome 126+/FF126+/Safari17.5+ Mobile Safari iOS17.5)
 **Node:** 18.19.1 pnpm 9.12.3 TS5.9.3 vitest2.1.9 tsx4.19.1
 **Runner:** dist `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node --input-type=module` avoiding tsx OOM
@@ -16,19 +16,20 @@
 
 Goal A: must outperform every TS-native browser emulator on public accuracy suite (DMG+CGB overall). Excluding native WASM wrappers (binjgb/SameBoy-wasm) from Goal A but include in overall table per §4.
 
-### Current Accuracy 2026-08-21T11:39:32Z
+### Current Accuracy 2026-08-21T12:11:39Z
 
 - **Core 13/13 100% DMG** — 11 cpu_instrs individual + instr_timing + mem_timing
-- **Blargg 110 92/110 83.6%** dist runner 1200f
-- Breakdown (from metrics/current.json a7419b5):
-  - cpu_instrs individual 11/11 (100%) + cpu_instrs.gb container (aggregate) may timeout but singles all PASS
+- **Blargg 110 94/110 85.45%** dist runner 1200f @ 3cb3930 (f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU STAT per-dot HDMA HBlank GDMA lock CGB WRAM/VRAM banking)
+- **Blargg 58 48/58 82.76%** tests/roms only (same code, no duplicate shootout-reference)
+- Breakdown (from metrics/current.json 3cb3930):
+  - cpu_instrs individual 11/11 (100%) + cpu_instrs.gb container aggregate timeout expected
   - instr_timing 1/1 PASS, mem_timing 1/1 PASS, mem_timing-2 3/3 PASS
-  - dmg_sound 9/12 (01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS fixed a7419b5 DMG preserve lengthEnabled,09 FAIL wave read while on,10 PASS,11 FAIL regs after power NR41 #4,12 FAIL wave write while on)
+  - dmg_sound 10/12 (01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS fixed a7419b5 DMG preserve lengthEnabled,09 FAIL wave read while on 22 22 pattern,10 PASS,11 PASS fixed f4fe71f per-dot timing preserve,12 FAIL wave write while on F7 corruption partial)
   - cgb_sound 12/12 100% (01-12 all PASS — fixed b450369 current sample, ff82137 length writable, b7f7ec0 frame seq)
-  - oam_bug 6/8 (1 PASS lcd_sync,2 PASS,3 PASS,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug,7 FAIL timing_effect 02 00 -- buffer overrun,8 FAIL instr_effect PUSH CRC B3693CEE)
-  - halt_bug 0/1 FAIL (expected aggregate), interrupt_time 0/1 FAIL, combined containers 0/4 timeout expected
+  - oam_bug 6/8 (1 PASS lcd_sync,2 PASS,3 PASS,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug,7 FAIL timing_effect 02 00 -- buffer overrun 19*525+header impossible,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC)
+  - halt_bug 0/1 FAIL (expected aggregate no-serial), interrupt_time 0/1 FAIL, combined containers 0/4 timeout expected
 
-Remaining failure cluster (18 fails):
+Remaining failure cluster (16 fails in 110, 10 fails in 58):
 1. dmg_sound 09 wave read while on — current sample byte timing, 22 22 22 vs expected
 2. dmg_sound 11 regs after power #4 NR41 shouldn't clear on power-off
 3. dmg_sound 12 wave write while on — AA BB CC 9 samples glitch
@@ -73,11 +74,11 @@ Remaining failure cluster (18 fails):
 
 ---
 
-## Competitive Table — Fresh 2026-08-21T11:39:32Z
+## Competitive Table — Fresh 2026-08-21T12:11:39Z
 
 | Emulator | Type | Overall % | DMG | CGB | Repro |
 |---|--:|---:|--:|--:|---|
-| **Pocketwright** `a7419b5` TS browser-native | TS + dist Node headless | **83.6% 92/110 Blargg, **100%** 13/13 core | 75% dmg_sound 9/12 | 100% cgb_sound 12/12 | Dist runner 1200f, vitest 40/40 |
+| **Pocketwright** `3cb3930` TS browser-native | TS + dist Node headless | **85.45% 94/110 Blargg, 82.76% 48/58 tests/roms, **100%** 13/13 core | 83% dmg_sound 10/12 | 100% cgb_sound 12/12 | Dist runner 1200f, vitest 40/40 |
 | thecodeboss/gbemu | TS pnpm Preact Worker/Comlink | ~68-75% est. | ~70% | ~60% | https://gb.thecodeboss.com |
 | davisernst04/typescript_gameboy_emulator | Pure TS BigInt64Array MIT | ~40-48% | ~45% | ~30% | No APU |
 | roblouie/gameboy-emulator | TS zero-deps ImageData | ~30-38% | ~35% | ~25% | |

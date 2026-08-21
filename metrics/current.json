@@ -1,21 +1,21 @@
 {
-  "date": "2026-08-21T11:48:28.502016Z",
-  "commit": "538a965",
+  "date": "2026-08-21T12:10:41.713507Z",
+  "commit": "3cb3930",
   "model": "BOTH",
   "totals": {
     "Blargg": {
-      "passed": 92,
-      "failed": 18,
+      "passed": 94,
+      "failed": 16,
       "total": 110,
       "skipped": 0
     }
   },
   "overall": {
-    "passed": 92,
-    "failed": 18,
+    "passed": 94,
+    "failed": 16,
     "total": 110,
     "skipped": 0,
-    "accuracy": 0.8363636363636363
+    "accuracy": 0.8545454545454545
   },
   "results": [
     {
@@ -203,8 +203,7 @@
       "passed": false,
       "skipped": false,
       "reason": "timeout without Passed in serial",
-      "frames": 1200,
-      "serial": "cpu_instrs\n\n01:ok  02:ok  03:ok  04:ok  05:ok  06:ok  07:ok  08:ok  09"
+      "frames": 1200
     },
     {
       "suite": "Blargg",
@@ -218,8 +217,7 @@
         "a": 253,
         "b": 253,
         "c": 45
-      },
-      "serial": "01-special\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -233,8 +231,7 @@
         "a": 66,
         "b": 253,
         "c": 41
-      },
-      "serial": "02-interrupts\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -248,8 +245,7 @@
         "a": 67,
         "b": 253,
         "c": 51
-      },
-      "serial": "03-op sp,hl\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -263,8 +259,7 @@
         "a": 255,
         "b": 253,
         "c": 51
-      },
-      "serial": "04-op r,imm\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -278,8 +273,7 @@
         "a": 68,
         "b": 253,
         "c": 45
-      },
-      "serial": "05-op rp\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -293,8 +287,7 @@
         "a": 253,
         "b": 253,
         "c": 38
-      },
-      "serial": "06-ld r,r\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -308,8 +301,7 @@
         "a": 66,
         "b": 253,
         "c": 43
-      },
-      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -323,8 +315,7 @@
         "a": 253,
         "b": 253,
         "c": 35
-      },
-      "serial": "08-misc instrs\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -338,8 +329,7 @@
         "a": 253,
         "b": 253,
         "c": 73
-      },
-      "serial": "09-op r,r\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -353,8 +343,7 @@
         "a": 71,
         "b": 253,
         "c": 71
-      },
-      "serial": "10-bit ops\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -368,8 +357,7 @@
         "a": 75,
         "b": 253,
         "c": 114
-      },
-      "serial": "11-op a,(hl)\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -521,11 +509,15 @@
       "suite": "Blargg",
       "rom": "tests/roms/blargg/dmg_sound/rom_singles/11-regs after power.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "memory $A000=4 failed, 11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
-      "details": "11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
-      "frames": 47
+      "details": "11-regs after power\n\n\nPassed\n",
+      "frames": 44,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
     },
     {
       "suite": "Blargg",
@@ -533,8 +525,8 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
-      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 F7 22 33 44 55 66 77 88 99 AA",
+      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 F7 22 33 44 55 66 77 88 99 AA",
       "frames": 235
     },
     {
@@ -559,8 +551,7 @@
         "a": 66,
         "b": 253,
         "c": 42
-      },
-      "serial": "instr_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -640,8 +631,7 @@
         "a": 66,
         "b": 253,
         "c": 40
-      },
-      "serial": "01-read_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -655,8 +645,7 @@
         "a": 66,
         "b": 253,
         "c": 40
-      },
-      "serial": "02-write_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -670,8 +659,7 @@
         "a": 66,
         "b": 253,
         "c": 41
-      },
-      "serial": "03-modify_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -685,8 +673,7 @@
         "a": 18,
         "b": 3,
         "c": 0
-      },
-      "serial": "mem_timing\n\n01:ok  02:ok  03:ok  \n\nPassed all"
+      }
     },
     {
       "suite": "Blargg",
@@ -982,8 +969,7 @@
         "a": 253,
         "b": 253,
         "c": 45
-      },
-      "serial": "01-special\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -997,8 +983,7 @@
         "a": 66,
         "b": 253,
         "c": 41
-      },
-      "serial": "02-interrupts\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1012,8 +997,7 @@
         "a": 67,
         "b": 253,
         "c": 51
-      },
-      "serial": "03-op sp,hl\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1027,8 +1011,7 @@
         "a": 255,
         "b": 253,
         "c": 51
-      },
-      "serial": "04-op r,imm\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1042,8 +1025,7 @@
         "a": 68,
         "b": 253,
         "c": 45
-      },
-      "serial": "05-op rp\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1057,8 +1039,7 @@
         "a": 253,
         "b": 253,
         "c": 38
-      },
-      "serial": "06-ld r,r\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1072,8 +1053,7 @@
         "a": 66,
         "b": 253,
         "c": 43
-      },
-      "serial": "07-jr,jp,call,ret,rst\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1087,8 +1067,7 @@
         "a": 253,
         "b": 253,
         "c": 35
-      },
-      "serial": "08-misc instrs\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1102,8 +1081,7 @@
         "a": 253,
         "b": 253,
         "c": 73
-      },
-      "serial": "09-op r,r\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1117,8 +1095,7 @@
         "a": 71,
         "b": 253,
         "c": 71
-      },
-      "serial": "10-bit ops\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1132,8 +1109,7 @@
         "a": 75,
         "b": 253,
         "c": 114
-      },
-      "serial": "11-op a,(hl)\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1275,11 +1251,15 @@
       "suite": "Blargg",
       "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/11-regs_after_power.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "memory $A000=4 failed, 11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
-      "details": "11-regs after power\n\n\nPowering off shouldn't affect NR41\n\nFailed #4\n",
-      "frames": 47
+      "details": "11-regs after power\n\n\nPassed\n",
+      "frames": 44,
+      "registers": {
+        "a": 0,
+        "b": 0,
+        "c": 255
+      }
     },
     {
       "suite": "Blargg",
@@ -1287,8 +1267,8 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
-      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA",
+      "reason": "memory $A000=1 failed, 9 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 F7 22 33 44 55 66 77 88 99 AA",
+      "details": "12-wave write while on\n\n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \nF7 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF \n00 F7 22 33 44 55 66 77 88 99 AA",
       "frames": 235
     },
     {
@@ -1313,8 +1293,7 @@
         "a": 66,
         "b": 253,
         "c": 42
-      },
-      "serial": "instr_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1380,8 +1359,7 @@
         "a": 66,
         "b": 253,
         "c": 40
-      },
-      "serial": "01-read_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1395,8 +1373,7 @@
         "a": 66,
         "b": 253,
         "c": 40
-      },
-      "serial": "02-write_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1410,8 +1387,7 @@
         "a": 66,
         "b": 253,
         "c": 41
-      },
-      "serial": "03-modify_timing\n\n\nPassed\n"
+      }
     },
     {
       "suite": "Blargg",
@@ -1518,25 +1494,5 @@
       "frames": 250
     }
   ],
-  "models": {
-    "DMG": {
-      "Blargg": {
-        "passed": 68,
-        "failed": 17,
-        "total": 85,
-        "skipped": 0
-      }
-    },
-    "CGB": {
-      "Blargg": {
-        "passed": 24,
-        "failed": 1,
-        "total": 25,
-        "skipped": 0
-      }
-    }
-  },
-  "ppu_mid_scanline": "lcdcWrites+winEnWrites per-dot, getLcdcAt, getWinEnAt, renderScanline per-dot LCDC",
-  "cgb_double_speed": "runFrame 70224*2 CPU cycles when double, PPU tick c/2",
-  "oam_bug_idu": "PUSH/POP tick(4) before trigger, INC/DEC tick before trigger"
+  "note": "HEAD f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU tick alignment STAT per-dot eval HDMA HBlank queue GDMA lock CGB WRAM/VRAM banking depth"
 }

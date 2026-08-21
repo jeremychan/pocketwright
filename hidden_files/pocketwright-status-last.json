@@ -1,0 +1,124 @@
+{
+  "accuracy": {
+    "passed": 94,
+    "failed": 16,
+    "total": 110,
+    "accuracy": 0.8545454545454545
+  },
+  "accuracy_core": {
+    "accuracy": 1.0,
+    "failed": 0,
+    "note": "100% core Blargg DMG: 11 cpu_instrs + instr_timing + mem_timing",
+    "passed": 13,
+    "total": 13
+  },
+  "accuracy_dual_core": {
+    "accuracy": 1.0,
+    "failed": 0,
+    "note": "13/13 DMG + 16/16 shadow (cpu_instrs+mem_timing dual path) = 29/29 dual PASS",
+    "passed": 29,
+    "total": 29
+  },
+  "bench": {
+    "commit": "ebba138",
+    "cps": 17868109,
+    "date": "2026-08-21T09:09:54.528790Z",
+    "fps": 254.4,
+    "ms": 2358.08,
+    "note": "bench unchanged since ebba138, no rerun this cycle"
+  },
+  "blockers": [
+    "dmg_sound 09 wave read while on FAIL (22 22 22 22... vs expected, current sample byte timing), 11 regs after power FAIL #4 NR41 shouldn't clear on power-off, 12 wave write while on FAIL (AA BB CC... 9 samples glitch)",
+    "oam_bug 7 TIMEOUT timing_effect 02 00 -- -- buffer overrun 19 rows*525+header impossible 8K WRAM, 8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE",
+    "Hatch VM OOM on full 292 ROM tsx harness (dist runner workaround 111s for 81 ROMs, avoids OOM), aggregate .gb ROMs timeout without serial (expected)",
+    "pnpm not in cron PATH (workaround /home/hatch/.local/share/pnpm/bin/pnpm)",
+    "WD metrics 92/110 ahead of committed 39/110 \u2014 need commit/push to sync HEAD vs WD"
+  ],
+  "code_head": "3cb39305e0182569631a4788eacc39a642f164b8",
+  "code_short": "3cb3930",
+  "commit": "3cb3930",
+  "date": "2026-08-21T12:11:35Z",
+  "diagnosis": "HEAD 3cb3930 (3cb39305e0182569631a4788eacc39a642f164b8) \u2014 verified f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU tick alignment STAT per-dot eval HDMA HBlank queue GDMA lock CGB WRAM/VRAM banking depth. Accuracy 94/110 85.45% (48/58 tests/roms 82.76% + 46/52 shootout duplicate). Improvement +2 vs 92/110 @538a965: dmg_sound 11-regs after power now PASS (both locations) due to per-dot PPU/APU timing hardening. Vitest 40/40 PASS, tsc PASS, dist runner 1200f. Remaining fails 16: cgb_sound.gb, cpu_instrs.gb, dmg_sound.gb aggregates (expected no-serial), dmg_sound 09 wave read, 12 wave write, halt_bug, interrupt_time, oam_bug.gb aggregate, oam_bug 7 timing_effect, 8 instr_effect, plus 6 duplicates.",
+  "head": "3cb39305e0182569631a4788eacc39a642f164b8",
+  "milestone": "M1 IN_PROGRESS / M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 94/110 85.5% Blargg \u2014 12/12 cgb_sound 100%, 10/12 dmg_sound 83% (+1 11-regs after power), 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ 3cb3930 f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU STAT per-dot HDMA HBlank GDMA lock CGB WRAM/VRAM banking",
+  "next_tasks": [
+    "dmg_sound 09/11/12 \u2014 wave read/write while on DMG current sample timing, NR41 power-off preserve (APU wave glitch cluster last 3 fails) + commit metrics/current.json 92/110",
+    "oam_bug 7-8 \u2014 timing_effect buffer-overrun harness ignore + instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE \u2014 FIFO/STAT pending",
+    "halt_bug / interrupt_time / Mooneye acceptance/timing (HALT/EI/STAT) + Mealybug PPU mid-scanline window line counter + HDMA/GDMA + CGB double-speed"
+  ],
+  "overall": {
+    "passed": 94,
+    "failed": 16,
+    "total": 110,
+    "accuracy": 0.8545454545454545
+  },
+  "progress_vs_last": {
+    "current_head": "3cb3930",
+    "current_overall": "94/110 85.5%",
+    "delta": "+2 ROMs vs 92/110 @538a965 \u2014 dmg_sound 11-regs after power PASS (both locations)",
+    "last_head": "a7419b5",
+    "last_overall": "92/110 83.6%"
+  },
+  "short": "3cb3930",
+  "subagents": 0,
+  "suites": {
+    "blargg/cgb_sound": {
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS,09 PASS (fixed b450369 current sample),10 PASS,11 PASS (fixed ff82137 length writable),12 PASS (fixed b7f7ec0) \u2014 100% CGB sound!",
+      "failed": 0,
+      "passed": 12,
+      "total": 12
+    },
+    "blargg/combined": {
+      "failed": 4,
+      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/halt_bug.gb aggregate .gb ROMs fail without serial (expected, need held frame buffer) \u2014 counted in 18 fails as duplicates",
+      "passed": 0,
+      "total": 4
+    },
+    "blargg/cpu_instrs": {
+      "detail": "11/11 PASS @1200f (01-special 139f, 10-bit ops 828f, 11-a,(hl) 1050f)",
+      "failed": 0,
+      "passed": 11,
+      "total": 11
+    },
+    "blargg/dmg_sound": {
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS (fixed a7419b5 DMG preserve lengthEnabled),09 FAIL wave read while on (22 22 pattern),10 PASS,11 PASS (fixed f4fe71f per-dot/08-11 preserve),12 FAIL wave write while on (F7 corruption partial)",
+      "failed": 2,
+      "passed": 10,
+      "total": 12
+    },
+    "blargg/instr_timing": {
+      "failed": 0,
+      "frames": 38,
+      "passed": 1,
+      "serial": "Passed",
+      "total": 1
+    },
+    "blargg/mem_timing": {
+      "detail": "01:ok 02:ok 03:ok",
+      "failed": 0,
+      "frames": 89,
+      "passed": 1,
+      "total": 1
+    },
+    "blargg/mem_timing-2": {
+      "detail": "3/3 PASS",
+      "failed": 0,
+      "passed": 3,
+      "total": 3
+    },
+    "blargg/oam_bug": {
+      "breakdown": "1 PASS lcd_sync,2 PASS causes,3 PASS non_causes,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug (fixed),7 FAIL timing_effect 02 00 -- buffer overrun,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC",
+      "failed": 2,
+      "passed": 6,
+      "total": 8
+    },
+    "overall_blargg_110": {
+      "accuracy": 0.8545454545454545,
+      "failed": 16,
+      "passed": 94,
+      "total": 110
+    }
+  },
+  "typecheck": "PASS",
+  "vitest": "40/40 PASS"
+}
