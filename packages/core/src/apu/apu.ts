@@ -349,8 +349,14 @@ export class APU {
           this.waveRam[idx] = v;
           this.ch3.currentSampleByte = v;
         } else {
-          // DMG: writes ignored while active
-          return;
+          if (this.ch3.waveAccessible) {
+            const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
+            this.ch3.waveRam[idx] = v;
+            this.waveRam[idx] = v;
+            this.ch3.currentSampleByte = v;
+          } else {
+            return;
+          }
         }
       } else {
         this.waveRam[addr - 0xff30] = v;

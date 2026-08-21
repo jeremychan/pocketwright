@@ -94,6 +94,8 @@ export class PPU {
   private scxWrites: { dot: number; ly: number; val: number }[] = [];
   private scyWrites: { dot: number; ly: number; val: number }[] = [];
   private bgpWrites: { dot: number; ly: number; val: number }[] = [];
+  private obp0Writes: { dot: number; ly: number; val: number }[] = [];
+  private obp1Writes: { dot: number; ly: number; val: number }[] = [];
   private wyWrites: { dot: number; ly: number; val: number }[] = [];
   private wxWrites: { dot: number; ly: number; val: number }[] = [];
   private lcdcWrites: { dot: number; ly: number; val: number }[] = [];
@@ -147,6 +149,8 @@ export class PPU {
     this.scxWrites = [];
     this.scyWrites = [];
     this.bgpWrites = [];
+    this.obp0Writes = [];
+    this.obp1Writes = [];
     this.wyWrites = [];
     this.wxWrites = [];
     this.lcdcWrites = [];
@@ -229,13 +233,10 @@ export class PPU {
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
     // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
     // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
-    // Fix for 7/8: clamp last M-cycle (76-79 +4 =80-83) to still hit row 19 instead of returning 0xFF.
-    let cil = this.cyclesInLine + 4;
-    if (cil < 0) cil = 0;
-    if (cil >= 80) cil = 79; // keep last row accessible
-    const rowIndex = Math.floor(cil / 4); // 0..19 with shift, clamped
+    const cil = this.cyclesInLine + 4;
+    if (cil < 0 || cil >= 80) return 0xff;
+    const rowIndex = Math.floor(cil / 4); // 0..19 with shift
     if (rowIndex <0 || rowIndex >=20) return 0xff;
-    if (rowIndex === 0) return 0xff; // first row unaffected per Pan Docs — keep explicit
     return rowIndex * 8; // byte offset
   }
 
@@ -283,13 +284,12 @@ export class PPU {
     if (this.model === "CGB") return;
     const rowOff = this.getAccessedOamRow();
     if (rowOff===0xff || rowOff<8) return; // first row unaffected per Pan Docs
-    // write corruption: first word replaced, last three words copied from preceding row
     const a = this.getOamWord(rowOff); // curr first word
     const b = this.getOamWord(rowOff-8); // prev first
     const c = this.getOamWord(rowOff-8+4); // prev third word (offset 4)
     const glitched = this.bitwiseGlitch(a,b,c);
     this.setOamWord(rowOff, glitched);
-    // copy last three words (bytes 2..7) from preceding row
+    // copy last three words (bytes 2..7) from preceding row (Pan Docs write corruption)
     for (let i=2;i<8;i++) {
       this.oam[rowOff+i] = this.oam[rowOff-8+i];
     }
@@ -477,6 +477,16 @@ export class PPU {
           if (wasWinEn !== willWinEn) {
             this.winEnWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: willWinEn ? 1 : 0 });
             if (this.winEnWrites.length > 32) this.winEnWrites.shift();
+            // Window internal line counter reset when LCDC.5 toggles (task requirement)
+            if (!wasWinEn && willWinEn) {
+              this.winLineCounter = 0;
+              // When window becomes enabled, re-evaluate WY trigger for current LY
+              this.wyTriggered = false;
+              this.wyTriggerLine = -1;
+            } else if (wasWinEn && !willWinEn) {
+              // Disabling window resets trigger? Keep counter but clear trigger to re-arm on next enable
+              this.wyTriggered = false;
+            }
           }
         }
         this.lcdc = v;
@@ -563,8 +573,22 @@ export class PPU {
         }
         break;
       }
-      case 0xff48: this.obp0 = v; this.regs[8] = v; break;
-      case 0xff49: this.obp1 = v; this.regs[9] = v; break;
+      case 0xff48: {
+        this.obp0 = v; this.regs[8] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.obp0Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.obp0Writes.length > 32) this.obp0Writes.shift();
+        }
+        break;
+      }
+      case 0xff49: {
+        this.obp1 = v; this.regs[9] = v;
+        if (this.isLcdOn() && this.ly < 144) {
+          this.obp1Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.obp1Writes.length > 32) this.obp1Writes.shift();
+        }
+        break;
+      }
       case 0xff4a: {
         this.wy = v; this.regs[10] = v;
         if (this.isLcdOn() && this.ly < 144) {
@@ -712,6 +736,8 @@ export class PPU {
           this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
           this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
           this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+          this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
+          this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
           this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
           this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
           this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
@@ -875,6 +901,24 @@ export class PPU {
     }
     return v;
   }
+  private getObp0At(dot: number): number {
+    let v = this.obp0;
+    for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
+      const e = this.obp0Writes[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getObp1At(dot: number): number {
+    let v = this.obp1;
+    for (let i = this.obp1Writes.length - 1; i >= 0; i--) {
+      const e = this.obp1Writes[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
   private getWyAt(dot: number): number {
     let v = this.wy;
     for (let i = this.wyWrites.length - 1; i >= 0; i--) {
@@ -923,36 +967,35 @@ export class PPU {
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
-    // for each x 0..159 compute pixel — per-dot LCDC for Mealybug m3_lcdc_* mid-scanline
-    // Sprite pre-collection uses OBJ_ENABLE but we will filter per-pixel using per-dot LCDC obj enable
-    const objEnabledBase = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
 
-    // Pre-collect sprites for line (10 max) — base set; per-pixel OBJ enable will gate
+    // Sprite pre-collection: include sprites that could be visible for either 8 or 16 height,
+    // to allow mid-scanline OBJ size change to affect rendering.
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
-    if (objEnabledBase || true) { // collect always for mid-scanline obj_en toggle (if obj becomes enabled mid-line, sprites already needed)
-      const tallBase = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
-      for (let i = 0; i < 40; i++) {
-        const sy = this.oam[i * 4] - 16;
-        const sx = this.oam[i * 4 + 1] - 8;
-        const tile = this.oam[i * 4 + 2];
-        const flags = this.oam[i * 4 + 3];
-        const h = tallBase ? 16 : 8;
-        if (ly >= sy && ly < sy + h) {
-          if (sprites.length < 10) sprites.push({ x: sx, tile, flags, idx: i, y: sy });
-        }
+    // Always collect (for mid-scanline OBJ enable toggle)
+    for (let i = 0; i < 40; i++) {
+      const sy = this.oam[i * 4] - 16;
+      const sx = this.oam[i * 4 + 1] - 8;
+      const tile = this.oam[i * 4 + 2];
+      const flags = this.oam[i * 4 + 3];
+      // Max height 16 to include both modes
+      if (ly >= sy && ly < sy + 16) {
+        if (sprites.length < 10) sprites.push({ x: sx, tile, flags, idx: i, y: sy });
       }
-      sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
     }
+    sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
 
     let windowPixelsDrawn = 0;
+    let winDelay = 0; // 6-dot delay after window becomes active per line
+    let prevInWindow = false;
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x;
+      const dot = 80 + x; // approx dot in line where pixel is fetched (80 dots OAM + x)
       const lcdcEff = this.getLcdcAt(dot);
-      const bgEnabled = (lcdcEff & LCDC_BG_ENABLE) !== 0 || this.model === "CGB";
+      const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
+      const bgEnabled = bgEnabledDMG || this.model === "CGB";
       const objEnabled = (lcdcEff & LCDC_OBJ_ENABLE) !== 0;
-      const tileDataUnsinged = (lcdcEff & LCDC_TILE_DATA) !== 0;
+      const tileDataUnsigned = (lcdcEff & LCDC_TILE_DATA) !== 0;
       const bgMapBase = (lcdcEff & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
@@ -960,27 +1003,50 @@ export class PPU {
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
       const bgpEff = this.getBgpAt(dot);
+      const obp0Eff = this.getObp0At(dot);
+      const obp1Eff = this.getObp1At(dot);
       const wyEff = this.getWyAt(dot);
       const wxEff = this.getWxAt(dot);
+      const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
+
+      // WY triggering: window becomes triggered when LY >= WY and win enabled.
+      // Once triggered, stays triggered for rest of frame (sticky), unless window disabled then re-enabled resets.
+      if (!this.wyTriggered && winMasterEnable && ly >= wyEff) {
+        this.wyTriggered = true;
+        this.wyTriggerLine = ly;
+      }
 
       let bgColorIdx = 0;
-
       let inWindow = false;
       let winXpos = -1;
-      if (winMasterEnable) {
-        // window becomes visible after WY condition: ly >= wyEff and wyTriggered or direct check
-        // hardware: WY is compared at start of scanline? Pan: Window Y pos triggers when LY == WY, increments thereafter.
-        // We'll consider window visible if ly >= wyEff and (this.wyTriggered || ly >= wyEff)
-        const winYActive = ly >= wyEff;
-        if (winYActive) {
+
+      if (winMasterEnable && this.wyTriggered) {
+        // DMG: window requires BG enabled to be visible (bit0 controls both)
+        if (this.model === "CGB" || bgEnabledDMG) {
           const wxScreen = wxEff - 7;
           if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-            inWindow = true;
-            winXpos = x - wxScreen;
-            windowPixelsDrawn++;
+            // Window visible for this x
+            // Handle 6-dot delay after window activation (Pan Docs)
+            if (!prevInWindow && winDelay === 0) {
+              // Starting window, begin delay
+              winDelay = 6;
+              // For WX <7, delay is shorter? Approximate: delay = 7 - wxEff? But keep 6 for simplicity
+              // If WX is 0-6, window starts partially off-screen, delay still applies but first pixels off-screen already skipped
+            }
+            if (winDelay > 0) {
+              // During delay, window not yet drawn, BG continues
+              winDelay--;
+              inWindow = false;
+            } else {
+              inWindow = true;
+              winXpos = x - wxScreen;
+              windowPixelsDrawn++;
+            }
           }
         }
       }
+
+      prevInWindow = inWindow || (winDelay > 0 && winMasterEnable && this.wyTriggered && (wxEff - 7) <= x);
 
       if (inWindow) {
         const tileY = this.winLineCounter; // internal line
@@ -989,21 +1055,20 @@ export class PPU {
         const mapX = (tileX >> 3) & 31;
         const mapAddr = winMapBase + mapY * 32 + mapX;
         const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsinged, tileY & 7, tileX & 7);
+        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, tileX & 7);
         bgColorIdx = pix;
       } else if (bgEnabled) {
         const mapY = (scyEff + ly) & 0xff;
         const mapX = (scxEff + x) & 0xff;
         const mapAddr = bgMapBase + ((mapY >> 3) * 32) + (mapX >> 3);
         const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsinged, mapY & 7, mapX & 7);
+        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, mapY & 7, mapX & 7);
         bgColorIdx = pix;
       } else {
-        // BG disabled DMG displays white
         bgColorIdx = 0;
       }
 
-      // Sprite pixel (default transparent)
+      // Sprite pixel
       let spriteColorIdx: number | null = null;
       let spritePalette = 0;
       let spriteBehind = false;
@@ -1012,14 +1077,16 @@ export class PPU {
         for (let si = 0; si < sprites.length; si++) {
           const sp = sprites[si];
           if (x < sp.x || x >= sp.x + 8) continue;
-          const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
+          // Per-dot tall: check if this sprite is actually within height for current tall
+          const h = tallEff ? 16 : 8;
+          if (ly < sp.y || ly >= sp.y + h) continue;
           const flags = sp.flags;
           const yFlip = (flags & 0x40) !== 0;
           const xFlip = (flags & 0x20) !== 0;
           let line = ly - sp.y;
-          if (yFlip) line = (tall ? 15 : 7) - line;
+          if (yFlip) line = (h - 1) - line;
           let tile = sp.tile;
-          if (tall) {
+          if (tallEff) {
             tile &= 0xfe;
             if (line >= 8) { tile += 1; line -= 8; }
           }
@@ -1030,11 +1097,10 @@ export class PPU {
           spriteColorIdx = pix;
           spriteBehind = (flags & 0x80) !== 0;
           spritePalette = (flags & 0x10) ? 1 : 0;
-          break; // highest priority found
+          break;
         }
       }
 
-      // priority resolution DMG
       let finalIdx = bgColorIdx;
       let useSprite = false;
       if (spriteColorIdx !== null) {
@@ -1042,7 +1108,6 @@ export class PPU {
           useSprite = true;
           finalIdx = spriteColorIdx;
         } else {
-          // sprite behind BG: if BG color !=0 and sprite behind flag, BG wins
           if (spriteBehind && bgColorIdx !== 0) {
             useSprite = false;
             finalIdx = bgColorIdx;
@@ -1055,10 +1120,9 @@ export class PPU {
 
       let shade = 0;
       if (useSprite) {
-        const pal = spritePalette === 0 ? this.obp0 : this.obp1;
+        const pal = spritePalette === 0 ? obp0Eff : obp1Eff;
         shade = this.paletteShade(pal, finalIdx & 3);
       } else {
-        // mid-scanline BGP affects BG palette immediately
         shade = this.paletteShade(bgpEff, finalIdx & 3);
       }
 
@@ -1069,11 +1133,9 @@ export class PPU {
       fb[off + 3] = 0xff;
     }
 
-    // increment internal window line counter only if window actually rendered at least one pixel this line (accurate)
     if (windowPixelsDrawn > 0) {
       this.winLineCounter++;
     }
-    // else not incremented per Pan Docs: internal line counter only advances when window visible
   }
 
   private paletteShade(pal: number, colorIdx: number): number {
@@ -1172,6 +1234,8 @@ export class PPU {
       scxWrites: this.scxWrites,
       scyWrites: this.scyWrites,
       bgpWrites: this.bgpWrites,
+      obp0Writes: this.obp0Writes,
+      obp1Writes: this.obp1Writes,
       wyWrites: this.wyWrites,
       wxWrites: this.wxWrites,
       lcdcWrites: this.lcdcWrites,
@@ -1220,6 +1284,8 @@ export class PPU {
     this.scxWrites = s.scxWrites ?? [];
     this.scyWrites = s.scyWrites ?? [];
     this.bgpWrites = s.bgpWrites ?? [];
+    this.obp0Writes = s.obp0Writes ?? [];
+    this.obp1Writes = s.obp1Writes ?? [];
     this.wyWrites = s.wyWrites ?? [];
     this.wxWrites = s.wxWrites ?? [];
     this.lcdcWrites = s.lcdcWrites ?? [];
