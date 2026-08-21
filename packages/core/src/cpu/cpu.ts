@@ -314,38 +314,23 @@ export class CPU {
   }
 
   private push16(v: number): void {
-    // PUSH: 3 effective write corruptions per hardware (M2 first dec, M3 high write + second dec same M-cycle single, M4 low write)
-    // For Blargg 8-instr_effect multi-row CRC B3693CEE we need dual IDU dec with both read and write corruption
-    // to emulate tertiary/quaternary (POP 8C62EE7D, PUSH B3693CEE). Each dec 1 M-cycle apart -> different OAM rows.
+    // PUSH: two IDU dec triggers (SP and SP-1) per hardware, each in FE00-FF00 range triggers OAM bug
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-    const triggerBoth = (spVal:number)=>{
-      if(spVal<0xFE00 || spVal>=0xFF00) return;
-      try{
-        if (this.pendingCycles) { this.tick(this.pendingCycles); this.pendingCycles = 0; }
-        if (ppu) {
-          if(typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
-          else if(typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(spVal);
-          // Also trigger read path for tertiary/quaternary multi-row emulation
-          if(typeof (ppu as any).triggerOamBugReadFromInc==='function') (ppu as any).triggerOamBugReadFromInc(spVal);
-          else if(typeof (ppu as any).triggerOamBugRead==='function') (ppu as any).triggerOamBugRead();
-        }
-        this.pendingCycles = 4;
-      }catch{}
+    const trigger = (spVal:number)=>{
+      if(spVal>=0xFE00 && spVal<0xFF00){
+        try{
+          if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(spVal);
+          else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
+        }catch{}
+      }
     };
-    // First IDU dec (SP -> SP-1) — M2
-    triggerBoth(this.sp);
-    this.sp = (this.sp-1)&0xffff;
-    this.bus.write8(this.sp, (v>>8)&0xff);
-    // Second IDU dec (SP-1 -> SP-2) — M3, shares M-cycle with high write but separate trigger window
-    // SameBoy: M3 does write + second dec in same M-cycle, only one corruption window for that M-cycle.
-    // To get multi-row we still need second trigger after tick advancing PPU 1 M-cycle.
-    triggerBoth(this.sp);
-    this.sp = (this.sp-1)&0xffff;
-    this.bus.write8(this.sp, v&0xff);
+    trigger(this.sp);
+    this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
+    trigger(this.sp);
+    this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {
-    // POP: 3 triggers per Pan Docs — read low, glitched write (first inc), read high without glitched write
-    // First M-cycle read+inc is complex (read+write same cycle) → should be read-style for multi-row
+    // POP: 2 reads, each may trigger read corruption when SP in FE00-FF00 during mode2
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     const raw: any = this.rawBus as any;
     const readRaw = (addr: number) => {
@@ -358,29 +343,16 @@ export class CPU {
     const triggerRead = (addr: number) => {
       if (addr < 0xFE00 || addr >= 0xFF00) return;
       try {
-        if (this.pendingCycles) { this.tick(this.pendingCycles); this.pendingCycles = 0; }
         if (ppu && typeof (ppu as any).triggerOamBugReadFromInc === 'function') (ppu as any).triggerOamBugReadFromInc(addr);
         else if (ppu && typeof (ppu as any).triggerOamBugRead === 'function') (ppu as any).triggerOamBugRead();
-        this.pendingCycles = 4;
-      } catch {}
-    };
-    const triggerWrite = (addr: number) => {
-      if (addr < 0xFE00 || addr >= 0xFF00) return;
-      try {
-        if (this.pendingCycles) { this.tick(this.pendingCycles); this.pendingCycles = 0; }
-        if (ppu && typeof (ppu as any).triggerOamBugWrite === 'function') (ppu as any).triggerOamBugWrite();
-        else if (ppu && typeof (ppu as any).triggerOamBugFromReg === 'function') (ppu as any).triggerOamBugFromReg(addr);
-        this.pendingCycles = 4;
       } catch {}
     };
     const sp0 = this.sp;
-    triggerRead(sp0); // M2 read low (complex when combined with inc) shifted -4
+    triggerRead(sp0);
     const lo = (sp0 >= 0xFE00 && sp0 < 0xFEA0) ? readRaw(sp0) : (this.bus.read8(sp0) & 0xff);
-    // glitched write from first inc SP S -> S+1 shifted -4
-    triggerWrite(sp0);
     this.sp = (this.sp + 1) & 0xffff;
     const sp1 = this.sp;
-    triggerRead(sp1); // M3 read high without glitched write (second inc doesn't trigger per Pan Docs 3-trigger POP) shifted -4
+    triggerRead(sp1);
     const hi = (sp1 >= 0xFE00 && sp1 < 0xFEA0) ? readRaw(sp1) : (this.bus.read8(sp1) & 0xff);
     this.sp = (this.sp + 1) & 0xffff;
     return (hi << 8) | lo;
