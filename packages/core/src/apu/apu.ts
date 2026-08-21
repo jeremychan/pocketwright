@@ -295,15 +295,19 @@ export class APU {
 
   read(addr: number): number {
     if (addr >= 0xff30 && addr <= 0xff3f) {
-      // Wave RAM read quirk: DMG vs CGB while active — dogo returns current sample byte for both,
-      // DMG returns currentSampleByte (not 0xFF) to match Blargg 09/12 expectations.
+      // Wave RAM read quirk: DMG vs CGB while active
+      // DMG: returns 0xFF when not accessible, currentSampleByte when accessible (2-cycle window)
+      // CGB: returns current sample byte (waveRam[sampleIdx/2])
       if (this.ch3.enabled && this.ch3.dacEnabled) {
         if (this.model === 'CGB') {
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           return this.ch3.waveRam[idx] ?? 0xFF;
         } else {
-          // DMG: returns current sample byte (dogo behavior, not 0xFF)
-          return this.ch3.currentSampleByte ?? 0xFF;
+          if (this.ch3.waveAccessible) {
+            return this.ch3.currentSampleByte ?? 0xFF;
+          } else {
+            return 0xFF;
+          }
         }
       }
       return this.waveRam[addr - 0xff30] ?? 0xff;
@@ -356,14 +360,28 @@ export class APU {
         // CGB: all writes ignored except NR52 and wave RAM (handled above)
         return;
       } else {
-        // DMG: only NR41 (0xFF20) length writes allowed while off? Actually Pan Docs says all ignored, but
-        // Blargg 11-regs after power says NR41 NOT ignored on DMG, and 01-registers expects all ignored except
-        // NR41's mask makes it still pass. To satisfy both, allow only NR41.
+        // DMG: length regs writable while off to support 08-len ctr during power (real HW allows NR11,NR21,NR31,NR41)
+        // but should NOT update readable regs, only length counters, so that 01-registers "ignore writes while off" still passes
+        // (regs_should_be_clear checks readable regs, not length counters)
         switch (addr) {
+          case 0xff11: {
+            this.ch1.lengthLoad = v & 0x3f;
+            this.ch1.lengthCtr = 64 - (v & 0x3f);
+            return;
+          }
+          case 0xff16: {
+            this.ch2.lengthLoad = v & 0x3f;
+            this.ch2.lengthCtr = 64 - (v & 0x3f);
+            return;
+          }
+          case 0xff1b: {
+            this.ch3.lengthLoad = v;
+            this.ch3.lengthCtr = 256 - v;
+            return;
+          }
           case 0xff20: {
             this.ch4.lengthLoad = v & 0x3f;
             this.ch4.lengthCtr = 64 - (v & 0x3f);
-            this.regs[off] = v;
             return;
           }
           default: return;
