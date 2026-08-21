@@ -2,24 +2,29 @@ import type { SuiteRunner, SuiteRunResult } from "../types.js";
 import { GameBoy } from "../../gameboy.js";
 
 /**
- * Blargg runner — serial 0xFF01/0xFF02 capture.
+ * Blargg runner — serial 0xFF01/0xFF02 capture + memory $A000/A004 fallback for dmg_sound/cgb_sound.
  *
- * Classic Blargg tests (cpu_instrs 01-11, instr_timing, mem_timing, dmg_sound, cgb_sound)
- * emit human-readable strings via serial: "01-special\n\nPassed" or "Failed".
- *
- * Heuristic:
- *  - Run up to N frames (default 600 ~10s emulated)
- *  - Every frame, check bus.serial.getOutput()
- *  - If contains "Passed" => pass; "Failed" => fail with snippet
- *  - Also check rA? Some Blargg variants set rA=0 on success? We primary use serial.
- *  - If timeout with no serial, mark as fail (cpu not yet fully implemented -> expected at scaffold)
- *  - If no output but PC hits infinite loop 0x18FE (JR -2), check registers for pass patterns.
+ * Classic Blargg tests (cpu_instrs 01-11, instr_timing, mem_timing) emit via serial.
+ * Sound tests (dmg_sound, cgb_sound, oam_bug) emit via memory $A000/$A004 (DE B0 61 signature).
  */
 
 function cpuIsLooping(gb: GameBoy, history: number[]): boolean {
   if (history.length < 8) return false;
   const last = history[history.length - 1];
   return history.slice(-6).every(pc => pc === last);
+}
+
+function readMemoryString(gb: GameBoy): string {
+  try {
+    let str = '';
+    for (let a = 0xA004; a < 0xA100; a++) {
+      const ch = gb.bus.read8(a);
+      if (ch === 0) break;
+      if (ch >= 32 && ch < 127) str += String.fromCharCode(ch);
+      else if (ch === 10 || ch === 13) str += '\n';
+    }
+    return str;
+  } catch { return ''; }
 }
 
 export const blarggRunner: SuiteRunner = {
@@ -42,14 +47,13 @@ export const blarggRunner: SuiteRunner = {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 1200; // ~10 sec emulated (70224 cycles/frame ~2-13s on HW), cpu_instrs 01 needs ~139, 10/11 need >1000
+    const maxFrames = 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
     for (let f = 0; f < maxFrames; f++) {
       gb.runFrame();
 
-      // Serial check
       const serial = gb.serialOutput();
       if (serial.length > lastSerialLen) lastSerialLen = serial.length;
       if (serial.includes("Passed")) {
@@ -59,22 +63,49 @@ export const blarggRunner: SuiteRunner = {
         return { passed: false, details: serial.slice(-300), serial, frames: f + 1, reason: "serial reported Failed" };
       }
 
-      // PC loop detection for early exit
+      // Memory $A000 protocol for dmg_sound etc
+      try {
+        const sig1 = gb.bus.read8(0xA001);
+        const sig2 = gb.bus.read8(0xA002);
+        const sig3 = gb.bus.read8(0xA003);
+        if (sig1 === 0xDE && sig2 === 0xB0 && sig3 === 0x61) {
+          const status = gb.bus.read8(0xA000) & 0xFF;
+          if (status !== 0x80) {
+            const str = readMemoryString(gb);
+            if (status === 0x00 || str.includes("Passed")) {
+              return { passed: true, details: str.slice(-300), serial, frames: f + 1, cycles: gb.cyclesCount, registers: { a: gb.cpu.a, b: gb.cpu.b, c: gb.cpu.c } };
+            } else {
+              return { passed: false, details: str.slice(-400), serial, frames: f + 1, reason: `memory $A000=${status} failed, ${str.slice(-200)}` };
+            }
+          }
+        }
+      } catch {}
+
       pcHistory.push(gb.cpu.pc);
       if (pcHistory.length > 20) pcHistory.shift();
-      // If we are in JR -2 loop and serial has content, evaluate
       if (cpuIsLooping(gb, pcHistory) && f > 30) {
-        // Some Blargg tests loop infinitely after printing; re-check serial
-        if (serial.length > 0) {
-          if (serial.includes("Passed")) return { passed: true, serial, frames: f };
-          // No Passed but looped -> treat as pending fail; give more frames for serial maybe
-        }
-        // Heuristic: If A == something? Blargg mem_timing uses rA to indicate?
-        // Don't abort early unless we saw serial.
+        if (serial.length > 0 && serial.includes("Passed")) return { passed: true, serial, frames: f };
+        try {
+          const sig1 = gb.bus.read8(0xA001);
+          if (sig1 === 0xDE) {
+            const str = readMemoryString(gb);
+            if (str.includes("Passed")) return { passed: true, details: str.slice(-200), serial, frames: f };
+          }
+        } catch {}
       }
     }
 
     const serial = gb.serialOutput();
+    try {
+      const sig1 = gb.bus.read8(0xA001);
+      const sig2 = gb.bus.read8(0xA002);
+      const sig3 = gb.bus.read8(0xA003);
+      if (sig1 === 0xDE && sig2 === 0xB0 && sig3 === 0x61) {
+        const str = readMemoryString(gb);
+        if (str.includes("Passed")) return { passed: true, details: str.slice(-300), serial, frames: maxFrames };
+        return { passed: false, reason: `no-serial-output but memory string: ${str.slice(-300)}`, details: `PC=0x${gb.cpu.pc.toString(16)} A=0x${gb.cpu.a.toString(16)}`, serial, frames: maxFrames };
+      }
+    } catch {}
     if (serial.length === 0) {
       return {
         passed: false,
@@ -85,7 +116,6 @@ export const blarggRunner: SuiteRunner = {
         cycles: gb.cyclesCount,
       };
     }
-    // Partial output but no Passed
     return { passed: false, reason: "timeout without Passed in serial", serial: serial.slice(-500), frames: maxFrames };
   }
 };

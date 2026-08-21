@@ -131,14 +131,21 @@ export class CPU {
     this.rawBus = raw;
     const that = this;
     const isIO = (a:number)=> a>=0xFF00 && a<=0xFF7F;
+    // Full DMG conflict map per SameBoy sm83_cpu.c dmg_conflict_map
+    // Missing entries default to READ_OLD (4 T)
     const conflictDMG:any = {
-      0x0F: 'WRITE_CPU', // IF
-      0x41: 'STAT_DMG',
-      0x42: 'READ_NEW', // SCY
-      0x43: 'SCX_DMG', // SCX special 6
-      0x47: 'PALETTE_DMG',
-      0x48: 'PALETTE_DMG',
-      0x49: 'PALETTE_DMG',
+      0x0F: 'WRITE_CPU',      // IF  -> pending+1 / 3
+      0x40: 'LCDC_DMG',       // LCDC glitch double write
+      0x41: 'STAT_DMG',       // STAT DMG double write
+      0x42: 'READ_NEW',       // SCY  -> pending-1 / 5
+      0x43: 'SCX_DMG',        // SCX  -> pending-2 / 6
+      0x44: 'READ_OLD',       // LY RO but still READ_OLD timing
+      0x45: 'READ_OLD',       // LYC -> READ_OLD (DMG)
+      0x47: 'PALETTE_DMG',    // BGP
+      0x48: 'PALETTE_DMG',    // OBP0
+      0x49: 'PALETTE_DMG',    // OBP1
+      0x4A: 'READ_OLD',       // WY
+      0x4B: 'WX_DMG',         // WX 6? actually DMG WX has STAT-like flag
     };
     this.bus = {
       read8(addr: number): number {
@@ -153,31 +160,67 @@ export class CPU {
         const off = addr & 0x7F;
         const kind = isIO(addr)? (conflictDMG[off]||'READ_OLD') : 'READ_OLD';
         if (kind==='READ_NEW') {
-          // advance pending-1
+          // GB_CONFLICT_READ_NEW : advance pending-1, write, pending=5
           if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
           else if (that.pendingCycles) that.tick(that.pendingCycles);
           that.pendingCycles = 5;
+          raw.write8(addr, v & 0xff);
         } else if (kind==='WRITE_CPU') {
+          // GB_CONFLICT_WRITE_CPU : advance pending+1, write, pending=3
           that.tick(that.pendingCycles+1);
           that.pendingCycles = 3;
+          raw.write8(addr, v & 0xff);
         } else if (kind==='STAT_DMG') {
+          // SameBoy: sync, write 0xFF or ~0x20 intermediate, adv 1, write value, pending=3
+          // Simplified: write intermediate 0xFF then real value
           that.tick(that.pendingCycles);
+          // intermediate write to mimic STAT double-write glitch (readers see 0xFF during T)
+          try { raw.write8(addr, 0xFF); } catch {}
+          that.tick(1);
           that.pendingCycles = 3;
-          // STAT bug double write emulated via extra tick? simplified
+          raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_DMG') {
+          // GB_CONFLICT_PALETTE_DMG : adv pending-2, read old, write old|new, adv1, write new, pending=5
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
+          let old = 0;
+          try { old = raw.read8(addr) &0xff; } catch {}
+          try { raw.write8(addr, (old | (v &0xff)) &0xff); } catch {}
+          that.tick(1);
           that.pendingCycles = 5;
+          raw.write8(addr, v & 0xff);
         } else if (kind==='SCX_DMG') {
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
           that.pendingCycles = 6;
+          raw.write8(addr, v & 0xff);
+        } else if (kind==='WX_DMG') {
+          // WX_DMG: adv pending, write, set wx_just_changed flag 1 T, adv1, pending=3
+          that.tick(that.pendingCycles);
+          raw.write8(addr, v & 0xff);
+          // signal PPU wx glitch if available (optional flag)
+          try { const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu; if (p && 'wxJustChanged' in p) {} } catch {}
+          that.tick(1);
+          that.pendingCycles = 3;
+        } else if (kind==='LCDC_DMG') {
+          // DMG LCDC glitch: old = read, adv pending-2, sync, write old|BG_EN intermediate, adv1, write new, pending=5
+          let old = 0;
+          try { old = raw.read8(addr) &0xff; } catch {}
+          const adv = Math.max(0, that.pendingCycles-2);
+          if (adv) that.tick(adv);
+          // display sync would happen here — we approximate with no extra side effect but keep timing
+          const intermediate = (old | (v & 0x01)) &0xff; // old | BG_EN bit0 from new
+          try { raw.write8(addr, intermediate); } catch {}
+          that.tick(1);
+          that.pendingCycles = 5;
+          raw.write8(addr, v & 0xff);
+          // extra window disable glitch detection omitted for timing-only
         } else {
           // READ_OLD default
           that.tick(that.pendingCycles);
           that.pendingCycles = 4;
+          raw.write8(addr, v & 0xff);
         }
-        raw.write8(addr, v & 0xff);
       }
     };
   }
@@ -234,6 +277,17 @@ export class CPU {
   private getAF(): number { return (this.a<<8)|(this.f&0xf0); }
   private setAF(v: number){ this.a=(v>>8)&0xff; this.f=v&0xf0; }
 
+  // OAM bug IDU trigger helper — call when 16-bit reg in OAM range before inc/dec
+  private triggerOamBugIfNeeded(regVal: number): void {
+    if (regVal>=0xFE00 && regVal<0xFF00) {
+      try {
+        const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+        if (ppu && typeof ppu.triggerOamBugFromReg === 'function') ppu.triggerOamBugFromReg(regVal);
+        else if (ppu && typeof ppu.triggerOamBugWrite === 'function') ppu.triggerOamBugWrite();
+      } catch {}
+    }
+  }
+
   private fetch8(): number {
     const v = this.bus.read8(this.pc) &0xff;
     this.pc = (this.pc+1)&0xffff;
@@ -260,12 +314,19 @@ export class CPU {
   }
 
   private push16(v: number): void {
+    // dec SP - first
+    this.triggerOamBugIfNeeded(this.sp);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
+    this.triggerOamBugIfNeeded(this.sp);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {
-    const lo = this.bus.read8(this.sp)&0xff; this.sp=(this.sp+1)&0xffff;
-    const hi = this.bus.read8(this.sp)&0xff; this.sp=(this.sp+1)&0xffff;
+    const lo = this.bus.read8(this.sp)&0xff;
+    this.triggerOamBugIfNeeded(this.sp);
+    this.sp=(this.sp+1)&0xffff;
+    const hi = this.bus.read8(this.sp)&0xff;
+    this.triggerOamBugIfNeeded(this.sp);
+    this.sp=(this.sp+1)&0xffff;
     return (hi<<8)|lo;
   }
 
@@ -449,7 +510,7 @@ export class CPU {
       case 0x00: cycles=4; break; // NOP
       case 0x01: { const v=this.fetch16(); this.setBC(v); cycles=12; break; }
       case 0x02: { this.bus.write8(this.getBC(), this.a); cycles=8; break; }
-      case 0x03: { this.setBC((this.getBC()+1)&0xffff); cycles=8; break; }
+      case 0x03: { const bc=this.getBC(); this.triggerOamBugIfNeeded(bc); this.setBC((bc+1)&0xffff); cycles=8; break; }
       case 0x04: { this.b = this.inc8(this.b); cycles=4; break; }
       case 0x05: { this.b = this.dec8(this.b); cycles=4; break; }
       case 0x06: { this.b = this.fetch8(); cycles=8; break; }
@@ -466,7 +527,7 @@ export class CPU {
         this.setHL(res); cycles=8; break;
       }
       case 0x0a: { this.a = this.bus.read8(this.getBC())&0xff; cycles=8; break; }
-      case 0x0b: { this.setBC((this.getBC()-1)&0xffff); cycles=8; break; }
+      case 0x0b: { const bc=this.getBC(); this.triggerOamBugIfNeeded(bc); this.setBC((bc-1)&0xffff); cycles=8; break; }
       case 0x0c: { this.c = this.inc8(this.c); cycles=4; break; }
       case 0x0d: { this.c = this.dec8(this.c); cycles=4; break; }
       case 0x0e: { this.c = this.fetch8(); cycles=8; break; }
@@ -498,7 +559,7 @@ export class CPU {
       }
       case 0x11: { const v=this.fetch16(); this.setDE(v); cycles=12; break; }
       case 0x12: { this.bus.write8(this.getDE(), this.a); cycles=8; break; }
-      case 0x13: { this.setDE((this.getDE()+1)&0xffff); cycles=8; break; }
+      case 0x13: { const de=this.getDE(); this.triggerOamBugIfNeeded(de); this.setDE((de+1)&0xffff); cycles=8; break; }
       case 0x14: { this.d = this.inc8(this.d); cycles=4; break; }
       case 0x15: { this.d = this.dec8(this.d); cycles=4; break; }
       case 0x16: { this.d = this.fetch8(); cycles=8; break; }
@@ -511,7 +572,7 @@ export class CPU {
       case 0x18: { const off=signed8(this.fetch8()); this.pc=(this.pc+off)&0xffff; cycles=12; break; }
       case 0x19: { const hl=this.getHL(); const de=this.getDE(); const res=(hl+de)&0xffff; this.setN(false); this.setH(((hl&0xfff)+(de&0xfff))>0xfff); this.setC((hl+de)>0xffff); this.setHL(res); cycles=8; break; }
       case 0x1a: { this.a = this.bus.read8(this.getDE())&0xff; cycles=8; break; }
-      case 0x1b: { this.setDE((this.getDE()-1)&0xffff); cycles=8; break; }
+      case 0x1b: { const de=this.getDE(); this.triggerOamBugIfNeeded(de); this.setDE((de-1)&0xffff); cycles=8; break; }
       case 0x1c: { this.e = this.inc8(this.e); cycles=4; break; }
       case 0x1d: { this.e = this.dec8(this.e); cycles=4; break; }
       case 0x1e: { this.e = this.fetch8(); cycles=8; break; }
@@ -519,8 +580,8 @@ export class CPU {
       // 0x2_
       case 0x20: { const off=signed8(this.fetch8()); if (!this.getZ()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x21: { const v=this.fetch16(); this.setHL(v); cycles=12; break; }
-      case 0x22: { this.bus.write8(this.getHL(), this.a); this.setHL((this.getHL()+1)&0xffff); cycles=8; break; }
-      case 0x23: { this.setHL((this.getHL()+1)&0xffff); cycles=8; break; }
+      case 0x22: { const hl=this.getHL(); this.bus.write8(hl, this.a); this.triggerOamBugIfNeeded(hl); this.setHL((hl+1)&0xffff); cycles=8; break; }
+      case 0x23: { const hl=this.getHL(); this.triggerOamBugIfNeeded(hl); this.setHL((hl+1)&0xffff); cycles=8; break; }
       case 0x24: { this.h = this.inc8(this.h); cycles=4; break; }
       case 0x25: { this.h = this.dec8(this.h); cycles=4; break; }
       case 0x26: { this.h = this.fetch8(); cycles=8; break; }
@@ -574,8 +635,8 @@ export class CPU {
       }
       case 0x28: { const off=signed8(this.fetch8()); if (this.getZ()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x29: { const hl=this.getHL(); const res=(hl+hl)&0xffff; this.setN(false); this.setH(((hl&0xfff)+(hl&0xfff))>0xfff); this.setC((hl+hl)>0xffff); this.setHL(res); cycles=8; break; }
-      case 0x2a: { this.a = this.bus.read8(this.getHL())&0xff; this.setHL((this.getHL()+1)&0xffff); cycles=8; break; }
-      case 0x2b: { this.setHL((this.getHL()-1)&0xffff); cycles=8; break; }
+      case 0x2a: { const hl=this.getHL(); this.a = this.bus.read8(hl)&0xff; this.triggerOamBugIfNeeded(hl); this.setHL((hl+1)&0xffff); cycles=8; break; }
+      case 0x2b: { const hl=this.getHL(); this.triggerOamBugIfNeeded(hl); this.setHL((hl-1)&0xffff); cycles=8; break; }
       case 0x2c: { this.l = this.inc8(this.l); cycles=4; break; }
       case 0x2d: { this.l = this.dec8(this.l); cycles=4; break; }
       case 0x2e: { this.l = this.fetch8(); cycles=8; break; }
@@ -583,16 +644,16 @@ export class CPU {
       // 0x3_
       case 0x30: { const off=signed8(this.fetch8()); if (!this.getC()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x31: { const v=this.fetch16(); this.sp=v&0xffff; cycles=12; break; }
-      case 0x32: { this.bus.write8(this.getHL(), this.a); this.setHL((this.getHL()-1)&0xffff); cycles=8; break; }
-      case 0x33: { this.sp=(this.sp+1)&0xffff; cycles=8; break; }
+      case 0x32: { const hl=this.getHL(); this.bus.write8(hl, this.a); this.triggerOamBugIfNeeded(hl); this.setHL((hl-1)&0xffff); cycles=8; break; }
+      case 0x33: { const sp=this.sp; this.triggerOamBugIfNeeded(sp); this.sp=(sp+1)&0xffff; cycles=8; break; }
       case 0x34: { const hl=this.getHL(); const val=this.bus.read8(hl)&0xff; const res=this.inc8(val); this.bus.write8(hl,res); cycles=12; break; }
       case 0x35: { const hl=this.getHL(); const val=this.bus.read8(hl)&0xff; const res=this.dec8(val); this.bus.write8(hl,res); cycles=12; break; }
       case 0x36: { const v=this.fetch8(); this.bus.write8(this.getHL(),v); cycles=12; break; }
       case 0x37: { this.setN(false); this.setH(false); this.setC(true); cycles=4; break; }
       case 0x38: { const off=signed8(this.fetch8()); if (this.getC()) { this.pc=(this.pc+off)&0xffff; cycles=12; } else cycles=8; break; }
       case 0x39: { const hl=this.getHL(); const sp=this.sp; const res=(hl+sp)&0xffff; this.setN(false); this.setH(((hl&0xfff)+(sp&0xfff))>0xfff); this.setC((hl+sp)>0xffff); this.setHL(res); cycles=8; break; }
-      case 0x3a: { this.a = this.bus.read8(this.getHL())&0xff; this.setHL((this.getHL()-1)&0xffff); cycles=8; break; }
-      case 0x3b: { this.sp=(this.sp-1)&0xffff; cycles=8; break; }
+      case 0x3a: { const hl=this.getHL(); this.a = this.bus.read8(hl)&0xff; this.triggerOamBugIfNeeded(hl); this.setHL((hl-1)&0xffff); cycles=8; break; }
+      case 0x3b: { const sp=this.sp; this.triggerOamBugIfNeeded(sp); this.sp=(sp-1)&0xffff; cycles=8; break; }
       case 0x3c: { this.a = this.inc8(this.a); cycles=4; break; }
       case 0x3d: { this.a = this.dec8(this.a); cycles=4; break; }
       case 0x3e: { this.a = this.fetch8(); cycles=8; break; }

@@ -68,7 +68,7 @@ export class Bus {
     this.wram[idx]=v;
   }
 
-  read8(addr: number): number {
+  private read8Raw(addr: number): number {
     if (addr < 0x8000) return this.cartridge.readRom(addr);
     if (addr < 0xa000) return this.ppu.readVram(addr - 0x8000);
     if (addr < 0xc000) return this.cartridge.readRam(addr);
@@ -81,8 +81,40 @@ export class Bus {
     return this.io[0x4f] ?? 0; // IE
   }
 
+  read8(addr: number): number {
+    // DMG OAM DMA blocks CPU from accessing most memory — only HRAM accessible
+    const ppuAny = this.ppu as any;
+    if (ppuAny?.dmaActive) {
+      // Allow HRAM (FF80-FFFE) and IE (FFFF) reads, else 0xFF per Pan Docs
+      if (addr >= 0xff80 && addr < 0xffff) return this.hram[addr - 0xff80];
+      if (addr === 0xffff) return this.io[0x4f] ?? 0;
+      if (addr === 0xff0f) return this.io[0x0f] ?? 0; // IF needed for HALT wake
+      if (addr >= 0xff00 && addr < 0xff80) {
+        // IO during DMA — many regs return 0xFF, but some still readable? Pan says blocked.
+        // For mooneye oam_dma reg_read test, reading DMA register itself should return? 
+        // The DMA reg 0xFF46 holds source high byte.
+        if (addr === 0xff46) return this.io[addr - 0xff00] ?? 0xff; // may be readable?
+        if (addr >= 0xff04 && addr <= 0xff07) return this.timer.read(addr); // allow timer for interrupt?
+      }
+      // For DMA source reading via internal engine, we need bypass — callers using read8Raw will bypass.
+      // During DMA, CPU reads from blocked areas return 0xFF.
+      if (addr < 0xff80) return 0xff;
+    }
+    return this.read8Raw(addr);
+  }
+
+  // For OAM DMA engine internal read — bypass blocking
+  read8NoDmaCheck(addr: number): number { return this.read8Raw(addr); }
+
   write8(addr: number, v: number): void {
     v &= 0xff;
+    const ppuAny = this.ppu as any;
+    if (ppuAny?.dmaActive) {
+      if (addr >= 0xff80 && addr < 0xffff) { this.hram[addr - 0xff80] = v; return; }
+      if (addr === 0xffff) { this.io[0x4f] = v; return; }
+      // CPU writes to blocked areas are ignored during DMA
+      if (addr < 0xff80) return;
+    }
     if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
     if (addr < 0xc000) { this.cartridge.writeRam(addr, v); return; }
@@ -123,7 +155,7 @@ export class Bus {
     // transfer 16 bytes using direct VRAM write to bypass mode3 blocking (HDMA writes to VRAM even during mode3 per hardware)
     for (let i=0;i<0x10;i++) {
       const srcAddr = (this.hdmaSrc + i) & 0xffff;
-      const b = this.read8(srcAddr);
+      const b = this.read8Raw(srcAddr);
       const dstOffset = (this.hdmaDst + i) & 0x1fff;
       const ppu = this.ppu as any;
       if (ppu?.writeVramDirect) ppu.writeVramDirect(dstOffset, b);
@@ -150,7 +182,7 @@ export class Bus {
   private doGdma(src: number, dst: number, len: number): void {
     // len bytes — GDMA immediate copy, bypassing mode3 blocking
     for (let i=0;i<len;i++) {
-      const b = this.read8((src+i)&0xffff);
+      const b = this.read8Raw((src+i)&0xffff);
       const dstOffset = (dst+i)&0x1fff;
       const ppu = this.ppu as any;
       if (ppu?.writeVramDirect) ppu.writeVramDirect(dstOffset, b);
@@ -165,7 +197,7 @@ export class Bus {
   private doHdmaImmediate(src: number, dst: number, blocks: number): void {
     const len = blocks * 0x10;
     for (let i=0;i<len;i++) {
-      const b = this.read8((src+i)&0xffff);
+      const b = this.read8Raw((src+i)&0xffff);
       const dstOffset = (dst+i)&0x1fff;
       const ppu = this.ppu as any;
       if (ppu?.writeVramDirect) ppu.writeVramDirect(dstOffset, b);
@@ -214,7 +246,8 @@ export class Bus {
         // OAM DMA
         this.io[addr - 0xff00] = v;
         this.ppu.writeReg?.(addr, v);
-        (this.ppu as any).startDma?.(v, { read8: (a:number)=> this.read8(a) });
+        (this.ppu as any).startDma?.(v, { read8: (a:number)=> this.read8Raw(a) });
+
         break;
       }
       case 0xff4d: {
