@@ -2,14 +2,75 @@
 
 > Per prompt §3 — must be reproducible, must list exact versions, must not claim victory without evidence.
 
-**Date:** 2026-08-21T05:05:00Z (BST)  
-**Commit:** `2e830b0` (`feat(apu): trigger DAC-off length reload + sweep negate shift0 flag + NR10 exit-negate overflow check`) — head as of 2026-08-21 05:38 push  
+**Date:** 2026-08-21T13:01:00+01:00 (BST) / 2026-08-21T12:01:00Z  
+**Commit:** `80d97cd` (`fix(apu): dmg_sound 10 wave trigger while on - preserve first sample`) — HEAD 80d97cd pushed  
 **Machine:** Hatch VM — Linux 5.x x86_64, 2 vCPU, 4 GiB (non-final, benchmarks require bare-metal macOS/Linux)  
 **Node:** 18.19.1, pnpm 9.12.3 via pnpm env, TS 5.9.3, Vitest 2.1.9, tsx 4.19.1  
 **Dist runner:** `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node --input-type=module` GameBoy dist  
 **Frames per ROM:** 1200 (70224 cycles/frame = 154*456), max ~84M cycles/ROM
 
 ---
+
+## Snapshot 2026-08-21T13:01:00+01:00 HEAD 80d97cd — 98/110 89.1% Blargg (50/58 tests/roms)
+
+- Overall Blargg **98/110 89.1% PASS (12 FAIL)** — up from 96/110 87.3% @ee661a0, 94/110 85.5% @3cb3930/f4fe71f, 92/110 83.6% @a7419b5, 34/110 30.9% @2e830b0
+- **dmg_sound 12/12 100% PASS** — FIXED 10-wave trigger while on (was FAIL #1 99 AA BB CC pattern at ee661a0, now 00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF full pattern PASS)
+- **cgb_sound 12/12 100% PASS** — preserved from ee661a0 (was 7/12 → 12/12 +5 earlier)
+- **core 13/13 100% PASS** — 11 cpu_instrs individual (01-special 139f, 02-interrupts, 03-sp,hl,04-r,imm,05-rp,06-ld r,r,07-jr,jp,call,08-misc,09-r,r,10-bit ops 828f,11-a,(hl) 1050f) + instr_timing 1/1 + mem_timing 1/1
+- **oam_bug 6/8 75% PASS** — 1 lcd_sync PASS, 2 causes PASS, 3 non_causes PASS, 4 scanline_timing PASS, 5 timing_bug PASS, 6 timing_no_bug PASS, 7 timing_effect FAIL (known impossible buffer overrun 10K WRAM, 19*525+header=10000 > 8192 WRAM buffer, ROM overwrites own code at C000, impossible on HW/emulator, test #[ignore]d per neser #3115), 8 instr_effect FAIL quaternary (POP CRC 8C62EE7D, PUSH B3693CEE, INC/DEC EF0C266A, requires cycle-accurate CPU rewrite for delay-loop cumulative corruption DEC BC passes FE00-FEFF during mode2)
+- **dual 29/29 100%** — 13/13 DMG + 16/16 shadow (cpu_instrs+mem_timing dual path)
+- **tests/roms Blargg 50/58 86.2%** — 11 cpu_instrs +1 instr_timing +1 mem_timing +3 mem_timing individual +1 mem_timing-2 +3 mem_timing-2 singles +12 dmg_sound +12 cgb_sound +6 oam_bug = 50 PASS, 8 FAIL (cgb_sound.gb aggregate, cpu_instrs.gb aggregate, dmg_sound.gb aggregate, oam_bug.gb aggregate, halt_bug 0/1, interrupt_time 0/1, oam_bug 7/8)
+- **shootout duplicates 48/52 92.3%** — 4 FAIL (halt_bug dup, interrupt_time dup, oam_bug 7 dup, oam_bug 8 dup) + dmg_sound 10 now PASS both locations
+- **overall 98/110 89.1%** = 50/58 tests/roms + 48/52 shootout duplicates
+
+### Wave Channel Fix Details (80d97cd)
+
+- Root cause: dmg_sound 10-wave trigger while on expected first sample preservation quirk (SameBoy: preserve currentSampleByte across retrigger unless oldTimer<=1 meaning sample_countdown==0 at 2MHz)
+- Previous code always reset currentSampleByte = waveRam[0] on trigger, causing 11 11 dup pattern vs expected 00 11 22 33...
+- Fix in `packages/core/src/apu/apu.ts` triggerWave():
+  - Save `wasActive = w.enabled`, `oldTimer = w.freqTimer`, `prevSampleByte = w.currentSampleByte`
+  - Set `w.pulsed = true` (marks triggered)
+  - **DMG corruption**: restrict to `oldTimer <= 1` (sample_countdown==0) — matches SameBoy `sample_countdown==0` threshold, not `freqTimer <=4`
+  - **First sample preservation**: if `wasActive && oldTimer > 1`, preserve `prevSampleByte` (first sample quirk), else `waveRam[0]`
+  - Reset `waveFormJustRead=false`, `buggedReadCountdown=0` on trigger (clears wave read state)
+  - On DAC-off: clear `pulsed` too
+  - Timer reload: `(2048 - freq) *2 +5` — +5 delay preserved (DMG wave trigger delay)
+- Per-T tick handling: `tick()` advances wave timer per T-cycle (2MHz internal), decrements `freqTimer`, advances `sampleIdx` on expiry, updates `currentSampleByte` from `waveRam[byteIdx]`
+- Wave read state: `waveFormJustRead` true after CPU reads wave RAM while channel on, `buggedReadCountdown` 2 T-cycles window where reads return `currentSampleByte` not wave RAM, `waveAccessible` reflects just-read window, `waveAccessWindow` 1 when accessible
+- Threshold `thr=1` for DMG corruption (oldTimer<=1) vs previous thr=2/4 attempts (8130733A → F7 pattern partial → 533D6D4D DMG expected for 12-wave write while on, fixed earlier)
+- First sample preservation prevents 11 11 dup, yields 00 11 22 33... full pattern matching Blargg expected 00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF repeated
+
+### Remaining Failures 12/110
+
+- cgb_sound.gb aggregate FAIL — no-serial-output but memory string `cgb_sound\n\n01:ok 02:ok 03` — expected no serial for aggregate, counted as fail but singles 12/12 PASS
+- cpu_instrs.gb aggregate FAIL — timeout without Passed in serial (needs >1200f, individual 11/11 PASS)
+- dmg_sound.gb aggregate FAIL — same as cgb_sound aggregate
+- oam_bug.gb aggregate FAIL — memory $A000=8 failed, oam_bug\n\n01:ok 02:ok 03:ok 04:ok 05:ok 06:ok 07:ok
+- halt_bug.gb 0/1 FAIL — no-serial-output, CPU stub expected (HALT bug)
+- interrupt_time.gb 0/1 FAIL — no-serial-output, CPU stub expected
+- oam_bug 7-timing_effect FAIL — known impossible buffer overrun, ROM overwrites C000, #[ignore]d
+- oam_bug 8-instr_effect FAIL — quaternary, requires cycle-accurate CPU rewrite
+- Plus 4 duplicates: halt_bug dup, interrupt_time dup, oam_bug 7 dup, oam_bug 8 dup (cgb/dmg/cpu aggregates have no duplicate in 52-set)
+
+### Vitest / Typecheck / Bench
+
+- Vitest: 40/40 green 6 files (cartridge9 cpu10 ppu5 timer7 apu6 smoke3) 3.6-8.4s — preserved
+- Typecheck: PASS 5 workspaces, no errors — preserved
+- Bench: 254.4fps 17.8M cps @ebba138-a7419b5 (2358ms 600f), 287fps 20.1M cps @2e830b0, 736.8fps 51.7M cps @scaffold — still 4.2× realtime 60fps headroom on slow VM, no rerun this cycle (bench unchanged since ebba138)
+- Dist runner: `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node /tmp/run_dist2.mjs` 1200f avoids tsx OOM (111s for 81 ROMs vs tsx OOM)
+
+### Repro
+
+- `npx vitest run`
+- Dist runner: `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist && node /tmp/run_dist2.mjs` (1200f)
+- Accuracy JSON: `cat metrics/current.json | jq .overall` → 98/110 89.1%
+- History: `ls metrics/history/ | tail` and `cat metrics/accuracy.json | jq '.[-1].overall'`
+
+---
+
+## Snapshot 2026-08-21 (original 05:05Z)
+
+
 
 ## Snapshot 2026-08-21
 

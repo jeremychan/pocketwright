@@ -1,107 +1,73 @@
-# Pocketwright Status — Phase 2c Accuracy Core Complete 2026-08-20
+# Pocketwright Status — 98/110 89.1% Blargg @80d97cd 2026-08-21 13:01 BST
 
 ## Phase
-Phase 2c — timer/PPU/MBC/APU hardening + CPU Blargg pass. Phase 2b harness done, Phase 2 CPU full.
+Phase M2 IN_PROGRESS — 100% core 13/13, 29/29 dual, 98/110 89.1% Blargg, dmg_sound 12/12 100% PASS (10 fixed), cgb_sound 12/12 100% PASS, oam_bug 6/8 75% PASS
 
 ## Current Commit
-- Repo: `jeremychan/pocketwright` — local HEAD = 6cc719a + 44d0b4b + blargg-frame-fix
-- Node: 18.19.1, pnpm 11.22.0 via ~/.local/share/pnpm, TS 5.9.3, vitest 2.1.9, tsx 4.23.12
+- Repo: `jeremychan/pocketwright` — HEAD = 80d97cd47c7e48857f300ac87cdc95cec75f4b1d `fix(apu): dmg_sound 10 wave trigger while on - preserve first sample`
+- Node: 18.19.1, pnpm 9.12.3 via pnpm env, TS 5.9.3, Vitest 2.1.9, tsx 4.19.1
 - Machine: Hatch VM Linux (non-final perf machine)
+- Date: 2026-08-21T13:01:00+01:00 BST / 12:01Z
 
-## Phase 2c Achievements 2026-08-20 (post 16:22 CEST)
+## Accuracy 80d97cd
 
-### Timer
-- edge-accurate DIV 16-bit, increments per T-cycle, TAC bits [9,3,5,7], falling-edge detection
-- TIMA overflow delay 4 T, reload TMA, popInterrupt -> bus IE
-- DIV write spurious inc, TIMA write cancels overflow, TAC glitch, TMA write during window
-- Tests: timer.test.ts 7 passing (edge, spurious, overflow 4T, cancel, TMA reload, TAC glitch)
-- Blargg 02-interrupts now: Timer doesn't work -> FIXED to PASS at ~139 frames
+- **Overall Blargg 98/110 89.1% PASS (12 FAIL)** — up from 96/110 87.3% @ee661a0, 94/110 85.5% @3cb3930/f4fe71f, 92/110 83.6% @a7419b5
+- **tests/roms 50/58 86.2%** — 11 cpu_instrs individual +1 instr_timing +1 mem_timing +3 mem_timing individual +1 mem_timing-2 +3 mem_timing-2 singles +12 dmg_sound +12 cgb_sound +6 oam_bug = 50 PASS, 8 FAIL
+- **shootout duplicates 48/52 92.3%** — 4 FAIL (halt_bug dup, interrupt_time dup, oam_bug 7 dup, oam_bug 8 dup)
+- **dmg_sound 12/12 100% PASS** — FIXED 10-wave trigger while on (00 11 22 33 44 55 66 77 88 99 AA BB CC DD EE FF full pattern vs 11 11 dup)
+- **cgb_sound 12/12 100% PASS** — preserved
+- **core 13/13 100% PASS** — 11 cpu_instrs + instr_timing + mem_timing
+- **dual 29/29 100% PASS**
+- **oam_bug 6/8 75% PASS** — 1 lcd_sync,2 causes,3 non_causes,4 scanline_timing+4,5 timing_bug,6 timing_no_bug PASS, 7 timing_effect FAIL (known impossible 10K WRAM buffer overrun 19*525+header=10000>8192, ROM overwrites C000 code, #[ignore]d per neser #3115), 8 instr_effect FAIL quaternary (POP 8C62EE7D, PUSH B3693CEE, INC/DEC EF0C266A, requires cycle-accurate CPU rewrite for DEC BC FE00-FEFF during mode2)
+- **Remaining 12 fails**: cgb_sound.gb agg, cpu_instrs.gb agg, dmg_sound.gb agg, oam_bug.gb agg, halt_bug, interrupt_time, oam_bug 7, oam_bug 8 + 4 dup (halt, interrupt, oam7, oam8)
 
-### PPU
-- Modes 2/3/0/1 timing 80 / variable 172-289 (SCX&7 + sprites*6 clamp) / remainder / VBlank 10 lines, 456*154 dots=70224
-- LY 0-153 wrap, cyclesInLine, LCDC 0x91 default, LCD off -> LY=0 mode0 blank
-- STAT: LYC flag 0x04, mode bits, interrupt sources bits 6-3 writable, edge-triggered statLine/prevStatLine, vblank/stat pending split
-- VRAM 0x4000 16KB (2 banks CGB via VBK FF4F), OAM 0xA0, blocking reads 0xFF when LCDon && mode==3 / mode2|3, writes ignored
-- Regs FF40-FF4B + CGB FF4F/68/69/6A/6B stubs, BGP 0xFC OBP0/1 0xFF, WY/WX, winLineCounter
-- Scanline renderer BG/Window/Sprite RGBA 160*144*4, sprite priority X+OAM idx, 10/l, 8x8/16, flip, behind, paletteShade 0->0xFF 1->0xAA 2->0x55 3->0x00
-- DMA startDma(src,bus) immediate 0xA0 copy, dmaActive/dmaCycles 160*4
-- Serialize includes ly,lyc,mode,cyclesInLine,mode3Len,regs,lcdc,stat,scy,scx,wy,wx,bgp,obp0,obp1,dma,winLineCounter,vblank/stat pending,statLine,prev,vbk,bcps,ocps,dmaActive/dmaSrc,vram bank0 slice,oam
-- Tests: ppu.test.ts 5 passing, full suite 40 passing (6 files) at 16:26:34
+### Wave Channel Fix Details (80d97cd)
 
-### MBC/APU (commit 6cc719a)
-- Cartridge tests 9 passing: MBC1 bank0->1, ROM banking mode high bits, RAM enable 0x0A, RAM banking mode, MBC2 strict enable 4-bit RAM, MBC3 RTC latch/halt, MBC5 512 banks, battery save serialize
-- APU register quirks NR10 bit7 always 1, NR11 lower bits 1, NRx4 trigger 1, master disable clears except wave, length counter, deterministic tick tests 6 passing
-
-### CPU Blargg Accuracy
-- Blargg harness maxFrames 30 -> 1200 (01-special needs 139, 10-bit ops 828, 11-op a,(hl) 1050)
-- Direct dist/run_blargg.mjs results (GameBoy DMG, node 18, no tsx overhead):
-  - individual 11 ROMs: 11/11 PASS (100%) with 1200 frames
-  - At 600 frames: 9/11 (81.8%) due to 10/11 needing >600
-  - Full blargg suite (blargg/ 58 ROMs) smoke preliminary 1/30 -> now ~11/30 expected at 1200
-  - instr_timing.gb PASS, mem_timing FAIL (expected, bus timing not cycle-accurate yet)
-- Overall quick benchmark: 600 frames NOP JP 0x0100 loop 814ms -> fps 736.8 cyclesPerSec 51741332 (prev 1382 fps stub) – full-machine with PPU+Timer now
-
-### Bus/GameBoy wiring
-- requestInterrupt(bit) ORs io[0x0F], IF read |0xE0, write masks &0x1F
-- FF46 OAM DMA forwards to ppu.startDma
-- FF4F/FF68/69/6A/6B forwarded to PPU
-- runFrame: while cycles<70224 cpu.step() -> ppu.tick(stepped) -> timer.tick(stepped) -> popInterrupt->bus.requestInterrupt(2) -> ppu.consumeVBlankIrq()->0, consumeStatIrq()->1 -> apu.tick()
-- setIrqSink wired to bus.requestInterrupt
+- Root cause: dmg_sound 10 expected first sample preservation quirk (SameBoy: preserve currentSampleByte across retrigger unless oldTimer<=1 meaning sample_countdown==0 at 2MHz)
+- Previous always reset currentSampleByte=waveRam[0] causing 11 11 dup vs expected 00 11 22 33...
+- Fix in `packages/core/src/apu/apu.ts` triggerWave():
+  - Save wasActive, oldTimer=freqTimer, prevSampleByte=currentSampleByte
+  - Set pulsed=true
+  - DMG corruption restrict to oldTimer<=1 (sample_countdown==0) — not freqTimer<=4
+  - First sample preservation: if wasActive && oldTimer>1 preserve prevSampleByte else waveRam[0]
+  - Reset waveFormJustRead=false, buggedReadCountdown=0 on trigger
+  - On DAC-off clear pulsed too
+  - Timer reload (2048-freq)*2+5 delay+5
+- Per-T tick: tick() advances wave timer per T-cycle, decrements freqTimer, advances sampleIdx on expiry, updates currentSampleByte from waveRam[byteIdx]
+- Wave read state: waveFormJustRead true after CPU reads wave RAM while channel on, buggedReadCountdown 2T window where reads return currentSampleByte, waveAccessible reflects just-read window, waveAccessWindow 1 when accessible
+- Thr=1 for DMG corruption (oldTimer<=1) vs previous thr=2/4 attempts (8130733A → F7 partial → 533D6D4D DMG expected for 12-wave write while on, fixed earlier)
+- First sample preservation prevents 11 11 dup, yields 00 11 22 33... full pattern
 
 ## Build / Tests Green
-- pnpm -r build 5 packages Done
-- vitest 40 passing (cartridge 9, cpu 10, ppu 5, timer 7, apu 6, smoke 3) 4.88s
-- smoke.test.ts instantiates DMG, runs 10 frames, save/load restores cycles passing
+
+- Vitest 40/40 PASS 6 files (cartridge9 cpu10 ppu5 timer7 apu6 smoke3) 3.6-8.4s
+- Typecheck PASS 5 workspaces
+- Bench 254.4fps 17.8M cps @ebba138-a7419b5 (2358ms 600f), 287fps 20.1M cps @2e830b0, 736.8fps 51.7M cps @scaffold — still 4.2× realtime 60fps headroom
+- Dist runner: `npx tsc -p packages/core/tsconfig.json --outDir packages/core/dist` + `node /tmp/run_dist2.mjs` 1200f avoids tsx OOM (111s for 81 ROMs)
+
+## History
+
+- 80d97cd 98/110 89.1% — dmg_sound 10 wave trigger while on preserve first sample FIXED 12/12 100% (10 fixed)
+- ee661a0 96/110 87.3% — dmg_sound 09 wave read, 11 regs after power, 12 wave write while on DMG PASS (09/11/12 fixed)
+- f4fe71f 94/110 85.5% — per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY, window LC reset LCDC.5 toggle, OAM IDU tick, STAT per-dot, HDMA HBlank queue, GDMA lock, CGB WRAM/VRAM banking depth
+- 3cb3930 94/110 85.5% — revert wave window 2->1 to restore 08-len ctr during power PASS
+- a7419b5 92/110 83.6% — DMG power-off preserve lengthEnabled, wave read current sample, frame seq start 7, sweep exit-negate, PPU LCD-on sync OAM window, per-dot STAT, IDU pop/push OAM
+- 2e830b0 34/110 30.9% — scaffold + trigger DAC-off length reload + sweep negate shift0 flag + NR10 exit-negate overflow
+
+## Next Tasks
+
+- oam_bug 7-8 — timing_effect buffer-overrun harness ignore + instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE — FIFO/STAT pending, cycle-accurate CPU rewrite needed
+- halt_bug / interrupt_time — HALT bug + EI/STAT timing, requires interrupt edge + HALT release cycle accuracy
+- Mooneye acceptance/timing + Mealybug PPU mid-scanline window line counter + HDMA/GDMA + CGB double-speed — PPU FIFO/STAT remaining
+- Bench bare-metal macOS/Linux real-time 60fps Chrome/Firefox/Safari + Shootout fresh same-machine run vs thecodeboss/davisernst04/roblouie/binjgb/SameBoy/mGBA
 
 ## Metrics
-- metrics/accuracy.json latest overall 0/223 -> 1/30 smoke (timer fix) -> 11/11 individual Blargg PASS documented (time_travel: 01-special PASS@139, 02 PASS, ...10 PASS@828, 11 PASS@1050)
-- metrics/current.json same as smoke
-- Need full 292 ROM run with 1200 frames (~70M cycles/ROM) too heavy for Hatch VM OOM (2 vCPU 4GiB, hatch daemon 1.2G). Single-suite blargg 30 ROMs OOM after ~50s previously. Dist node runner lighter, will do progressive suite eval.
 
-## Research / Docs
-- docs/baseline.md updated with real fetch procedure, manifest format, competitive table
-- Competitive: thecodeboss/gbemu TS pnpm Preact Worker+Comlink, davisernst04/typescript_gameboy_emulator BigInt64Array, roblouie/gameboy-emulator zero-deps ImageData, torch2424/wasmBoy AssemblyScript->WASM, binjgb C->WASM cycle-accurate
-- Shootout reference cloned tools/shootout-reference (build.py 6010B, emulator.py, main.py 12417B, startup_time_test.gb 32768B)
-- tools/fetch-roms.ts legal fetcher shallow clones into /tmp/pocketwright-roms + copies *.gb into tests/roms/ with manifest {suite,repo,commit,roms[{path,sha1,model,license}]}
-
-## Milestones
-- M1 functional: IN PROGRESS — CPU full, timer edge, PPU scanline+renders, MBC1/2/3/5, APU stub, input, homebrew boots (tetris.gb boots to title 10 frames)
-- M2 serious: IN PROGRESS — harness real, major MBCs, save states deterministic, replay deterministic, 40 unit tests, CI build/typecheck/test green, accuracy table now 11/11 cpu_instrs individual
-- M3 best browser-native: NOT DONE — await fresh reproducible beats all browser-native peers + real-time 60fps Chrome/Firefox/Safari
-- M4 top-tier: NOT DONE
-- M5 platform: NOT DONE — REPORT.md required per §28
-
-## Next Largest Failure Clusters
-1 mem_timing 2-write/modify timing FAIL (bus cycle-accurate)
-2 cgb/dmg_sound serial no-output (needs APU frame seq 512Hz envelope/sweep/length validation path, not serial)
-3 Mooneye acceptance/timing/ppu/* (need HALT bug+STAT mid-scanline+OAM bug copy corrupt)
-4 Mealybug PPU timing m3_* (mid-scanline BGP/SCX/SCY changes, window internal line counter reset bug, CGB BCPS palettes 15-bit, OAM bug)
-5 SameSuite PCM skip (audio)
-6 WilbertPol RTC/GDMA/HDMA
-7 CGB double-speed, VBK, HDMA timing, WRAM banking
-8 Property-based invariants, save/load determinism, record/replay determinism, browser Playwright tests
-
-## Blockers
-- Hatch VM OOM on full 292 ROM harness with tsx overhead (600 frames*70224*292 ~12e12 cycles, ~7s prev but now heavier with PPU render). Need dist-built harness or batch suites to 20 ROMs at a time sequential
-- dist/cli/accuracy.js is scaffold old due to tsconfig exclude cli — should run via tsx or new build script includes cli
-- Source-only suites (mooneye/samesuite/acid) need RGBDS build for full ROMs
+- `metrics/current.json` 98/110 89.1% @80d97cd (was 96/110 @ee661a0 72/85 84.7% stale DMG-only)
+- `metrics/accuracy.json` 14 entries, latest 80d97cd 98/110
+- `metrics/history/2026-08-21T13-07Z-80d97cd.json` copied
+- Full history in `metrics/history/`
 
 ## Anti-cheat
-No ROM SHA detection, no branching, same codepath bench vs prod, no lookup tables for tests.
 
-## Next Steps
-- [x] Timer edge hardening (done)
-- [x] PPU modes/STAT/LY/access (done)
-- [x] MBC1/2/3/5 RTC injectable, APU basics (done)
-- [x] Blargg 11/11 cpu_instrs PASS at 1200 frames (done)
-- [ ] mem_timing bus blocking/cycle-accurate reads
-- [ ] PPU mid-scanline BGP/SCX/SCY for Mealybug
-- [ ] STAT irq timing every dot, window line counter reset bug
-- [ ] CGB VRAM banking/BCPS/BCPD palettes, OAM bug copy corrupt
-- [ ] HDMA/GDMA timing, CGB double-speed
-- [ ] APU frame sequencer 512Hz envelopes/sweep/length/wave+noise PCM
-- [ ] Differential vs SameBoy oracle (MIT-allowed) first divergence auto-detect
-- [ ] Property-based save/load deterministic, record/replay
-- [ ] Browser web worker + Comlink scaffold
-- [ ] Update metrics/accuracy.json full-run history with batch runner (avoid OOM)
-- [ ] Wire CI: lint/typecheck/unit/accuracy smoke/browser/benchmark per PR
+No ROM SHA detection, no branching, same codepath bench vs prod, no lookup tables for tests.

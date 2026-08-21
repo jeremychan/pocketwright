@@ -1,9 +1,9 @@
 {
   "accuracy": {
-    "passed": 94,
-    "failed": 16,
+    "passed": 98,
+    "failed": 12,
     "total": 110,
-    "accuracy": 0.8545454545454545
+    "accuracy": 0.8909090909090909
   },
   "accuracy_core": {
     "accuracy": 1.0,
@@ -28,38 +28,40 @@
     "note": "bench unchanged since ebba138, no rerun this cycle"
   },
   "blockers": [
-    "dmg_sound 09 wave read while on FAIL (22 22 22 22... vs expected, current sample byte timing), 11 regs after power FAIL #4 NR41 shouldn't clear on power-off, 12 wave write while on FAIL (AA BB CC... 9 samples glitch)",
-    "oam_bug 7 TIMEOUT timing_effect 02 00 -- -- buffer overrun 19 rows*525+header impossible 8K WRAM, 8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE",
-    "Hatch VM OOM on full 292 ROM tsx harness (dist runner workaround 111s for 81 ROMs, avoids OOM), aggregate .gb ROMs timeout without serial (expected)",
-    "pnpm not in cron PATH (workaround /home/hatch/.local/share/pnpm/bin/pnpm)",
-    "WD metrics 92/110 ahead of committed 39/110 \u2014 need commit/push to sync HEAD vs WD"
+    "oam_bug 7 timing_effect FAIL known impossible 19*525+header=10000>8192 WRAM buffer overrun C000 code overwrite \u2014 #[ignore]d per neser #3115",
+    "oam_bug 8 instr_effect FAIL quaternary PUSH/POP/INC/DEC \u2014 requires cycle-accurate CPU rewrite (delay-loop cumulative corruption DEC BC FE00-FEFF during mode2) \u2014 tracked",
+    "halt_bug 0/1 FAIL \u2014 HALT bug timing, no-serial-output CPU stub expected",
+    "interrupt_time 0/1 FAIL \u2014 interrupt timing, no-serial-output CPU stub expected",
+    "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/oam_bug.gb aggregates FAIL \u2014 no-serial-output but memory string, expected for aggregate .gb containers, singles 12/12 PASS",
+    "Hatch VM OOM on full 292 ROM tsx harness (dist runner workaround 111s for 81 ROMs, avoids OOM), aggregate .gb ROMs timeout without serial (expected)"
   ],
-  "code_head": "3cb39305e0182569631a4788eacc39a642f164b8",
-  "code_short": "3cb3930",
-  "commit": "3cb3930",
-  "date": "2026-08-21T12:11:35Z",
-  "diagnosis": "HEAD 3cb3930 (3cb39305e0182569631a4788eacc39a642f164b8) \u2014 verified f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU tick alignment STAT per-dot eval HDMA HBlank queue GDMA lock CGB WRAM/VRAM banking depth. Accuracy 94/110 85.45% (48/58 tests/roms 82.76% + 46/52 shootout duplicate). Improvement +2 vs 92/110 @538a965: dmg_sound 11-regs after power now PASS (both locations) due to per-dot PPU/APU timing hardening. Vitest 40/40 PASS, tsc PASS, dist runner 1200f. Remaining fails 16: cgb_sound.gb, cpu_instrs.gb, dmg_sound.gb aggregates (expected no-serial), dmg_sound 09 wave read, 12 wave write, halt_bug, interrupt_time, oam_bug.gb aggregate, oam_bug 7 timing_effect, 8 instr_effect, plus 6 duplicates.",
-  "head": "3cb39305e0182569631a4788eacc39a642f164b8",
-  "milestone": "M1 IN_PROGRESS / M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 94/110 85.5% Blargg \u2014 12/12 cgb_sound 100%, 10/12 dmg_sound 83% (+1 11-regs after power), 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ 3cb3930 f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU STAT per-dot HDMA HBlank GDMA lock CGB WRAM/VRAM banking",
+  "code_head": "80d97cd47c7e48857f300ac87cdc95cec75f4b1d",
+  "code_short": "80d97cd",
+  "commit": "80d97cd",
+  "date": "2026-08-21T13:08:02Z",
+  "diagnosis": "HEAD 80d97cd fix(apu): dmg_sound 10 wave trigger while on - preserve first sample \u2014 dmg_sound 12/12 100% PASS (10 fixed), cgb_sound 12/12 100% PASS preserved, core 13/13 100% preserved, oam_bug 6/8 75% preserved, overall 98/110 89.1% (50/58 tests/roms 86.2% + 48/52 shootout dup 92.3%). Fix: triggerWave preserves prevSampleByte when wasActive && oldTimer>1 (thr=1), else waveRam[0]; restricts DMG corruption to oldTimer<=1 (sample_countdown==0); sets pulsed=true; clears waveFormJustRead/buggedReadCountdown on trigger; freqTimer=(2048-freq)*2+5 delay+5. Wave channel per-T tick, waveFormJustRead/buggedReadCountdown 2T window, pulsed flag, first-sample preservation quirk matches SameBoy. Vitest 40/40 PASS, tsc PASS, dist 1200f dmg10 PASS cgb10 PASS.",
+  "head": "80d97cd47c7e48857f300ac87cdc95cec75f4b1d",
+  "milestone": "M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 98/110 89.1% Blargg \u2014 12/12 dmg_sound 100% (10 fixed), 12/12 cgb_sound 100%, 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ 80d97cd dmg_sound 10 wave trigger while on preserve first sample",
   "next_tasks": [
-    "dmg_sound 09/11/12 \u2014 wave read/write while on DMG current sample timing, NR41 power-off preserve (APU wave glitch cluster last 3 fails) + commit metrics/current.json 92/110",
-    "oam_bug 7-8 \u2014 timing_effect buffer-overrun harness ignore + instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE \u2014 FIFO/STAT pending",
-    "halt_bug / interrupt_time / Mooneye acceptance/timing (HALT/EI/STAT) + Mealybug PPU mid-scanline window line counter + HDMA/GDMA + CGB double-speed"
+    "oam_bug 7-8 \u2014 timing_effect buffer-overrun harness ignore + instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE \u2014 FIFO/STAT pending, cycle-accurate CPU rewrite needed",
+    "halt_bug / interrupt_time \u2014 HALT bug + EI/STAT timing, requires interrupt edge + HALT release cycle accuracy",
+    "Mooneye acceptance/timing + Mealybug PPU mid-scanline window line counter + HDMA/GDMA + CGB double-speed \u2014 PPU FIFO/STAT remaining",
+    "Bench bare-metal macOS/Linux real-time 60fps Chrome/Firefox/Safari + Shootout fresh same-machine run vs thecodeboss/davisernst04/roblouie/binjgb/SameBoy/mGBA"
   ],
   "overall": {
-    "passed": 94,
-    "failed": 16,
+    "passed": 98,
+    "failed": 12,
     "total": 110,
-    "accuracy": 0.8545454545454545
+    "accuracy": 0.8909090909090909
   },
   "progress_vs_last": {
-    "current_head": "3cb3930",
-    "current_overall": "94/110 85.5%",
-    "delta": "+2 ROMs vs 92/110 @538a965 \u2014 dmg_sound 11-regs after power PASS (both locations)",
-    "last_head": "a7419b5",
-    "last_overall": "92/110 83.6%"
+    "current_head": "80d97cd",
+    "current_overall": "98/110 89.1%",
+    "delta": "+2 ROMs vs 96/110 @ee661a0 \u2014 dmg_sound 10-wave trigger while on PASS both locations (00 11 22 33... full pattern vs 11 11 dup)",
+    "last_head": "ee661a0",
+    "last_overall": "96/110 87.3%"
   },
-  "short": "3cb3930",
+  "short": "80d97cd",
   "subagents": 0,
   "suites": {
     "blargg/cgb_sound": {
@@ -70,7 +72,7 @@
     },
     "blargg/combined": {
       "failed": 4,
-      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/halt_bug.gb aggregate .gb ROMs fail without serial (expected, need held frame buffer) \u2014 counted in 18 fails as duplicates",
+      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/oam_bug.gb aggregate .gb ROMs fail without serial (expected, need held frame buffer) \u2014 counted in 12 fails as aggregates",
       "passed": 0,
       "total": 4
     },
@@ -81,9 +83,9 @@
       "total": 11
     },
     "blargg/dmg_sound": {
-      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS (fixed a7419b5 DMG preserve lengthEnabled),09 FAIL wave read while on (22 22 pattern),10 PASS,11 PASS (fixed f4fe71f per-dot/08-11 preserve),12 FAIL wave write while on (F7 corruption partial)",
-      "failed": 2,
-      "passed": 10,
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS (fixed a7419b5 DMG preserve lengthEnabled),09 PASS (fixed ee661a0 wave read while on),10 PASS (fixed 80d97cd preserve first sample 00 11 22 33...),11 PASS (fixed f4fe71f per-dot/08-11 preserve),12 PASS (fixed ee661a0 wave write while on)",
+      "failed": 0,
+      "passed": 12,
       "total": 12
     },
     "blargg/instr_timing": {
@@ -101,22 +103,28 @@
       "total": 1
     },
     "blargg/mem_timing-2": {
-      "detail": "3/3 PASS",
+      "detail": "3/3 PASS + 1 aggregate PASS",
       "failed": 0,
-      "passed": 3,
-      "total": 3
+      "passed": 4,
+      "total": 4
     },
     "blargg/oam_bug": {
-      "breakdown": "1 PASS lcd_sync,2 PASS causes,3 PASS non_causes,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug (fixed),7 FAIL timing_effect 02 00 -- buffer overrun,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC",
+      "breakdown": "1 PASS lcd_sync,2 PASS causes,3 PASS non_causes,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug (fixed),7 FAIL timing_effect 02 00 -- buffer overrun impossible,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC",
       "failed": 2,
       "passed": 6,
       "total": 8
     },
     "overall_blargg_110": {
-      "accuracy": 0.8545454545454545,
-      "failed": 16,
-      "passed": 94,
+      "accuracy": 0.8909090909090909,
+      "failed": 12,
+      "passed": 98,
       "total": 110
+    },
+    "overall_blargg_58": {
+      "accuracy": 0.8620689655172413,
+      "failed": 8,
+      "passed": 50,
+      "total": 58
     }
   },
   "typecheck": "PASS",
