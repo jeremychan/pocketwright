@@ -49,6 +49,9 @@ interface WaveChannel {
   waveAccessible: boolean;
   waveAccessibleIdx: number;
   waveAccessWindow: number;
+  waveFormJustRead: boolean;
+  buggedReadCountdown: number;
+  pulsed: boolean;
 }
 
 interface NoiseChannel {
@@ -116,6 +119,7 @@ export class APU {
       volumeCode: 0, freq: 0, freqTimer: 0, sampleIdx: 0,
       waveRam: new Uint8Array(16),
       currentSampleByte: 0, waveAccessible: false, waveAccessibleIdx: 0, waveAccessWindow: 0,
+      waveFormJustRead: false, buggedReadCountdown: 0, pulsed: false,
     };
     this.ch4 = {
       enabled: false, dacEnabled: false,
@@ -140,7 +144,7 @@ export class APU {
     this.pcmL = []; this.pcmR = [];
     this.ch1.enabled = false; this.ch1.dacEnabled = false; this.ch1.lengthCtr=0; this.ch1.volume=0; this.ch1.freqTimer=0;
     this.ch2.enabled = false; this.ch2.dacEnabled = false; this.ch2.lengthCtr=0;
-    this.ch3.enabled = false; this.ch3.dacEnabled = false; this.ch3.lengthCtr=0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessibleIdx = 0; this.ch3.waveAccessWindow = 0;
+    this.ch3.enabled = false; this.ch3.dacEnabled = false; this.ch3.lengthCtr=0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessibleIdx = 0; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false;
     this.ch4.enabled = false; this.ch4.dacEnabled = false; this.ch4.lfsr=0x7fff; this.ch4.freqTimer=0;
   }
 
@@ -255,21 +259,57 @@ export class APU {
       }
     }
     const w = this.ch3;
-    if (w.enabled) {
-      if (w.waveAccessWindow > 0) {
-        w.waveAccessWindow = Math.max(0, w.waveAccessWindow - cycles);
-        if (w.waveAccessWindow === 0) w.waveAccessible = false;
+    if (w.buggedReadCountdown > 0) {
+      let left = cycles;
+      if (left > w.buggedReadCountdown) left = w.buggedReadCountdown;
+      w.buggedReadCountdown -= left;
+      if (w.buggedReadCountdown === 0) {
+        w.waveFormJustRead = false;
+        if (!w.enabled) {
+          w.currentSampleByte = w.waveRam[0] ?? 0;
+        }
       }
-      w.freqTimer -= cycles;
-      while (w.freqTimer <= 0) {
-        const period = (2048 - w.freq) * 2;
-        w.freqTimer += Math.max(2, period);
+    }
+    if (w.enabled) {
+      let cyclesLeft = cycles;
+      while (cyclesLeft > w.freqTimer) {
+        cyclesLeft -= w.freqTimer + 1;
+        const period = Math.max(2, (2048 - w.freq) * 2);
+        w.freqTimer = period - 1;
         w.sampleIdx = (w.sampleIdx + 1) & 31;
         const byteIdx = (w.sampleIdx >> 1) & 0x0F;
         w.currentSampleByte = w.waveRam[byteIdx] ?? 0;
-        w.waveAccessibleIdx = byteIdx;
-        w.waveAccessible = true;
-        w.waveAccessWindow = 1;
+        w.waveFormJustRead = true;
+        w.buggedReadCountdown = 2;
+      }
+      if (cyclesLeft > 0) {
+        w.freqTimer -= cyclesLeft;
+        // keep waveFormJustRead true while buggedReadCountdown>0, else false
+        if (w.buggedReadCountdown === 0) w.waveFormJustRead = false;
+      } else {
+        // cyclesLeft==0, we are exactly at boundary, keep just_read true for this M-cycle
+        // buggedReadCountdown already 2, so accessible
+      }
+      w.waveAccessible = w.waveFormJustRead;
+      w.waveAccessibleIdx = (w.sampleIdx >> 1) & 0x0F;
+      w.waveAccessWindow = w.waveFormJustRead ? 1 : 0;
+    } else if (w.dacEnabled && w.pulsed) {
+      let cyclesLeft = cycles;
+      while (cyclesLeft > w.freqTimer) {
+        cyclesLeft -= w.freqTimer + 1;
+        const period = Math.max(2, (2048 - w.freq) * 2);
+        w.freqTimer = period - 1;
+        if (cyclesLeft > 0) {
+          w.currentSampleByte = w.waveRam[0] ?? 0;
+        } else {
+          w.buggedReadCountdown = 1;
+        }
+      }
+      if (cyclesLeft > 0) {
+        w.freqTimer -= cyclesLeft;
+      }
+      if (w.freqTimer === 0) {
+        w.buggedReadCountdown = 2;
       }
     }
     const n = this.ch4;
@@ -295,21 +335,13 @@ export class APU {
 
   read(addr: number): number {
     if (addr >= 0xff30 && addr <= 0xff3f) {
-      // Wave RAM read quirk: DMG vs CGB while active
-      // DMG: returns currentSampleByte when waveAccessible (1 T-cycle after sample advance), else 0xFF
-      // CGB: returns current sample byte
-      if (this.ch3.enabled && this.ch3.dacEnabled) {
+      if (this.ch3.enabled) {
         if (this.model === 'CGB') {
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           return this.ch3.waveRam[idx] ?? 0xFF;
         } else {
-          if (this.ch3.waveAccessible) {
-            const v = this.ch3.currentSampleByte ?? 0xFF;
-            // SameBoy: reading during just-read clears the flag? Actually bugged_read_countdown=2 then 1 then 0
-            // For DMG, after one successful read, subsequent reads in same window should be 0xFF
-            this.ch3.waveAccessible = false;
-            this.ch3.waveAccessWindow = 0;
-            return v;
+          if (this.ch3.waveFormJustRead) {
+            return this.ch3.currentSampleByte ?? 0xFF;
           } else {
             return 0xFF;
           }
@@ -342,14 +374,14 @@ export class APU {
   write(addr: number, v: number): void {
     v &= 0xff;
     if (addr >= 0xff30 && addr <= 0xff3f) {
-      if (this.ch3.enabled && this.ch3.dacEnabled) {
+      if (this.ch3.enabled) {
         if (this.model === 'CGB') {
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           this.ch3.waveRam[idx] = v;
           this.waveRam[idx] = v;
           this.ch3.currentSampleByte = v;
         } else {
-          if (this.ch3.waveAccessible) {
+          if (this.ch3.waveFormJustRead) {
             const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
             this.ch3.waveRam[idx] = v;
             this.waveRam[idx] = v;
@@ -503,7 +535,13 @@ export class APU {
       }
       case 0xff1a: {
         this.ch3.dacEnabled = !!(v & 0x80);
-        if (!this.ch3.dacEnabled) this.ch3.enabled = false;
+        if (!this.ch3.dacEnabled) {
+          this.ch3.enabled = false;
+          this.ch3.pulsed = false;
+          if (this.ch3.freqTimer === 0) {
+            this.ch3.currentSampleByte = this.ch3.waveRam[0] ?? 0;
+          }
+        }
         break;
       }
       case 0xff1b: { this.ch3.lengthLoad = v; this.ch3.lengthCtr = 256 - v; break; }
@@ -580,25 +618,27 @@ export class APU {
           this.ch1.envVol = 0; this.ch2.envVol = 0; this.ch4.envVol = 0;
           this.ch1.sweepPeriod = 0; this.ch1.sweepNeg = false; this.ch1.sweepShift = 0; this.ch1.sweepEnabled = false;
           (this as any)._sweepNegUsed = false;
+          this.ch3.pulsed = false; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0;
         if (this.model === 'CGB') {
             this.ch1.lengthCtr = 0; this.ch2.lengthCtr = 0; this.ch3.lengthCtr = 0; this.ch4.lengthCtr = 0;
             this.ch1.lengthLoad = 0; this.ch2.lengthLoad = 0; this.ch3.lengthLoad = 0; this.ch4.lengthLoad = 0;
             this.ch1.lengthEnabled = false; this.ch2.lengthEnabled = false; this.ch3.lengthEnabled = false; this.ch4.lengthEnabled = false;
             this.regs.fill(0);
           } else {
-            // DMG: power off clears all regs except NR41 preserved per 11-regs after power
-            // Preserve length ctr for all channels per 08-len ctr during power (real HW)
+            const saveNR41 = this.regs[0x10];
             const saveLen1 = this.ch1.lengthCtr, saveLen2 = this.ch2.lengthCtr, saveLen3 = this.ch3.lengthCtr, saveLen4 = this.ch4.lengthCtr;
             const saveLenEn1 = this.ch1.lengthEnabled, saveLenEn2 = this.ch2.lengthEnabled, saveLenEn3 = this.ch3.lengthEnabled;
             this.regs.fill(0);
+            this.regs[0x10]=saveNR41;
             this.ch1.lengthCtr=saveLen1; this.ch2.lengthCtr=saveLen2; this.ch3.lengthCtr=saveLen3; this.ch4.lengthCtr=saveLen4;
             this.ch1.lengthEnabled=saveLenEn1; this.ch2.lengthEnabled=saveLenEn2; this.ch3.lengthEnabled=saveLenEn3; this.ch4.lengthEnabled=false;
+            this.ch4.lengthLoad=saveNR41&0x3F;
           }
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
         } else if (!this.masterEnable) {
           this.masterEnable = true;
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
-          this.ch1.dutyPos = 0; this.ch2.dutyPos = 0; this.ch3.sampleIdx = 0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0; this.ch4.lfsr = 0x7fff;
+          this.ch1.dutyPos = 0; this.ch2.dutyPos = 0; this.ch3.sampleIdx = 0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false; this.ch4.lfsr = 0x7fff;
         }
         break;
       }
@@ -701,7 +741,7 @@ export class APU {
     }
     if (!w.dacEnabled) { w.enabled = false; return alreadyClocked; }
     w.enabled = true;
-    w.freqTimer = (2048 - w.freq) * 2 + 6;
+    w.freqTimer = (2048 - w.freq) * 2 + 5;
     w.sampleIdx = 0;
     w.currentSampleByte = w.waveRam[0] ?? 0;
     // Trigger does NOT make wave accessible (SameBoy: accessible only after sample advance)
@@ -743,7 +783,7 @@ export class APU {
       regs: Array.from(this.regs), waveRam: Array.from(this.waveRam),
       frameSeqStep: this.frameSeqStep, frameSeqCycles: this.frameSeqCycles, divDivider: this.divDivider,
       ch1: { ...this.ch1 }, ch2: { ...this.ch2 },
-      ch3: { enabled: this.ch3.enabled, dacEnabled: this.ch3.dacEnabled, lengthLoad: this.ch3.lengthLoad, lengthCtr: this.ch3.lengthCtr, lengthEnabled: this.ch3.lengthEnabled, volumeCode: this.ch3.volumeCode, freq: this.ch3.freq, freqTimer: this.ch3.freqTimer, sampleIdx: this.ch3.sampleIdx, waveRam: Array.from(this.ch3.waveRam), currentSampleByte: this.ch3.currentSampleByte, waveAccessible: this.ch3.waveAccessible, waveAccessibleIdx: this.ch3.waveAccessibleIdx, waveAccessWindow: this.ch3.waveAccessWindow },
+      ch3: { enabled: this.ch3.enabled, dacEnabled: this.ch3.dacEnabled, lengthLoad: this.ch3.lengthLoad, lengthCtr: this.ch3.lengthCtr, lengthEnabled: this.ch3.lengthEnabled, volumeCode: this.ch3.volumeCode, freq: this.ch3.freq, freqTimer: this.ch3.freqTimer, sampleIdx: this.ch3.sampleIdx, waveRam: Array.from(this.ch3.waveRam), currentSampleByte: this.ch3.currentSampleByte, waveAccessible: this.ch3.waveAccessible, waveAccessibleIdx: this.ch3.waveAccessibleIdx, waveAccessWindow: this.ch3.waveAccessWindow, waveFormJustRead: this.ch3.waveFormJustRead, buggedReadCountdown: this.ch3.buggedReadCountdown, pulsed: this.ch3.pulsed },
       ch4: { ...this.ch4 }, masterEnable: this.masterEnable,
     };
   }
@@ -765,6 +805,9 @@ export class APU {
       this.ch3.waveAccessible = s.ch3.waveAccessible ?? false;
       this.ch3.waveAccessibleIdx = s.ch3.waveAccessibleIdx ?? 0;
       this.ch3.waveAccessWindow = s.ch3.waveAccessWindow ?? 0;
+      this.ch3.waveFormJustRead = s.ch3.waveFormJustRead ?? false;
+      this.ch3.buggedReadCountdown = s.ch3.buggedReadCountdown ?? 0;
+      this.ch3.pulsed = s.ch3.pulsed ?? false;
       if (s.ch3.waveRam) this.ch3.waveRam.set(s.ch3.waveRam);
     }
     if (s.ch4) Object.assign(this.ch4, s.ch4);

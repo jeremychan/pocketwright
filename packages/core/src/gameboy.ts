@@ -81,7 +81,8 @@ export class GameBoy {
         b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
       }
       this.timer.tick(ppuTick);
-      this.apu.tick(ppuTick);
+      // APU per-T-cycle for wave just_read accuracy
+      for (let i=0;i<ppuTick;i++) this.apu.tick(1);
       if (isDouble) {
         // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
         // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.
