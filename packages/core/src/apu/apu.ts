@@ -283,11 +283,28 @@ export class APU {
     switch (addr) {
       case 0xff10: {
         const oldNeg = this.ch1.sweepNeg;
-        this.ch1.sweepPeriod = (v >> 4) & 0x07;
-        this.ch1.sweepNeg = !!(v & 0x08);
-        this.ch1.sweepShift = v & 0x07;
-        this.ch1.sweepEnabled = this.ch1.sweepPeriod !== 0 || this.ch1.sweepShift !== 0;
-        if (oldNeg && !this.ch1.sweepNeg && (this as any)._sweepNegUsed) this.ch1.enabled = false;
+        const oldShift = this.ch1.sweepShift;
+        const oldPeriod = this.ch1.sweepPeriod;
+        const newNeg = !!(v & 0x08);
+        const newShift = v & 0x07;
+        const newPeriod = (v >> 4) & 0x07;
+        // SameBoy-style exit-negate disable: if old neg was true, new neg false, and
+        // shadow + completed_addend + 1 > 0x7FF, disable. completed_addend is shadow>>oldShift (or shadow if shift0)
+        if (oldNeg && !newNeg) {
+          const shadow = this.ch1.shadowFreq;
+          const addend = oldShift === 0 ? shadow : (shadow >> oldShift);
+          if ((this as any)._sweepNegUsed && shadow + addend + 1 > 0x7FF) {
+            this.ch1.enabled = false;
+          } else if (!(this as any)._sweepNegUsed) {
+            // fallback for case where calc hasn't run yet but neg was used on trigger with shift0
+            // only disable if sum would overflow - conservative
+            if (shadow + addend + 1 > 0x7FF) this.ch1.enabled = false;
+          }
+        }
+        this.ch1.sweepPeriod = newPeriod;
+        this.ch1.sweepNeg = newNeg;
+        this.ch1.sweepShift = newShift;
+        this.ch1.sweepEnabled = newPeriod !== 0 || newShift !== 0;
         break;
       }
       case 0xff11: {
@@ -312,6 +329,7 @@ export class APU {
         const wasZero = this.ch1.lengthCtr === 0;
         this.ch1.freq = ((v & 0x07) << 8) | (this.ch1.freq & 0xff);
         if (trigger) this.triggerPulse1();
+        // Extra length clocking: first half of length period (divDivider even) should clock, second half (odd) shouldn't
         if (wasZero && trigger && lenEn && (this.divDivider & 1)) {
           if (this.ch1.lengthCtr > 0) this.ch1.lengthCtr--;
         } else if (lenEn && !prev && (this.divDivider & 1) && this.ch1.lengthCtr > 0) {
@@ -445,9 +463,10 @@ export class APU {
 
   private triggerPulse1(): void {
     const ch = this.ch1;
+    // Length reload even when DAC off (Blargg 03 #12)
+    if (ch.lengthCtr === 0) ch.lengthCtr = 64;
     if (!ch.dacEnabled) { ch.enabled = false; return; }
     ch.enabled = true;
-    if (ch.lengthCtr === 0) ch.lengthCtr = 64;
     ch.freqTimer = (2048 - ch.freq) * 4;
     ch.envTimer = ch.envPeriod === 0 ? 8 : ch.envPeriod;
     ch.volume = ch.envVol;
@@ -459,13 +478,16 @@ export class APU {
       let delta = ch.shadowFreq >> ch.sweepShift;
       if (ch.sweepNeg) { delta = -delta; (this as any)._sweepNegUsed = true; }
       if (ch.shadowFreq + delta > 2047) ch.enabled = false;
+    } else if (ch.sweepNeg) {
+      // shift 0 with negate true still counts as using negate for exit-negate bug
+      (this as any)._sweepNegUsed = true;
     }
   }
   private triggerPulse2(): void {
     const ch = this.ch2;
+    if (ch.lengthCtr === 0) ch.lengthCtr = 64;
     if (!ch.dacEnabled) { ch.enabled = false; return; }
     ch.enabled = true;
-    if (ch.lengthCtr === 0) ch.lengthCtr = 64;
     ch.freqTimer = (2048 - ch.freq) * 4;
     ch.envTimer = ch.envPeriod === 0 ? 8 : ch.envPeriod;
     ch.volume = ch.envVol;
@@ -473,17 +495,17 @@ export class APU {
   }
   private triggerWave(): void {
     const w = this.ch3;
+    if (w.lengthCtr === 0) w.lengthCtr = 256;
     if (!w.dacEnabled) { w.enabled = false; return; }
     w.enabled = true;
-    if (w.lengthCtr === 0) w.lengthCtr = 256;
     w.freqTimer = (2048 - w.freq) * 2;
     w.sampleIdx = 0;
   }
   private triggerNoise(): void {
     const n = this.ch4;
+    if (n.lengthCtr === 0) n.lengthCtr = 64;
     if (!n.dacEnabled) { n.enabled = false; return; }
     n.enabled = true;
-    if (n.lengthCtr === 0) n.lengthCtr = 64;
     n.envTimer = n.envPeriod === 0 ? 8 : n.envPeriod;
     n.volume = n.envVol;
     n.lfsr = 0x7fff;
