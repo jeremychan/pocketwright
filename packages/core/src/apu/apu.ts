@@ -14,6 +14,10 @@ interface PulseChannel {
   sweepTimer: number;
   sweepEnabled: boolean;
   shadowFreq: number;
+  sweepCount: number;
+  sweepAddend: number;
+  completedAddend: number;
+  restartHold: number;
   duty: number;
   lengthLoad: number;
   lengthCtr: number;
@@ -93,6 +97,7 @@ export class APU {
     const pulseDefault = (): PulseChannel => ({
       enabled: false, dacEnabled: false,
       sweepPeriod: 0, sweepNeg: false, sweepShift: 0, sweepTimer: 0, sweepEnabled: false, shadowFreq: 0,
+      sweepCount: 0, sweepAddend: 0, completedAddend: 0, restartHold: 0,
       duty: 0, lengthLoad: 0, lengthCtr: 0, lengthEnabled: false,
       freq: 0, freqTimer: 0, dutyPos: 0,
       envVol: 0, envDir: 0, envPeriod: 0, envTimer: 0, volume: 0,
@@ -163,28 +168,35 @@ export class APU {
     const ch = this.ch1;
     if (!ch.enabled) return;
     if (!ch.sweepEnabled) return;
-    ch.sweepTimer--;
-    if (ch.sweepTimer <= 0) {
-      ch.sweepTimer = ch.sweepPeriod === 0 ? 8 : ch.sweepPeriod;
-      if (ch.sweepPeriod > 0) {
-        // SameBoy: overflow check occurs even when shift==0, but frequency update only when shift!=0
-        const shift = ch.sweepShift;
-        let delta = shift === 0 ? ch.shadowFreq : (ch.shadowFreq >> shift);
-        if (ch.sweepNeg) delta = -delta;
-        if (ch.sweepNeg) (this as any)._sweepNegUsed = true;
-        const newFreq = ch.shadowFreq + delta;
-        if (newFreq > 2047) {
-          ch.enabled = false;
-        } else if (shift !== 0) {
-          ch.shadowFreq = newFreq;
-          ch.freq = newFreq;
-          // Second calculation overflow check (hardware bug checks again after update)
-          let delta2 = ch.shadowFreq >> shift;
-          if (ch.sweepNeg) delta2 = -delta2;
-          if (ch.shadowFreq + delta2 > 2047) ch.enabled = false;
-        }
-      }
+    if (ch.restartHold > 0) ch.restartHold--;
+    ch.sweepCount = (ch.sweepCount + 1) & 7;
+    if (ch.sweepCount !== 7) return;
+    if (ch.sweepPeriod === 0) {
+      ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
+      return;
     }
+    const shift = ch.sweepShift;
+    let addend = shift === 0 ? ch.shadowFreq : (ch.shadowFreq >> shift);
+    let delta = ch.sweepNeg ? -addend : addend;
+    if (ch.sweepNeg) (this as any)._sweepNegUsed = true;
+    const newFreq = ch.shadowFreq + delta;
+    if (newFreq > 2047 || newFreq < 0) {
+      ch.enabled = false;
+    } else if (shift !== 0) {
+      ch.shadowFreq = newFreq;
+      ch.freq = newFreq;
+      let delta2 = ch.shadowFreq >> shift;
+      if (ch.sweepNeg) delta2 = -delta2;
+      if (ch.shadowFreq + delta2 > 2047) ch.enabled = false;
+      ch.sweepAddend = ch.shadowFreq >> shift;
+      if (ch.sweepNeg) ch.sweepAddend ^= 0x7FF;
+      ch.completedAddend = ch.sweepAddend;
+    } else {
+      ch.sweepAddend = ch.shadowFreq;
+      if (ch.sweepNeg) ch.sweepAddend ^= 0x7FF;
+      ch.completedAddend = ch.sweepAddend;
+    }
+    ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
   }
 
   private calcSweepFreq(): number {
@@ -282,29 +294,33 @@ export class APU {
     this.regs[off] = v;
     switch (addr) {
       case 0xff10: {
-        const oldNeg = this.ch1.sweepNeg;
-        const oldShift = this.ch1.sweepShift;
-        const oldPeriod = this.ch1.sweepPeriod;
+        const oldCount = this.ch1.sweepCount;
+        const oldAddend = this.ch1.sweepAddend;
+        const oldShadow = this.ch1.shadowFreq;
         const newNeg = !!(v & 0x08);
         const newShift = v & 0x07;
         const newPeriod = (v >> 4) & 0x07;
-        // SameBoy-style exit-negate disable: if old neg was true, new neg false, and
-        // shadow + completed_addend + 1 > 0x7FF, disable. completed_addend is shadow>>oldShift (or shadow if shift0)
-        if (oldNeg && !newNeg) {
+        if ((this as any)._sweepNegUsed && !newNeg) {
           const shadow = this.ch1.shadowFreq;
-          const addend = oldShift === 0 ? shadow : (shadow >> oldShift);
-          if ((this as any)._sweepNegUsed && shadow + addend + 1 > 0x7FF) {
+          const comp = this.ch1.completedAddend;
+          if (shadow + comp + 1 > 0x7FF) {
             this.ch1.enabled = false;
-          } else if (!(this as any)._sweepNegUsed) {
-            // fallback for case where calc hasn't run yet but neg was used on trigger with shift0
-            // only disable if sum would overflow - conservative
-            if (shadow + addend + 1 > 0x7FF) this.ch1.enabled = false;
           }
         }
         this.ch1.sweepPeriod = newPeriod;
         this.ch1.sweepNeg = newNeg;
         this.ch1.sweepShift = newShift;
         this.ch1.sweepEnabled = newPeriod !== 0 || newShift !== 0;
+        if (newPeriod !== 0 && oldCount === 7) {
+          if (newShift !== 0) {
+            let newFreq = (oldAddend + oldShadow + (newNeg ? 1 : 0)) & 0x7FF;
+            this.ch1.freq = newFreq;
+            this.ch1.shadowFreq = newFreq;
+            this.ch1.sweepAddend = newFreq >> newShift;
+            if (newNeg) this.ch1.sweepAddend ^= 0x7FF;
+          }
+          this.ch1.sweepCount = (newPeriod ^ 7) & 7;
+        }
         break;
       }
       case 0xff11: {
@@ -463,7 +479,6 @@ export class APU {
 
   private triggerPulse1(): void {
     const ch = this.ch1;
-    // Length reload even when DAC off (Blargg 03 #12)
     if (ch.lengthCtr === 0) ch.lengthCtr = 64;
     if (!ch.dacEnabled) { ch.enabled = false; return; }
     ch.enabled = true;
@@ -472,15 +487,26 @@ export class APU {
     ch.volume = ch.envVol;
     ch.shadowFreq = ch.freq;
     ch.sweepTimer = ch.sweepPeriod === 0 ? 8 : ch.sweepPeriod;
+    ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
+    ch.sweepAddend = 0;
+    ch.completedAddend = 0;
+    ch.restartHold = 0;
     ch.sweepEnabled = ch.sweepPeriod !== 0 || ch.sweepShift !== 0;
     (this as any)._sweepNegUsed = false;
     if (ch.sweepShift > 0) {
       let delta = ch.shadowFreq >> ch.sweepShift;
-      if (ch.sweepNeg) { delta = -delta; (this as any)._sweepNegUsed = true; }
-      if (ch.shadowFreq + delta > 2047) ch.enabled = false;
-    } else if (ch.sweepNeg) {
-      // shift 0 with negate true still counts as using negate for exit-negate bug
-      (this as any)._sweepNegUsed = true;
+      if (ch.sweepNeg) {
+        (this as any)._sweepNegUsed = true;
+        ch.sweepAddend = delta ^ 0x7FF;
+        ch.completedAddend = ch.sweepAddend;
+      } else {
+        ch.sweepAddend = delta;
+        ch.completedAddend = delta;
+        if (ch.shadowFreq + delta > 2047) ch.enabled = false;
+      }
+    } else {
+      ch.sweepAddend = 0;
+      ch.completedAddend = 0;
     }
   }
   private triggerPulse2(): void {
