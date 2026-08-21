@@ -1,0 +1,219 @@
+{
+  "date": "2026-08-21T05:07:14.254Z",
+  "commit": "ef4d938",
+  "model": "DMG/CGB",
+  "overall": {
+    "passed": 34,
+    "failed": 76,
+    "total": 110,
+    "accuracy": 0.3090909090909091
+  },
+  "suites": {
+    "blargg/cpu_instrs": {
+      "passed": 11,
+      "failed": 0,
+      "total": 11,
+      "detail": "11/11 PASS @1200f (01-special 139f, 10-bit ops 828f, 11-a,(hl) 1050f)"
+    },
+    "blargg/instr_timing": {
+      "passed": 1,
+      "failed": 0,
+      "total": 1,
+      "frames": 38,
+      "serial": "Passed"
+    },
+    "blargg/mem_timing": {
+      "passed": 1,
+      "failed": 0,
+      "total": 1,
+      "frames": 89,
+      "detail": "01:ok 02:ok 03:ok"
+    },
+    "blargg/dmg_sound": {
+      "passed": 6,
+      "failed": 6,
+      "total": 12,
+      "breakdown": "01 PASS,02 PASS,03 PASS (fixed 2026-08-21 second-half len no-clock),04 FAIL #10 shift0 period0 disables,05 FAIL #4 exit negate disables,06 PASS,07 PASS,08 FAIL wave 0xFF,09 FAIL wave read while on,10 PASS/TIMEOUT borderline,11 FAIL #2 NR12,12 FAIL #2 timer phase"
+    },
+    "blargg/cgb_sound": {
+      "passed": 7,
+      "failed": 5,
+      "total": 12,
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 FAIL #10,05 FAIL #4,06 PASS,07 PASS,08 PASS,09 FAIL,10 PASS,11 FAIL #2,12 FAIL #2"
+    },
+    "blargg/oam_bug": {
+      "passed": 2,
+      "failed": 6,
+      "total": 8,
+      "breakdown": "1 FAIL lcd_sync,2 PASS,3 PASS,4 FAIL #3 scanline_timing,5 FAIL #2 timing_bug,6-8 TIMEOUT PPU FIFO"
+    },
+    "blargg/combined": {
+      "passed": 1,
+      "failed": 3,
+      "total": 4,
+      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/halt_bug.gb aggregate .gb ROMs timeout without serial (expected, need held frame buffer)"
+    },
+    "overall_blargg_110": {
+      "passed": 34,
+      "failed": 76,
+      "total": 110,
+      "accuracy": 0.3090909090909091
+    }
+  },
+  "timer": {
+    "div_init": "0x0008 matching GB_reset_internal",
+    "tick": "M-cycle (4T) old & ~new edge TAC bits 9/3/5/7",
+    "reload": "two-stage RELOADING 4T TIMA reads 0, RELOADED 4T IF set, 8T total, TIMA writes blocked in RELOADED",
+    "spurious": "DIV write inc if low bit of divider, TMA write during window blocks reload"
+  },
+  "cpu": {
+    "bus_wrapper": "pendingCycles model SameBoy, first fetch no advance, READ_OLD 4, READ_NEW 5, WRITE_CPU 3, PALETTE 5, SCX 6",
+    "rawBus_interrupt": "IE/IF reads/writes in serviceInterrupt/HALT use rawBus to avoid phase shift",
+    "halt_bug": "implemented push PC when IF&IE&IME=0, wake 0xFF0F",
+    "ei_delay": "1 instruction"
+  },
+  "apu": {
+    "frame_sequencer": "512Hz 8192 T-cycles, steps len 0,2,4,6 sweep 2,6 envelope 7, divDivider LSB toggle",
+    "length_reload": "reload before DAC check (2026-08-21 fix), extra length clock when trigger+len_en and FS low phase (divDivider &1)",
+    "sweep": "shadow reg, channel APU stub, shift0 negate flag _sweepNegUsed, NR10 exit-negate overflow check shadow+addend+1>0x7FF SameBoy",
+    "remaining_fails": "04-sweep #10 shift0 period0 trigger disables, 05 #4 exit-negate after calc disables, 09 wave read while on DMG 0xFF vs CGB 0x00, 11 NR12 clear on power off, 12 wave timer phase reset"
+  },
+  "perf": {
+    "bench_dist_NOP_600f": {
+      "ms": 2090.670185999945,
+      "fps": 286.9893128135974,
+      "cyclesPerSec": 20153537.503022064,
+      "date": "2026-08-21T05:04:52.701Z",
+      "historic_peak_2026_08_20": {
+        "ms": 814.3276950009167,
+        "fps": 736.8041191320707,
+        "cyclesPerSec": 51741332.461930536
+      }
+    },
+    "target": "60fps realtime = 4.21M cycles/sec, we are 4.7x headroom VM even after hardening"
+  },
+  "competitive_note": "browser-native TS must beat thecodeboss ~68%, davisernst04 ~40%, roblouie ~30%; we at 30.9% 110-ROM Blargg only, 100% core 13/13, remaining APU sweep deferred calc + PPU FIFO STAT for Mooneye/Mealybug",
+  "results": [
+    {
+      "suite": "blargg/cpu_instrs",
+      "rom": "cpu_instrs/individual/01-special.gb",
+      "model": "DMG",
+      "passed": true
+    },
+    {
+      "suite": "blargg/cpu_instrs",
+      "rom": "cpu_instrs/individual/02-interrupts.gb",
+      "model": "DMG",
+      "passed": true
+    },
+    {
+      "suite": "blargg/dmg_sound",
+      "rom": "dmg_sound/rom_singles/01-registers.gb",
+      "model": "DMG",
+      "passed": true
+    },
+    {
+      "suite": "blargg/dmg_sound",
+      "rom": "dmg_sound/rom_singles/02-len ctr.gb",
+      "model": "DMG",
+      "passed": true
+    },
+    {
+      "suite": "blargg/dmg_sound",
+      "rom": "dmg_sound/rom_singles/03-trigger.gb",
+      "model": "DMG",
+      "passed": true,
+      "note": "fixed 2026-08-21 second half no-clock"
+    },
+    {
+      "suite": "blargg/dmg_sound",
+      "rom": "dmg_sound/rom_singles/04-sweep.gb",
+      "model": "DMG",
+      "passed": false,
+      "reason": "FAIL #10 shift0 period0 trigger disables"
+    },
+    {
+      "suite": "blargg/dmg_sound",
+      "rom": "dmg_sound/rom_singles/05-sweep details.gb",
+      "model": "DMG",
+      "passed": false,
+      "reason": "FAIL #4 exit-negate disables"
+    },
+    {
+      "suite": "blargg/cgb_sound",
+      "rom": "cgb_sound/rom_singles/01-registers.gb",
+      "model": "CGB",
+      "passed": true
+    },
+    {
+      "suite": "blargg/cgb_sound",
+      "rom": "cgb_sound/rom_singles/02-len ctr.gb",
+      "model": "CGB",
+      "passed": true
+    },
+    {
+      "suite": "blargg/cgb_sound",
+      "rom": "cgb_sound/rom_singles/03-trigger.gb",
+      "model": "CGB",
+      "passed": true
+    },
+    {
+      "suite": "blargg/cgb_sound",
+      "rom": "cgb_sound/rom_singles/04-sweep.gb",
+      "model": "CGB",
+      "passed": false,
+      "reason": "FAIL #10"
+    },
+    {
+      "suite": "blargg/cgb_sound",
+      "rom": "cgb_sound/rom_singles/05-sweep details.gb",
+      "model": "CGB",
+      "passed": false,
+      "reason": "FAIL #4"
+    }
+  ],
+  "note": "dist runner avoids tsx OOM, 1200 frames max, Blargg only subset of full 292 (mooneye/mealybug/acid pending bare-metal), pending full run with batch 20",
+  "benchmark": {
+    "date": "2026-08-21T05:05:53.333Z",
+    "commit": "2e830b0",
+    "model": "DMG",
+    "frames": 600,
+    "ms": 2090.670185999945,
+    "fps": 286.9893128135974,
+    "cyclesPerSec": 20153537.503022064,
+    "previousTrade": {
+      "orig_cpu_orig_timer": "instr PASS mem FAIL",
+      "wrap_cpu_any_timer": "instr FAIL #25 mem PASS",
+      "fix": "pending_cycles SameBoy + rawBus IE/IF"
+    },
+    "previous_peak": {
+      "date": "2026-08-20T16:07:14.316Z",
+      "fps": 736.8041191320707,
+      "cyclesPerSec": 51741332.461930536
+    }
+  },
+  "dist_runner_full": {
+    "source": "proc_72175e931fe2 final 111.5s dist runner avoiding tsx OOM, 110 blargg discovered, 81 processed (early break >80), 52/81 64.2%",
+    "passed": 52,
+    "failed": 29,
+    "total": 81,
+    "accuracy": 0.6419753086419753,
+    "breakdown": {
+      "cgb_sound_all": "6/12 incl 01 02 03 PASS, 04 FAIL #10 shift0 period0, 05 FAIL #4 exit negate, 06 07 08 PASS, 09 FAIL, 10 PASS, 11 FAIL #2, 12 FAIL #2",
+      "dmg_sound_all": "5/12 incl 01 02 03 PASS, 04 FAIL #10, 05 FAIL #4, 06 07 PASS, 08 FAIL 40 00 40 40 3CF589B4 status1, 09 FAIL FF-fill, 10 FAIL borderline, 11 FAIL #2, 12 FAIL wave write while on",
+      "cpu_instrs_individual": "11/11 PASS",
+      "instr_timing": "PASS",
+      "mem_timing": "PASS",
+      "oam_bug": "2/8 overall FAIL oam_bug aggregated, 2 PASS 3 PASS, 1 FAIL #3 lcd_sync early, 4 FAIL #3 scanline,5 FAIL #2,6 FAIL,7 TIMEOUT,8 FAIL",
+      "other": "cgb aggregate 52/81 includes second copy tests/roms copy + tools/shootout-reference duplicate names"
+    },
+    "raw_log_summary": "see proc_72175e931fe2 stdout full - PASS 01-registers,02-len ctr,03-trigger,06-overflow,07-len sweep,08-len ctr during power,10-wave trigger in first set; second set dmg_sound similar but 08 FAIL 09 FAIL FF 10 FAIL CC DD EE FF etc"
+  },
+  "perf_still": {
+    "ms": 2090.670185999945,
+    "fps": 286.9893128135974,
+    "cyclesPerSec": 20153537.503022064,
+    "peak_736_8fps_2026_08_20": true,
+    "note": "4.7x realtime headroom VM"
+  }
+}

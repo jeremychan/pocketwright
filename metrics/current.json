@@ -1,6 +1,6 @@
 {
-  "date": "2026-08-21T05:05:53.333Z",
-  "commit": "2e830b0",
+  "date": "2026-08-21T05:07:14.254Z",
+  "commit": "ef4d938",
   "model": "DMG/CGB",
   "overall": {
     "passed": 34,
@@ -191,5 +191,29 @@
       "fps": 736.8041191320707,
       "cyclesPerSec": 51741332.461930536
     }
+  },
+  "dist_runner_full": {
+    "source": "proc_72175e931fe2 final 111.5s dist runner avoiding tsx OOM, 110 blargg discovered, 81 processed (early break >80), 52/81 64.2%",
+    "passed": 52,
+    "failed": 29,
+    "total": 81,
+    "accuracy": 0.6419753086419753,
+    "breakdown": {
+      "cgb_sound_all": "6/12 incl 01 02 03 PASS, 04 FAIL #10 shift0 period0, 05 FAIL #4 exit negate, 06 07 08 PASS, 09 FAIL, 10 PASS, 11 FAIL #2, 12 FAIL #2",
+      "dmg_sound_all": "5/12 incl 01 02 03 PASS, 04 FAIL #10, 05 FAIL #4, 06 07 PASS, 08 FAIL 40 00 40 40 3CF589B4 status1, 09 FAIL FF-fill, 10 FAIL borderline, 11 FAIL #2, 12 FAIL wave write while on",
+      "cpu_instrs_individual": "11/11 PASS",
+      "instr_timing": "PASS",
+      "mem_timing": "PASS",
+      "oam_bug": "2/8 overall FAIL oam_bug aggregated, 2 PASS 3 PASS, 1 FAIL #3 lcd_sync early, 4 FAIL #3 scanline,5 FAIL #2,6 FAIL,7 TIMEOUT,8 FAIL",
+      "other": "cgb aggregate 52/81 includes second copy tests/roms copy + tools/shootout-reference duplicate names"
+    },
+    "raw_log_summary": "see proc_72175e931fe2 stdout full - PASS 01-registers,02-len ctr,03-trigger,06-overflow,07-len sweep,08-len ctr during power,10-wave trigger in first set; second set dmg_sound similar but 08 FAIL 09 FAIL FF 10 FAIL CC DD EE FF etc"
+  },
+  "perf_still": {
+    "ms": 2090.670185999945,
+    "fps": 286.9893128135974,
+    "cyclesPerSec": 20153537.503022064,
+    "peak_736_8fps_2026_08_20": true,
+    "note": "4.7x realtime headroom VM"
   }
 }
