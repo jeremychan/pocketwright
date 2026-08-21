@@ -1,6 +1,6 @@
 {
-  "date": "2026-08-21T11:39:36.578703Z",
-  "commit": "a7419b5",
+  "date": "2026-08-21T11:48:28.502016Z",
+  "commit": "538a965",
   "model": "BOTH",
   "totals": {
     "Blargg": {
@@ -1535,5 +1535,8 @@
         "skipped": 0
       }
     }
-  }
+  },
+  "ppu_mid_scanline": "lcdcWrites+winEnWrites per-dot, getLcdcAt, getWinEnAt, renderScanline per-dot LCDC",
+  "cgb_double_speed": "runFrame 70224*2 CPU cycles when double, PPU tick c/2",
+  "oam_bug_idu": "PUSH/POP tick(4) before trigger, INC/DEC tick before trigger"
 }
