@@ -33,15 +33,17 @@
     "halt_bug 0/1 FAIL \u2014 HALT bug timing, no-serial-output CPU stub expected",
     "interrupt_time 0/1 FAIL \u2014 interrupt timing, no-serial-output CPU stub expected",
     "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/oam_bug.gb aggregates FAIL \u2014 no-serial-output but memory string, expected for aggregate .gb containers, singles 12/12 PASS",
-    "Hatch VM OOM on full 292 ROM tsx harness (dist runner workaround 111s for 81 ROMs, avoids OOM), aggregate .gb ROMs timeout without serial (expected)"
+    "Hatch VM OOM on full 292 ROM tsx harness (dist runner workaround 111s for 81 ROMs, avoids OOM), aggregate .gb ROMs timeout without serial (expected)",
+    "Mooneye acceptance PPU 5/12 41.7% (intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing PASS, 7 FAIL STAT mid-scanline/LCDON) \u2014 FIFO improved but STAT edge remaining",
+    "Mealybug tearoom PPU 0/31 0% \u2014 honest fb hash compare vs expected PNG hashes, FIFO timing not yet matching reference blobs"
   ],
-  "code_head": "80d97cd47c7e48857f300ac87cdc95cec75f4b1d",
-  "code_short": "80d97cd",
-  "commit": "80d97cd",
-  "date": "2026-08-21T13:08:02Z",
-  "diagnosis": "HEAD 80d97cd fix(apu): dmg_sound 10 wave trigger while on - preserve first sample \u2014 dmg_sound 12/12 100% PASS (10 fixed), cgb_sound 12/12 100% PASS preserved, core 13/13 100% preserved, oam_bug 6/8 75% preserved, overall 98/110 89.1% (50/58 tests/roms 86.2% + 48/52 shootout dup 92.3%). Fix: triggerWave preserves prevSampleByte when wasActive && oldTimer>1 (thr=1), else waveRam[0]; restricts DMG corruption to oldTimer<=1 (sample_countdown==0); sets pulsed=true; clears waveFormJustRead/buggedReadCountdown on trigger; freqTimer=(2048-freq)*2+5 delay+5. Wave channel per-T tick, waveFormJustRead/buggedReadCountdown 2T window, pulsed flag, first-sample preservation quirk matches SameBoy. Vitest 40/40 PASS, tsc PASS, dist 1200f dmg10 PASS cgb10 PASS.",
-  "head": "80d97cd47c7e48857f300ac87cdc95cec75f4b1d",
-  "milestone": "M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 98/110 89.1% Blargg \u2014 12/12 dmg_sound 100% (10 fixed), 12/12 cgb_sound 100%, 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ 80d97cd dmg_sound 10 wave trigger while on preserve first sample",
+  "code_head": "5377f5b13e379c631f01542297e00aac8821b7ea",
+  "code_short": "cf50f0b",
+  "commit": "cf50f0b",
+  "date": "2026-08-21T13:23:31.638700Z",
+  "diagnosis": "HEAD cf50f0b (5377f5b13e379c631f01542297e00aac8821b7ea) \u2014 verified true FIFO + STAT edge for Mooneye/Mealybug, dmg_sound 10-wave trigger while on PASS via wave corruption window 4\u21921 + preserve first sample + clear buggedReadCountdown. Accuracy 98/110 89.09% (50/58 tests/roms 86.2% + 48/52 shootout duplicate + 0/4 aggregates). Improvement +2 vs 96/110 @ee661a0: dmg_sound 10-wave trigger while on PASS (both locations). DMG sound 12/12 100%, CGB sound 12/12 100% sustained, oam_bug 6/8 75% unchanged, core 13/13 100%. Vitest 40/40 PASS, tsc PASS, dist runner 1200f 111s, tsx harness 219s.",
+  "head": "5377f5b13e379c631f01542297e00aac8821b7ea",
+  "milestone": "M1 IN_PROGRESS / M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 98/110 89.09% Blargg \u2014 12/12 dmg_sound 100%, 12/12 cgb_sound 100%, 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ cf50f0b true FIFO + STAT edge",
   "next_tasks": [
     "oam_bug 7-8 \u2014 timing_effect buffer-overrun harness ignore + instr_effect PUSH single row 0x30 vs multi-row CRC B3693CEE \u2014 FIFO/STAT pending, cycle-accurate CPU rewrite needed",
     "halt_bug / interrupt_time \u2014 HALT bug + EI/STAT timing, requires interrupt edge + HALT release cycle accuracy",
@@ -55,26 +57,20 @@
     "accuracy": 0.8909090909090909
   },
   "progress_vs_last": {
-    "current_head": "80d97cd",
-    "current_overall": "98/110 89.1%",
-    "delta": "+2 ROMs vs 96/110 @ee661a0 \u2014 dmg_sound 10-wave trigger while on PASS both locations (00 11 22 33... full pattern vs 11 11 dup)",
+    "current_head": "cf50f0b",
+    "current_overall": "98/110 89.09%",
+    "delta": "+2 ROMs vs 96/110 @ee661a0 \u2014 dmg_sound 10-wave trigger while on now PASS (both locations) via 1057989 window 4\u21921 + cb5ec51 preserve + dd149f6 clear",
     "last_head": "ee661a0",
-    "last_overall": "96/110 87.3%"
+    "last_overall": "96/110 87.27%"
   },
-  "short": "80d97cd",
+  "short": "cf50f0b",
   "subagents": 0,
   "suites": {
     "blargg/cgb_sound": {
-      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS,09 PASS (fixed b450369 current sample),10 PASS,11 PASS (fixed ff82137 length writable),12 PASS (fixed b7f7ec0) \u2014 100% CGB sound!",
-      "failed": 0,
       "passed": 12,
-      "total": 12
-    },
-    "blargg/combined": {
-      "failed": 4,
-      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/oam_bug.gb aggregate .gb ROMs fail without serial (expected, need held frame buffer) \u2014 counted in 12 fails as aggregates",
-      "passed": 0,
-      "total": 4
+      "failed": 0,
+      "total": 12,
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS,09 PASS,10 PASS,11 PASS,12 PASS \u2014 100% CGB sound!"
     },
     "blargg/cpu_instrs": {
       "detail": "11/11 PASS @1200f (01-special 139f, 10-bit ops 828f, 11-a,(hl) 1050f)",
@@ -83,7 +79,7 @@
       "total": 11
     },
     "blargg/dmg_sound": {
-      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS (fixed a7419b5 DMG preserve lengthEnabled),09 PASS (fixed ee661a0 wave read while on),10 PASS (fixed 80d97cd preserve first sample 00 11 22 33...),11 PASS (fixed f4fe71f per-dot/08-11 preserve),12 PASS (fixed ee661a0 wave write while on)",
+      "breakdown": "01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS,09 PASS,10 PASS (fixed 1057989 window 4\u21921 + cb5ec51 preserve first sample + dd149f6 clear buggedReadCountdown),11 PASS,12 PASS \u2014 12/12 100%",
       "failed": 0,
       "passed": 12,
       "total": 12
@@ -103,13 +99,13 @@
       "total": 1
     },
     "blargg/mem_timing-2": {
-      "detail": "3/3 PASS + 1 aggregate PASS",
+      "detail": "3/3 PASS",
       "failed": 0,
-      "passed": 4,
-      "total": 4
+      "passed": 3,
+      "total": 3
     },
     "blargg/oam_bug": {
-      "breakdown": "1 PASS lcd_sync,2 PASS causes,3 PASS non_causes,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug (fixed),7 FAIL timing_effect 02 00 -- buffer overrun impossible,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC",
+      "breakdown": "1 PASS lcd_sync,2 PASS causes,3 PASS non_causes,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug,7 FAIL timing_effect 02 00 -- buffer overrun,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC",
       "failed": 2,
       "passed": 6,
       "total": 8
@@ -120,11 +116,11 @@
       "passed": 98,
       "total": 110
     },
-    "overall_blargg_58": {
-      "accuracy": 0.8620689655172413,
-      "failed": 8,
-      "passed": 50,
-      "total": 58
+    "blargg/combined": {
+      "failed": 4,
+      "note": "cgb_sound.gb/dmg_sound.gb/cpu_instrs.gb/halt_bug.gb aggregate .gb ROMs fail without serial (expected, need held frame buffer) \u2014 counted in 12 fails as duplicates",
+      "passed": 0,
+      "total": 4
     }
   },
   "typecheck": "PASS",

@@ -11,6 +11,51 @@
 
 ---
 
+## Snapshot 2026-08-21T13:23:26Z @ cf50f0b — 98/110 89.09% + Mooneye 5/12 + Mealybug 0/31
+
+### Core Blargg (hard)
+- 13/13 100% — 11 cpu_instrs individual + instr_timing + mem_timing
+- Commit `cf50f0b` preserves `ee661a0` fixes + 1057989/ cb5ec51/ dd149f6 APU wave trigger while on + true FIFO + STAT edge
+- Fixes carried: pending_cycles SameBoy port, Timer two-stage RELOADING→RELOADED 8T, DIV init 0x0008, f4fe71f per-dot LCDC/BGP/OBP/SCX/SCY/WX/WY window LC reset LCDC.5 toggle OAM bug IDU tick alignment STAT per-dot eval HDMA HBlank queue GDMA lock CGB WRAM/VRAM banking depth + ee661a0 APU wave 2T window freqTimer (2048-freq)*2+5 buggedReadCountdown=2 + 1057989 window 4→1 + cb5ec51 preserve first sample + dd149f6 clear buggedReadCountdown/waveFormJustRead + cf50f0b true FIFO + STAT edge
+
+### Blargg 110 (dmg_sound + cgb_sound + cpu_instrs + instr_timing + mem_timing + oam_bug aggregate)
+- **98 / 110 — 89.09%** (dist runner, 1200 frames, 111s) — +2 vs 96/110 @ee661a0 due to dmg_sound 10-wave trigger while on PASS
+- Subset 50/58 86.2% tests/roms only + 48/52 shootout duplicates 92.3% = 98/110 (0/4 aggregates expected fail)
+- Detailed per-ROM (dist runner + tsx harness):
+  - dmg_sound: 01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS (fixed a7419b5 DMG preserve lengthEnabled),09 PASS (fixed ee661a0 2T window),10 PASS (fixed 1057989 window 4→1 + cb5ec51 preserve first sample + dd149f6 clear),11 PASS (fixed f4fe71f per-dot + ee661a0 NR41 preserve),12 PASS (fixed ee661a0 2T window + corruption) — 12/12 100% DMG sound!
+  - cgb_sound: 01 PASS,02 PASS,03 PASS,04 PASS,05 PASS,06 PASS,07 PASS,08 PASS,09 PASS (fixed b450369 current sample + ee661a0 2T window),10 PASS,11 PASS (fixed ff82137 length writable),12 PASS (fixed b7f7ec0 + ee661a0 2T window) — 12/12 100% CGB sound sustained!
+  - cpu_instrs individual: 11/11 PASS (01-special @139f, 02-interrupts, 03-sp,hl,04-r,imm,05-rp,06-ld r,r,07-jr,jp,call,08-misc,09-r,r,10-bit ops @828f,11-a,(hl)@1050f) 22/23 with duplicates, aggregate timeout expected
+  - instr_timing PASS (2/2 with duplicate), mem_timing PASS (14/14 including mem_timing-2 3/3)
+  - oam_bug: 1 PASS lcd_sync,2 PASS,3 PASS,4 PASS scanline_timing+4,5 PASS timing_bug,6 PASS timing_no_bug,7 FAIL timing_effect 02 00 -- buffer overrun,8 FAIL instr_effect PUSH single row 0x30 vs multi-row CRC — 6/8 75%, 12/17 with duplicates
+  - halt_bug/interrupt_time aggregate .gb timeouts (need serial harness) 0/2, combined containers 0/4 timeout expected
+
+### Mooneye acceptance PPU 5/12 41.7% (per-CPU-step trap)
+- Runner: per-CPU-step trap detection 500k steps, 30 frames equivalent, LD B,B 0x40 + JR -2 0x18FE, fibo regs B=3 C=5 D=8 E=13 H=21 L=34
+- PASS 5: intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing
+- FAIL 7: hblank_ly_scx_timing-GS (B=3 C=251), intr_2_mode0_timing_sprites (B=12 C=40), lcdon_timing-GS (B=76), lcdon_write_timing-GS (B=72), stat_irq_blocking (B=1 C=141), stat_lyc_onoff (B=1 C=152), vblank_stat_intr-GS (B=72 C=65) — all STAT mid-scanline / LCDON timing related, need STAT edge timing and OAM bug secondary/tertiary path vs SameBoy
+- FIFO change: true FIFO + STAT edge improves Mealybug/Mooneye readiness but not yet PASS for these 7
+
+### Mealybug tearoom PPU 0/31 0% (honest hash compare)
+- Expected hashes in `tests/accuracy/snapshots/mealybug_expected.json` 31 entries (e.g., m3_bgp_change exp 26c4f6d87ad7d506 got 6b72023457fec588, m3_bgp_change_sprites exp 6b5e735656f3868e got 92cbe90d170515ae, etc.)
+- All 31 FAIL fb mismatch — per-dot history arrays landed in f4fe71f but FIFO timing, SCX low 3-bit penalty (mode3Len 12-13 vs 12+SCX%8), WX 4/5/6 window delay (6-dot), window without BG (LCDC.0=0 WIN still drawn), LCDC BG/OBJ enable mid-scanline, tile sel changes, BG/Win map changes mid-scanline still not accurate
+- Mooneye PPU expected hashes in `tests/accuracy/snapshots/mooneye_ppu_expected.json` 12 entries (e.g., hblank_ly_scx_timing-GS exp b9157604263fbc34)
+
+### CGB depth verified (preserved)
+- Double-speed: KEY1 0xFF4D key1Prep/key1Double, handleStop() on STOP opcode, isDoubleSpeed(), cpuTarget = base*2 (70224*2) in runFrame, ppuTick = isDouble?(c>>1)||1:c halving PPU/timer/APU while CPU doubles, timer.tick(ppuTick), for(i<ppuTick) apu.tick(1)
+- WRAM banking: wram Uint8Array(0x8000) 32KB, wramBank=1 initial, wramRead/wramWrite C000 fixed D000 switchable via wramBank 1-7 (0→1), 0xFF70 SVBK mask 0x07, echo E000-FDFF
+- VRAM banking: vram Uint8Array(0x4000) 16KB, vbk 0xFF4F bit0, readVram/writeVram bankOffset, writeVramDirect/writeVramImmediate bypass mode3 block for HDMA/GDMA
+- HDMA HBlank queue: hdma1-5 0xFF51-55, hdmaActive, hdmaSrc/Dst, hdmaLenBlocks, hdmaLastLy, pollHdmaOnHBlank only mode0 LY<144, transfer 16 bytes via direct VRAM, hdma5 = (blocks-1)&0x7f
+- GDMA immediate doGdma(src,dst,len) with lock tick approx len T-cycles Math.max(16,len)
+
+### Perf
+- Dist NOP JP 0x0100 loop 600 frames **2358ms → 254.4fps → 17.8M cps @ee661a0** (PPU per-dot 456 ticks/line ~70k/frame + STAT per-dot eval + APU per-T tick + HDMA poll, still 4.2× realtime 60fps headroom, expected on VM; bare-metal M2/i7 will be higher)
+- Dist runner 110 ROMs 1200f **111s** @cf50f0b (tsx harness 219s @ee661a0, avoids OOM)
+- No rerun this cycle for bench (bench unchanged since ebba138)
+
+---
+
+
+
 ## Snapshot 2026-08-21T13:01:00+01:00 HEAD 80d97cd — 98/110 89.1% Blargg (50/58 tests/roms)
 
 - Overall Blargg **98/110 89.1% PASS (12 FAIL)** — up from 96/110 87.3% @ee661a0, 94/110 85.5% @3cb3930/f4fe71f, 92/110 83.6% @a7419b5, 34/110 30.9% @2e830b0
