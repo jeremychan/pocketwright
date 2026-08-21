@@ -680,7 +680,7 @@ export class APU {
     const w = this.ch3;
     // DMG quirk: retrigger while playing corrupts wave RAM
     if (this.model !== 'CGB' && w.enabled) {
-      if (w.freqTimer <= 2) {
+      if (w.freqTimer <= 4) {
         const byteIdx = (((w.sampleIdx as number) + 1) >> 1) & 0x0F;
         if (byteIdx < 4) {
           w.waveRam[0] = w.waveRam[byteIdx];
