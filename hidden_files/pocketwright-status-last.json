@@ -3,6 +3,7 @@
     "passed": 98,
     "failed": 12,
     "total": 110,
+    "skipped": 0,
     "accuracy": 0.8909090909090909
   },
   "accuracy_core": {
@@ -37,10 +38,10 @@
     "Mooneye acceptance PPU 5/12 41.7% (intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing PASS, 7 FAIL STAT mid-scanline/LCDON) \u2014 FIFO improved but STAT edge remaining",
     "Mealybug tearoom PPU 0/31 0% \u2014 honest fb hash compare vs expected PNG hashes, FIFO timing not yet matching reference blobs"
   ],
-  "code_head": "921330113e379c631f01542297e00aac8821b7ea",
-  "code_short": "cf50f0b",
-  "commit": "9213301",
-  "date": "2026-08-21T13:35:56Z",
+  "code_head": "5377f5b13e379c631f01542297e00aac8821b7ea",
+  "code_short": "36f0019",
+  "commit": "36f0019",
+  "date": "2026-08-21T14:14:50Z",
   "diagnosis": "HEAD cf50f0b (5377f5b13e379c631f01542297e00aac8821b7ea) \u2014 verified true FIFO + STAT edge for Mooneye/Mealybug, dmg_sound 10-wave trigger while on PASS via wave corruption window 4\u21921 + preserve first sample + clear buggedReadCountdown. Accuracy 98/110 89.09% (50/58 tests/roms 86.2% + 48/52 shootout duplicate + 0/4 aggregates). Improvement +2 vs 96/110 @ee661a0: dmg_sound 10-wave trigger while on PASS (both locations). DMG sound 12/12 100%, CGB sound 12/12 100% sustained, oam_bug 6/8 75% unchanged, core 13/13 100%. Vitest 40/40 PASS, tsc PASS, dist runner 1200f 111s, tsx harness 219s.",
   "head": "5377f5b13e379c631f01542297e00aac8821b7ea",
   "milestone": "M1 IN_PROGRESS / M2 IN_PROGRESS (100% core 13/13, 29/29 dual, 98/110 89.09% Blargg \u2014 12/12 dmg_sound 100%, 12/12 cgb_sound 100%, 6/8 oam_bug 75%, 11/11 cpu_instrs, bench 254 fps) @ cf50f0b true FIFO + STAT edge",
@@ -124,6 +125,5 @@
     }
   },
   "typecheck": "PASS",
-  "vitest": "40/40 PASS",
-  "code_head_short": "9213301"
+  "vitest": "40/40 PASS"
 }

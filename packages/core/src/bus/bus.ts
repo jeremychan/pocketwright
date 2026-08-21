@@ -75,7 +75,15 @@ export class Bus {
     if (addr < 0xe000) return this.wramRead(addr - 0xc000);
     if (addr < 0xfe00) return this.wramRead(addr - 0xe000); // echo
     if (addr < 0xfea0) return this.ppu.readOam(addr - 0xfe00);
-    if (addr < 0xff00) return 0xff; // unusable
+    if (addr < 0xff00) {
+      try {
+        const p:any = this.ppu as any;
+        if (this.model!=="CGB" && p.lcdOnPublic && p.modePublic===2 && p.lyPublic<144) {
+          if (typeof p.triggerOamBugRead==='function') p.triggerOamBugRead();
+        }
+      } catch {}
+      return 0xff;
+    }
     if (addr < 0xff80) return this.readIo(addr);
     if (addr < 0xffff) return this.hram[addr - 0xff80];
     return this.io[0x4f] ?? 0; // IE
