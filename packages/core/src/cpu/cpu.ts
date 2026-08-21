@@ -314,20 +314,52 @@ export class CPU {
   }
 
   private push16(v: number): void {
-    // dec SP - first
-    this.triggerOamBugIfNeeded(this.sp);
+    // PUSH (PUSH rr): SameBoy cycle_oam_bug(SP) then 2x cycle_write
+    // Single IDU trigger at SP, then two writes (high-mem writes also trigger via bus if in FE range)
+    if (this.sp >= 0xFE00 && this.sp < 0xFF00) {
+      try {
+        const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+        if (ppu && typeof (ppu as any).triggerOamBugFromReg === 'function') (ppu as any).triggerOamBugFromReg(this.sp);
+        else if (ppu && typeof (ppu as any).triggerOamBugWrite === 'function') (ppu as any).triggerOamBugWrite();
+      } catch {}
+    }
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
-    this.triggerOamBugIfNeeded(this.sp);
+    // second dec/write - if still in high mem, trigger write bug explicitly (high-mem write path)
+    if (this.sp >= 0xFE00 && this.sp < 0xFF00) {
+      try {
+        const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+        if (ppu && typeof (ppu as any).triggerOamBugWrite === 'function') (ppu as any).triggerOamBugWrite();
+      } catch {}
+    }
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
   private pop16(): number {
-    const lo = this.bus.read8(this.sp)&0xff;
-    this.triggerOamBugIfNeeded(this.sp);
-    this.sp=(this.sp+1)&0xffff;
-    const hi = this.bus.read8(this.sp)&0xff;
-    this.triggerOamBugIfNeeded(this.sp);
-    this.sp=(this.sp+1)&0xffff;
-    return (hi<<8)|lo;
+    // POP: 2 reads, each may trigger read corruption when SP in FE00-FF00 during mode2
+    const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+    const raw: any = this.rawBus as any;
+    const readRaw = (addr: number) => {
+      try {
+        if (typeof raw.read8Raw === 'function') return raw.read8Raw(addr) & 0xff;
+        if (typeof raw.read8NoDmaCheck === 'function') return raw.read8NoDmaCheck(addr) & 0xff;
+        return raw.read8(addr) & 0xff;
+      } catch { return 0xff; }
+    };
+    const triggerRead = (addr: number) => {
+      if (addr < 0xFE00 || addr >= 0xFF00) return;
+      try {
+        if (ppu && typeof (ppu as any).triggerOamBugReadFromInc === 'function') (ppu as any).triggerOamBugReadFromInc(addr);
+        else if (ppu && typeof (ppu as any).triggerOamBugRead === 'function') (ppu as any).triggerOamBugRead();
+      } catch {}
+    };
+    const sp0 = this.sp;
+    triggerRead(sp0);
+    const lo = (sp0 >= 0xFE00 && sp0 < 0xFEA0) ? readRaw(sp0) : (this.bus.read8(sp0) & 0xff);
+    this.sp = (this.sp + 1) & 0xffff;
+    const sp1 = this.sp;
+    triggerRead(sp1);
+    const hi = (sp1 >= 0xFE00 && sp1 < 0xFEA0) ? readRaw(sp1) : (this.bus.read8(sp1) & 0xff);
+    this.sp = (this.sp + 1) & 0xffff;
+    return (hi << 8) | lo;
   }
 
   private add8(a: number, b: number, carry=0): number {

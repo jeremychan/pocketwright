@@ -250,7 +250,24 @@ export class PPU {
   private bitwiseGlitchReadSecondary(a:number,b:number,c:number,d:number): number {
     return (b & (a | c | d) | (a & c & d)) &0xffff;
   }
-
+  private bitwiseGlitchTertiary1(a:number,b:number,c:number,d:number,e:number): number {
+    // a cur first, b prev third, c prev first, d two-back first, e four-back first
+    return (c | (a & b & d & e)) &0xffff;
+  }
+  private bitwiseGlitchTertiary2(a:number,b:number,c:number,d:number,e:number): number {
+    return ((c & (a | b | d | e)) | (a & b & d & e)) &0xffff;
+  }
+  private bitwiseGlitchTertiary3(a:number,b:number,c:number,d:number,e:number): number {
+    return ((c & (a | b | d | e)) | (b & d & e)) &0xffff;
+  }
+  private bitwiseGlitchQuaternaryDmg(
+    a0:number, b:number, c:number, d:number, e:number, f:number, g:number, h:number
+  ): number {
+    // a0 = OAM[0] first word, b cur first, c prev third, d prev second, e prev first, f two-back second, g two-back first, h four-back first
+    // (e & (h | g | (~d & f) | c | b)) | (c & g & h)
+    const notD = (~d) & 0xffff;
+    return ((e & (h | g | (notD & f) | c | b)) | (c & g & h)) &0xffff;
+  }
   // public for CPU IDU triggers
   // Hardware nuance: OAM scan corruption window starts ~1 M-cycle (4 dots) before mode 2 visible start,
   // aligning with Blargg tests 4-scanline_timing requiring window earlier.
@@ -271,47 +288,86 @@ export class PPU {
     }
   }
 
+  // Read corruption during mode 2 — mirrors SameBoy GB_trigger_oam_bug_read exactly for DMG
   triggerOamBugRead(): void {
     if (this.model === "CGB") return;
     const rowOff = this.getAccessedOamRow();
     if (rowOff===0xff || rowOff<8) return;
-    // revision-dependent branching per SameBoy GB_trigger_oam_bug_read
-    // secondary corruption for (row &0x18)==0x10 case — moderately complex
-    if ((rowOff & 0x18) === 0x10 && rowOff < 0x98) {
-      // secondary read corruption path
-      // base[-4] = secondary_glitch(base[-8], base[-4], base[0], base[-2])
-      const a = this.getOamWord(rowOff-0x10); // two rows before: row-16 first word (base-8)
-      const b = this.getOamWord(rowOff-8); // prev row first (base-4)
-      const c = this.getOamWord(rowOff); // current first (base 0)
-      const d = this.getOamWord(rowOff-8+4); // prev third word (base-2)
+
+    const isSecondary = (rowOff & 0x18) === 0x10;
+    const isTertiaryGroup = (rowOff & 0x18) === 0x00;
+
+    if (isSecondary && rowOff < 0x98) {
+      // secondary read corruption: corrupts prev row first, copies prev into 2-back
+      const a = this.getOamWord(rowOff-0x10); // two rows before first word (base-8)
+      const b = this.getOamWord(rowOff-8); // prev first (base-4)
+      const c = this.getOamWord(rowOff); // cur first (base 0)
+      const d = this.getOamWord(rowOff-8+4); // prev third (base-2)
       const glitched = this.bitwiseGlitchReadSecondary(a,b,c,d);
       this.setOamWord(rowOff-8, glitched);
-      // copy prev row into row-16
       for (let i=0;i<8;i++) this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
-      // fall-through to normal read corruption applied after? In SameBoy, secondary path returns already? Actually they also apply normal read corruption afterwards?
-      // Simplified: also apply primary read corruption as SameBoy does afterwards?
-      // For simplicity also do primary corruption on current row
-      // (spec says regardless of whether previous corruption occurred, a normal read corruption is then applied)
+    } else if (isTertiaryGroup && rowOff < 0x98) {
+      // tertiary / quaternary — DMG instance specific
+      if (rowOff === 0x40) {
+        // quaternary DMG (row 0x40 = 8th row)
+        const a0 = this.getOamWord(0); // OAM[0] first word
+        const b = this.getOamWord(rowOff); // cur first
+        const c = this.getOamWord(rowOff-8+4); // prev third
+        const d = this.getOamWord(rowOff-8+2); // prev second
+        const e = this.getOamWord(rowOff-8); // prev first (to be corrupted)
+        const f = this.getOamWord(rowOff-0x10+2); // two-back second
+        const g = this.getOamWord(rowOff-0x10); // two-back first
+        const h = this.getOamWord(rowOff-0x20); // four-back first (0x20 = 32 bytes = 4 rows)
+        const glitched = this.bitwiseGlitchQuaternaryDmg(a0,b,c,d,e,f,g,h);
+        this.setOamWord(rowOff-8, glitched);
+        for (let i=0;i<8;i++) {
+          this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
+          this.oam[rowOff-0x20+i] = this.oam[rowOff-8+i];
+        }
+      } else {
+        // tertiary 1/2/3
+        const a = this.getOamWord(rowOff); // cur first
+        const b = this.getOamWord(rowOff-8+4); // prev third
+        const c = this.getOamWord(rowOff-8); // prev first
+        const d = this.getOamWord(rowOff-0x10); // two-back first
+        const e = (rowOff >= 0x20) ? this.getOamWord(rowOff-0x20) : 0; // four-back first, may be OOB for row 0x00 (already excluded) but guard
+        let glitched: number;
+        if (rowOff === 0x20) glitched = this.bitwiseGlitchTertiary2(a,b,c,d,e);
+        else if (rowOff === 0x60) glitched = this.bitwiseGlitchTertiary3(a,b,c,d,e);
+        else glitched = this.bitwiseGlitchTertiary1(a,b,c,d,e); // 0x00,0x80 etc
+        this.setOamWord(rowOff-8, glitched);
+        for (let i=0;i<8;i++) {
+          this.oam[rowOff-0x10+i] = this.oam[rowOff-8+i];
+          if (rowOff >= 0x20) this.oam[rowOff-0x20+i] = this.oam[rowOff-8+i];
+        }
+      }
+    } else {
+      // generic 0x08,0x18 : b | (a & c)
+      const a = this.getOamWord(rowOff);
+      const b = this.getOamWord(rowOff-8);
+      const c = this.getOamWord(rowOff-8+4);
+      const glitched = this.bitwiseGlitchRead(a,b,c);
+      this.setOamWord(rowOff, glitched);
+      this.setOamWord(rowOff-8, glitched);
     }
-    // Determine if we are in special tertiary/quaternary rows — handle only primary for now, tertiary rows still do simple primary variant
-    // For rows 0x20,0x40,0x60,0x80 SameBoy has special bitwise ops, but primary approximation still may pass many tests
-    // Primary read corruption:
-    // base[-4] = base[0] = b | (a & c)
-    const a = this.getOamWord(rowOff); // current first
-    const b = this.getOamWord(rowOff-8); // prev first
-    const c = this.getOamWord(rowOff-8+4); // prev third
-    const glitched = this.bitwiseGlitchRead(a,b,c);
-    this.setOamWord(rowOff, glitched);
-    this.setOamWord(rowOff-8, glitched);
+
+    // final copy prev -> current (always)
     for (let i=0;i<8;i++) {
       this.oam[rowOff+i] = this.oam[rowOff-8+i];
     }
     if (rowOff===0x80) {
-      // copy current (which now equals corrupted prev) into first row
       for (let i=0;i<8;i++) this.oam[i] = this.oam[rowOff+i];
     } else if ((this as any).model==="MGB" && rowOff===0x40) {
       for (let i=0;i<8;i++) this.oam[i] = this.oam[rowOff+i];
     }
+  }
+
+  // Secondary path exposed for IDU read+write combined (LD A,(HL+) etc) — just call normal read for now; complex coupling handled via sequential triggers in CPU
+  triggerOamBugReadFromInc(regVal: number): void {
+    if (regVal < 0xFE00 || regVal >= 0xFF00) return;
+    if (this.model === "CGB") return;
+    // This is the read part of a combined read-during-inc (e.g., POP, LD A,(HL+)). Trigger read corruption.
+    this.triggerOamBugRead();
   }
 
   // CPU inc/dec of 16-bit register pointing to OAM triggers write corruption via IDU
