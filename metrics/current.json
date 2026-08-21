@@ -1,6 +1,6 @@
 {
-  "date": "2026-08-21T13:35:56Z",
-  "commit": "9213301",
+  "date": "2026-08-21T13:43:03.917455Z",
+  "commit": "91de17c",
   "model": "BOTH",
   "totals": {
     "Blargg": {
@@ -14,7 +14,6 @@
     "passed": 98,
     "failed": 12,
     "total": 110,
-    "skipped": 0,
     "accuracy": 0.8909090909090909
   },
   "results": [
@@ -1338,5 +1337,11 @@
       "registers": null,
       "serial": null
     }
-  ]
+  ],
+  "overall_blargg_110": {
+    "passed": 98,
+    "failed": 12,
+    "total": 110,
+    "accuracy": 0.8909090909090909
+  }
 }
