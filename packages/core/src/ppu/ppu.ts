@@ -218,9 +218,12 @@ export class PPU {
     if (this.mode !== 2) return 0xff;
     if (this.ly >= 144) return 0xff;
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
-    // cyclesInLine 0..79 within mode2
-    if (this.cyclesInLine >= 80) return 0xff;
-    const rowIndex = Math.floor(this.cyclesInLine / 4); // 0..19
+    // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
+    // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
+    const cil = this.cyclesInLine + 4;
+    if (cil < 0 || cil >= 80) return 0xff;
+    const rowIndex = Math.floor(cil / 4); // 0..19 with shift
+    if (rowIndex <0 || rowIndex >=20) return 0xff;
     return rowIndex * 8; // byte offset
   }
 
@@ -244,6 +247,9 @@ export class PPU {
   }
 
   // public for CPU IDU triggers
+  // Hardware nuance: OAM scan corruption window starts ~1 M-cycle (4 dots) before mode 2 visible start,
+  // aligning with Blargg tests 4-scanline_timing requiring window earlier.
+  // So getAccessedOamRow uses cyclesInLine+4 shifted.
   triggerOamBugWrite(): void {
     if (this.model === "CGB") return;
     const rowOff = this.getAccessedOamRow();
@@ -411,12 +417,18 @@ export class PPU {
           this.statLine = false;
           this.prevStatLine = false;
         } else if (!wasOn && willOn) {
-          // turning on resets? DMG requires start at mode2 line0
-          this.cyclesInLine = 0;
+          // turning on resets to beginning of first scanline, but first line is slightly shorter on hardware.
+          // Blargg oam_bug/1-lcd_sync: LY should be 0 after 109 M-cycles, 1 after 110.
+          // Empirical sweep: cyclesInLine 0 fails #3, 4 passes, 8+ fails #2.
+          this.ly = 0;
+          this.cyclesInLine = 4;
           this.mode = 2;
+          this.winLineCounter = 0;
+          this.wyTriggered = false;
+          this.wyTriggerLine = -1;
           this.clearMidScanlineHistory();
           this.updateMode3Len();
-          this.evaluateStatIrq();
+          this.evaluateStatIrq(true);
         }
         break;
       }
