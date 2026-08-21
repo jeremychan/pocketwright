@@ -568,12 +568,13 @@ export class APU {
           this.ch1.envVol = 0; this.ch2.envVol = 0; this.ch4.envVol = 0;
           this.ch1.sweepPeriod = 0; this.ch1.sweepNeg = false; this.ch1.sweepShift = 0; this.ch1.sweepEnabled = false;
           (this as any)._sweepNegUsed = false;
-          if (this.model === 'CGB') {
+        if (this.model === 'CGB') {
             this.ch1.lengthCtr = 0; this.ch2.lengthCtr = 0; this.ch3.lengthCtr = 0; this.ch4.lengthCtr = 0;
             this.ch1.lengthLoad = 0; this.ch2.lengthLoad = 0; this.ch3.lengthLoad = 0; this.ch4.lengthLoad = 0;
+            this.ch1.lengthEnabled = false; this.ch2.lengthEnabled = false; this.ch3.lengthEnabled = false; this.ch4.lengthEnabled = false;
+          } else {
+            // DMG preserves length ctr and lengthEnabled (real HW), only clears channel enable
           }
-          // DMG preserves length ctr but clears enable
-          this.ch1.lengthEnabled = false; this.ch2.lengthEnabled = false; this.ch3.lengthEnabled = false; this.ch4.lengthEnabled = false;
           this.regs.fill(0);
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
         } else if (!this.masterEnable) {
