@@ -96,6 +96,8 @@ export class PPU {
   private bgpWrites: { dot: number; ly: number; val: number }[] = [];
   private wyWrites: { dot: number; ly: number; val: number }[] = [];
   private wxWrites: { dot: number; ly: number; val: number }[] = [];
+  private lcdcWrites: { dot: number; ly: number; val: number }[] = [];
+  private winEnWrites: { dot: number; ly: number; val: number }[] = [];
 
   // OAM bug corruption tracking simple emulation
 
@@ -147,6 +149,8 @@ export class PPU {
     this.bgpWrites = [];
     this.wyWrites = [];
     this.wxWrites = [];
+    this.lcdcWrites = [];
+    this.winEnWrites = [];
   }
 
   // ----------------- public framebuffer -----------------
@@ -225,10 +229,13 @@ export class PPU {
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
     // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
     // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
-    const cil = this.cyclesInLine + 4;
-    if (cil < 0 || cil >= 80) return 0xff;
-    const rowIndex = Math.floor(cil / 4); // 0..19 with shift
+    // Fix for 7/8: clamp last M-cycle (76-79 +4 =80-83) to still hit row 19 instead of returning 0xFF.
+    let cil = this.cyclesInLine + 4;
+    if (cil < 0) cil = 0;
+    if (cil >= 80) cil = 79; // keep last row accessible
+    const rowIndex = Math.floor(cil / 4); // 0..19 with shift, clamped
     if (rowIndex <0 || rowIndex >=20) return 0xff;
+    if (rowIndex === 0) return 0xff; // first row unaffected per Pan Docs — keep explicit
     return rowIndex * 8; // byte offset
   }
 
@@ -461,6 +468,17 @@ export class PPU {
       case 0xff40: {
         const wasOn = this.isLcdOn();
         const willOn = (v & LCDC_ENABLE) !== 0;
+        // Capture mid-scanline LCDC writes for Mealybug m3_lcdc_* tests
+        if (this.isLcdOn() && this.ly < 144) {
+          this.lcdcWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          if (this.lcdcWrites.length > 32) this.lcdcWrites.shift();
+          const wasWinEn = (this.lcdc & LCDC_WIN_ENABLE) !== 0;
+          const willWinEn = (v & LCDC_WIN_ENABLE) !== 0;
+          if (wasWinEn !== willWinEn) {
+            this.winEnWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: willWinEn ? 1 : 0 });
+            if (this.winEnWrites.length > 32) this.winEnWrites.shift();
+          }
+        }
         this.lcdc = v;
         this.regs[0] = v;
         if (wasOn && !willOn) {
@@ -694,6 +712,10 @@ export class PPU {
           this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
           this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
           this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+          this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
+          this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
+          this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
+          this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
           this.updateMode3Len();
           this.evaluateStatIrq();
         } else {
@@ -871,51 +893,70 @@ export class PPU {
     }
     return v;
   }
+  private getLcdcAt(dot: number): number {
+    let v = this.lcdc;
+    for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
+      const e = this.lcdcWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val;
+    }
+    return v;
+  }
+  private getWinEnAt(dot: number): boolean {
+    // If we have explicit winEnWrites, use them, else derive from LCDC
+    let base = (this.lcdc & LCDC_WIN_ENABLE) !== 0;
+    // Check winEnWrites history — they are derived from LCDC but track toggles
+    for (let i = this.winEnWrites.length - 1; i >= 0; i--) {
+      const e = this.winEnWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot) return e.val !== 0;
+    }
+    // Fallback to per-dot LCDC if winEnWrites empty
+    if (this.lcdcWrites.length > 0) {
+      const lcdc = this.getLcdcAt(dot);
+      return (lcdc & LCDC_WIN_ENABLE) !== 0;
+    }
+    return base;
+  }
 
   private renderScanline(ly: number): void {
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
-    // for each x 0..159 compute pixel
-    const bgEnabled = (this.lcdc & LCDC_BG_ENABLE) !== 0 || this.model === "CGB"; // CGB: bit0 ignored, BG always enabled?
-    const objEnabled = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
+    // for each x 0..159 compute pixel — per-dot LCDC for Mealybug m3_lcdc_* mid-scanline
+    // Sprite pre-collection uses OBJ_ENABLE but we will filter per-pixel using per-dot LCDC obj enable
+    const objEnabledBase = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
 
-    // Pre-collect sprites for line (10 max)
+    // Pre-collect sprites for line (10 max) — base set; per-pixel OBJ enable will gate
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
-    if (objEnabled) {
-      const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
+    if (objEnabledBase || true) { // collect always for mid-scanline obj_en toggle (if obj becomes enabled mid-line, sprites already needed)
+      const tallBase = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
       for (let i = 0; i < 40; i++) {
         const sy = this.oam[i * 4] - 16;
         const sx = this.oam[i * 4 + 1] - 8;
         const tile = this.oam[i * 4 + 2];
         const flags = this.oam[i * 4 + 3];
-        const h = tall ? 16 : 8;
+        const h = tallBase ? 16 : 8;
         if (ly >= sy && ly < sy + h) {
           if (sprites.length < 10) sprites.push({ x: sx, tile, flags, idx: i, y: sy });
         }
       }
-      // sort by x then idx (GB OAM priority: lower x higher, then lower index)
       sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
     }
-
-    const tileDataUnsinged = (this.lcdc & LCDC_TILE_DATA) !== 0;
-    const bgMapBase = (this.lcdc & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
-    const winMapBase = (this.lcdc & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
-
-    // window enabled base: check LCDC bit5, but also WY trigger per Pan Docs
-    // Simplified hardware accurate winEnabled condition used for inc:
-    // Window appears if LCDC.5=1, and WY <= LY (with WY trigger latch), and WX between 0..166
-    // Our wyTriggered flag approximates WY trigger: latched when LY reaches WY.
-    // Evaluate per-scanline window presence using latched state but also allow immediate WY write? We treat wy as current.
-    const winMasterEnable = (this.lcdc & LCDC_WIN_ENABLE) !== 0;
-    // for per-pixel window determination, we consider window active if winMasterEnable && (ly >= wy) && wx in range
-    // Use WY at dot ~80? We'll sample per dot for mid-scanline WY/WX changes.
 
     let windowPixelsDrawn = 0;
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x; // approx dot for this pixel in mode3 (80 start, + x). Real penalty adds but ok for mid-scan test.
+      const dot = 80 + x;
+      const lcdcEff = this.getLcdcAt(dot);
+      const bgEnabled = (lcdcEff & LCDC_BG_ENABLE) !== 0 || this.model === "CGB";
+      const objEnabled = (lcdcEff & LCDC_OBJ_ENABLE) !== 0;
+      const tileDataUnsinged = (lcdcEff & LCDC_TILE_DATA) !== 0;
+      const bgMapBase = (lcdcEff & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
+      const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
+      const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
+
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
       const bgpEff = this.getBgpAt(dot);
@@ -924,7 +965,6 @@ export class PPU {
 
       let bgColorIdx = 0;
 
-      // Window overrides BG when active — per-dot evaluation for mid-scan WY/WX changes
       let inWindow = false;
       let winXpos = -1;
       if (winMasterEnable) {
@@ -1132,6 +1172,10 @@ export class PPU {
       scxWrites: this.scxWrites,
       scyWrites: this.scyWrites,
       bgpWrites: this.bgpWrites,
+      wyWrites: this.wyWrites,
+      wxWrites: this.wxWrites,
+      lcdcWrites: this.lcdcWrites,
+      winEnWrites: this.winEnWrites,
       // vram/oam not included for save-state size? include meta only; bus holds vram for legacy? Keep separated
       // but for correctness we might need vram copy — include slice hash? We'll include flag
       vram: Array.from(this.vram.slice(0, 0x4000)), // both banks now for CGB
@@ -1176,6 +1220,10 @@ export class PPU {
     this.scxWrites = s.scxWrites ?? [];
     this.scyWrites = s.scyWrites ?? [];
     this.bgpWrites = s.bgpWrites ?? [];
+    this.wyWrites = s.wyWrites ?? [];
+    this.wxWrites = s.wxWrites ?? [];
+    this.lcdcWrites = s.lcdcWrites ?? [];
+    this.winEnWrites = s.winEnWrites ?? [];
     if (s.vram) {
       const arr = s.vram as number[];
       for (let i = 0; i < Math.min(arr.length, 0x4000); i++) this.vram[i] = arr[i] & 0xff;

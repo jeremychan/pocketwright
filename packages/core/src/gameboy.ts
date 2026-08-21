@@ -71,29 +71,32 @@ export class GameBoy {
     this.frameCount = 0;
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
-      this.ppu.tick(c);
+      // In CGB double-speed, CPU runs 2x but PPU/timer/APU stay at normal speed.
+      const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
+      const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
+      this.ppu.tick(ppuTick);
       // CGB HDMA only transfers during HBlank mode0 — poll each tick
       const b: any = this.bus as any;
       if (b.pollHdmaOnHBlank) {
         b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
       }
-      this.timer.tick(c);
-      this.apu.tick(c);
+      this.timer.tick(ppuTick);
+      this.apu.tick(ppuTick);
+      if (isDouble) {
+        // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
+        // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.
+      }
     });
   }
 
   // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
   runFrame(): void {
-    const isDouble = (this.bus as any).isDoubleSpeed?.() ? 2 : 1;
+    const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
     const baseTarget = 70224;
-    // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots. Simplest: keep target same for dots, but CPU steps still 70224*T; 실제 GB doubles CPU clock relative to PPU, so we would need CPU to run 2x more per scanline.
-    // For correctness we approximate: double CPU steps while PPU ticks half as often? However timer/PPU tests for WilbertPol don't rely on exact doubling yet (they only check flag). So keep target 70224; double speed just flag currently.
-    // Future hardening: if isDouble, run CPU double cycles per PPU tick.
-    const targetCycles = this.cycles + baseTarget;
-    while (this.cycles < targetCycles) {
+    // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots.
+    const cpuTarget = this.cycles + baseTarget * (isDouble ? 2 : 1);
+    while (this.cycles < cpuTarget) {
       const stepped = this.cpu.step();
-      // PPU/timer/APU already ticked inside CPU via onCycle per M-cycle.
-      // Handle interrupt requests after instruction to keep boundary timing
       if (this.timer.popInterrupt()) {
         this.bus.requestInterrupt(2);
       }
@@ -103,7 +106,6 @@ export class GameBoy {
       if ((this.ppu as any).consumeStatIrq?.()) {
         this.bus.requestInterrupt(1);
       }
-      // HDMA HBlank poll also via PPU tick callback, but also ensure poll here for safety after mode changes
       const b: any = this.bus as any;
       if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
       this.cycles += stepped;
