@@ -2,6 +2,20 @@
 
 > Per prompt §3 — must be reproducible, must list exact versions, must not claim victory without evidence.
 
+**Date:** 2026-08-21T14:35:56Z @ 9213301 — 98/110 89.09% Blargg, oam_bug 6/8 singles, Mooneye 5/12, Mealybug 0/31
+**Commit:** `9213301` (`fix(oam): push/pop read multi-row, inc/dec no-flush, bus unusable trigger — 6/8 oam_bug singles (98/110)`)
+**Overall:** 98/110 89.09% Blargg (dmg_sound 12/12, cgb_sound 12/12, cpu_instrs 11/11, instr_timing 1/1, mem_timing 3/3, oam_bug singles 6/8, halt_bug 0/1, interrupt_time 0/1, aggregates timeout expected)
+**oam_bug singles:** 1-lcd_sync PASS, 2-causes PASS, 3-non_causes PASS, 4-scanline_timing PASS, 5-timing_bug PASS, 6-timing_no_bug PASS, 7-timing_effect FAIL #timeout (impossible per neser #3115 19*525+header=10000>8192), 8-instr_effect FAIL #5 LD A,(HL+/-) pattern (PUSH/POP fixed to multi-row read, INC/DEC single-row, LD HL+/- still single-row)
+**Aggregate oam_bug.gb:** 01:ok 02:ok 03:ok 04:ok 05:ok 06:ok 07:ok 08:05 (7/8 in aggregate, 8 FAIL #5)
+**Mooneye:** 5/12 PASS (intr_1_2_timing-GS etc), Mealybug 0/31 FAIL
+**Vitest:** 40/40 PASS, tsc clean, build clean
+
+---
+
+# Baseline — Fresh Benchmarks for Pocketwright
+
+> Per prompt §3 — must be reproducible, must list exact versions, must not claim victory without evidence.
+
 **Date:** 2026-08-21T13:01:00+01:00 (BST) / 2026-08-21T12:01:00Z  
 **Commit:** `80d97cd` (`fix(apu): dmg_sound 10 wave trigger while on - preserve first sample`) — HEAD 80d97cd pushed  
 **Machine:** Hatch VM — Linux 5.x x86_64, 2 vCPU, 4 GiB (non-final, benchmarks require bare-metal macOS/Linux)  

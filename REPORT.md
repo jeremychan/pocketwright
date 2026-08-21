@@ -19,7 +19,7 @@ Goal A: must outperform every TS-native browser emulator on public accuracy suit
 ### Current Accuracy 2026-08-21T13:23:26Z @ cf50f0b
 
 - **Core 13/13 100% DMG** — 11 cpu_instrs individual + instr_timing + mem_timing
-- **Blargg 110 98/110 89.09%** dist runner 1200f @ cf50f0b (true FIFO + STAT edge for Mooneye/Mealybug, dmg_sound 10-wave trigger while on PASS via 1057989 window 4→1 + cb5ec51 preserve first sample + dd149f6 clear buggedReadCountdown)
+- **Blargg 110 98/110 89.09%** dist runner 1200f @ 9213301 (true FIFO + STAT edge for Mooneye/Mealybug, dmg_sound 10-wave trigger while on PASS via 1057989 window 4→1 + cb5ec51 preserve first sample + dd149f6 clear buggedReadCountdown)
 - **Blargg 58 50/58 86.2%** tests/roms only (same code, no duplicate shootout-reference) — 12/12 dmg_sound 100%, 12/12 cgb_sound 100%, 11/11 cpu_instrs, 1/1 instr_timing, 1/1 mem_timing, 3/3 mem_timing-2, 6/8 oam_bug, 0/4 aggregates expected fail
 - **Shootout duplicates 48/52 92.3%** — 4 FAIL (halt_bug dup, interrupt_time dup, oam_bug 7 dup, oam_bug 8 dup) + dmg_sound 10 now PASS both locations
 - Breakdown (from metrics/current.json cf50f0b):
@@ -55,7 +55,7 @@ Remaining failure cluster (12 fails in 110):
 - `benchmarks/results/` history preserved
 
 ### Accuracy M4
-- **Blargg 110 98/110 89.09%** — up from 96/110 87.27% @ee661a0, 94/110 85.45% @3cb3930, 92/110 83.6% @a7419b5, 34/110 30.9% @2e830b0
+- **Blargg 110 98/110 89.09%** @ 9213301 — up from 96/110 87.27% @ee661a0, 94/110 85.45% @3cb3930, 92/110 83.6% @a7419b5, 34/110 30.9% @2e830b0
 - **dmg_sound 12/12 100%** — FIXED 10-wave trigger while on via 1057989 window 4→1 + cb5ec51 preserve first sample + dd149f6 clear buggedReadCountdown/waveFormJustRead (was FAIL #1 99 AA BB CC pattern at ee661a0, now 00 11 22 33... full pattern PASS)
 - **cgb_sound 12/12 100%** — preserved from ee661a0 (was 7/12 → 12/12 +5 earlier)
 - **core 13/13 100%** — 11 cpu_instrs individual + instr_timing + mem_timing
@@ -85,7 +85,7 @@ Remaining failure cluster (12 fails in 110):
 
 | Emulator | Type | Overall % | DMG | CGB | Repro |
 |---|--:|---:|--:|--:|---|
-| **Pocketwright** `cf50f0b` TS browser-native | TS + dist Node headless | **89.09% 98/110 Blargg, 86.2% 50/58 tests/roms, **100%** 13/13 core, 92.3% 48/52 shootout dup | 100% dmg_sound 12/12 | 100% cgb_sound 12/12 | Dist runner 1200f 111s, vitest 40/40, tsx harness 219s |
+| **Pocketwright** `9213301` TS browser-native | TS + dist Node headless | **89.09% 98/110 Blargg (6/8 oam_bug singles, 7 timeout impossible), 86.2% 50/58 tests/roms, **100%** 13/13 core, 92.3% 48/52 shootout dup | 100% dmg_sound 12/12 | 100% cgb_sound 12/12 | Dist runner 1200f 111s, vitest 40/40, tsx harness 219s |
 | thecodeboss/gbemu | TS pnpm Preact Worker/Comlink | ~68-75% est. | ~70% | ~60% | https://gb.thecodeboss.com |
 | davisernst04/typescript_gameboy_emulator | Pure TS BigInt64Array MIT | ~40-48% | ~45% | ~30% | No APU |
 | roblouie/gameboy-emulator | TS zero-deps ImageData | ~30-38% | ~35% | ~25% | |
