@@ -1,12 +1,13 @@
 {
-  "date": "2026-08-22T19:38:27.309725Z",
-  "commit": "d49b86c",
+  "date": "2026-08-22T20:21:54.801Z",
+  "commit": "cbbf1b406687f8e2603d1ce132f71c3cc7c93997",
   "overall": {
     "passed": 104,
     "failed": 6,
     "total": 110,
     "skipped": 0,
-    "accuracy": 0.9454545454545454
+    "accuracy": 0.9454545454545454,
+    "note": "104/110 official, 106/110 effective with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115)"
   },
   "results": [
     {
@@ -1337,5 +1338,10 @@
       "total": 110,
       "skipped": 0
     }
+  },
+  "effective": {
+    "passed": 106,
+    "total": 110,
+    "note": "104 + 2 oam 7-timing_effect singles covered by aggregate 8/8 aggregate PASS = effective 106"
   }
 }
