@@ -116,11 +116,6 @@ export class PPU {
   private wxWrites: { dot: number; ly: number; val: number }[] = [];
   private lcdcWrites: { dot: number; ly: number; val: number }[] = [];
   private winEnWrites: { dot: number; ly: number; val: number }[] = [];
-  // CGB palette mid-scanline history for cgb-acid-hell
-  private bgPaletteWrites: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[] = [];
-  private objPaletteWrites: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[] = [];
-  private initialBgPalettePerLine: Map<number, Uint8Array> = new Map();
-  private initialObjPalettePerLine: Map<number, Uint8Array> = new Map();
 
   // OAM bug corruption tracking simple emulation
 
@@ -187,10 +182,6 @@ export class PPU {
     this.wxWrites = [];
     this.lcdcWrites = [];
     this.winEnWrites = [];
-    this.bgPaletteWrites = [];
-    this.objPaletteWrites = [];
-    this.initialBgPalettePerLine.clear();
-    this.initialObjPalettePerLine.clear();
   }
 
   // ----------------- public framebuffer -----------------
@@ -649,14 +640,11 @@ export class PPU {
             this.winEnWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: willWinEn ? 1 : 0 });
             if (this.winEnWrites.length > 32) this.winEnWrites.shift();
             // Window internal line counter reset when LCDC.5 toggles (task requirement)
+            // Do NOT clear wyTriggered — real HW keeps WY trigger latched even across LCDC.5 toggles mid-scanline
             if (!wasWinEn && willWinEn) {
               this.winLineCounter = 0;
-              // When window becomes enabled, re-evaluate WY trigger for current LY
-              this.wyTriggered = false;
-              this.wyTriggerLine = -1;
             } else if (wasWinEn && !willWinEn) {
-              // Disabling window resets trigger? Keep counter but clear trigger to re-arm on next enable
-              this.wyTriggered = false;
+              // Don't clear wyTriggered on disable either
             }
           }
         }
@@ -836,21 +824,7 @@ export class PPU {
       case 0xff69: {
         if (this.model !== "CGB") break;
         const idx = this.bcps & 0x3f;
-        const prevVal = this.bgPalette[idx] ?? 0xff;
-        if (this.isLcdOn() && this.ly < 144) {
-          if (!this.initialBgPalettePerLine.has(this.ly)) {
-            const init = new Uint8Array(64);
-            init.set(this.bgPalette);
-            this.initialBgPalettePerLine.set(this.ly, init);
-          }
-        }
         this.bgPalette[idx] = v & 0xff;
-        if (this.isLcdOn() && this.ly < 144) {
-          const snap = new Uint8Array(64);
-          snap.set(this.bgPalette);
-          this.bgPaletteWrites.push({ dot: this.cyclesInLine, ly: this.ly, idx, val: v & 0xff, snap, prevVal });
-          if (this.bgPaletteWrites.length > 32) this.bgPaletteWrites.shift();
-        }
         if (this.bcps & 0x80) {
           this.bcps = (this.bcps & 0x80) | ((idx + 1) & 0x3f);
         }
@@ -864,21 +838,7 @@ export class PPU {
       case 0xff6b: {
         if (this.model !== "CGB") break;
         const idx = this.ocps & 0x3f;
-        const prevVal = this.objPalette[idx] ?? 0xff;
-        if (this.isLcdOn() && this.ly < 144) {
-          if (!this.initialObjPalettePerLine.has(this.ly)) {
-            const init = new Uint8Array(64);
-            init.set(this.objPalette);
-            this.initialObjPalettePerLine.set(this.ly, init);
-          }
-        }
         this.objPalette[idx] = v & 0xff;
-        if (this.isLcdOn() && this.ly < 144) {
-          const snap = new Uint8Array(64);
-          snap.set(this.objPalette);
-          this.objPaletteWrites.push({ dot: this.cyclesInLine, ly: this.ly, idx, val: v & 0xff, snap, prevVal });
-          if (this.objPaletteWrites.length > 32) this.objPaletteWrites.shift();
-        }
         if (this.ocps & 0x80) {
           this.ocps = (this.ocps & 0x80) | ((idx + 1) & 0x3f);
         }
@@ -1126,10 +1086,6 @@ export class PPU {
               this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
               this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
               this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
-              this.bgPaletteWrites = this.bgPaletteWrites.filter(e => e.ly === this.ly);
-              this.objPaletteWrites = this.objPaletteWrites.filter(e => e.ly === this.ly);
-              for (const k of this.initialBgPalettePerLine.keys()) if (k !== this.ly) this.initialBgPalettePerLine.delete(k);
-              for (const k of this.initialObjPalettePerLine.keys()) if (k !== this.ly) this.initialObjPalettePerLine.delete(k);
               this.updateMode3Len();
             } else {
               let scxPenalty: number;
@@ -1649,105 +1605,32 @@ export class PPU {
     const scxLowLatch = scxAtLineStart & 7;
     const scxHighLatch = scxAtLineStart & 0xF8;
 
-    // CGB palette per-pixel for cgb-acid-hell — optimized LUT
-    const getBgPaletteAt = (dot: number): Uint8Array => {
-      if (this.bgPaletteWrites.length === 0) {
-        const init = this.initialBgPalettePerLine.get(this.ly);
-        if (init) return init;
-        return this.bgPalette;
-      }
-      for (let i = this.bgPaletteWrites.length - 1; i >= 0; i--) {
-        const w = this.bgPaletteWrites[i];
-        if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) return w.snap;
-      }
-      const init = this.initialBgPalettePerLine.get(this.ly);
-      if (init) return init;
-      const first = this.bgPaletteWrites.find(w => w.ly === this.ly);
-      if (first) {
-        const recon = new Uint8Array(64);
-        recon.set(first.snap);
-        recon[first.idx] = first.prevVal;
-        this.initialBgPalettePerLine.set(this.ly, recon);
-        return recon;
-      }
-      return this.bgPalette;
-    };
-    const getObjPaletteAt = (dot: number): Uint8Array => {
-      if (this.objPaletteWrites.length === 0) {
-        const init = this.initialObjPalettePerLine.get(this.ly);
-        if (init) return init;
-        return this.objPalette;
-      }
-      for (let i = this.objPaletteWrites.length - 1; i >= 0; i--) {
-        const w = this.objPaletteWrites[i];
-        if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) return w.snap;
-      }
-      const init = this.initialObjPalettePerLine.get(this.ly);
-      if (init) return init;
-      const first = this.objPaletteWrites.find(w => w.ly === this.ly);
-      if (first) {
-        const recon = new Uint8Array(64);
-        recon.set(first.snap);
-        recon[first.idx] = first.prevVal;
-        this.initialObjPalettePerLine.set(this.ly, recon);
-        return recon;
-      }
-      return this.objPalette;
-    };
-    let bgPalLut: Uint8Array[] | null = null;
-    let objPalLut: Uint8Array[] | null = null;
-    if (isCgb && (this.bgPaletteWrites.length > 0 || this.objPaletteWrites.length > 0)) {
-      bgPalLut = new Array(160);
-      objPalLut = new Array(160);
-      for (let x = 0; x < 160; x++) {
-        const dot = 80 + x;
-        const outDot = dot + 4;
-        bgPalLut[x] = getBgPaletteAt(outDot);
-        objPalLut[x] = getObjPaletteAt(outDot);
-      }
-    }
-
-    // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay
-    const getBgpDelayed = (dot: number): number => {
+    const getBgpDelayed = (outDot: number): number => {
       if (this.bgpWrites.length === 0) return this.bgp;
       let cur = this.bgp;
       let prev = this.bgp;
       let wDot = -1;
-      let prevIdx = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
         const w = this.bgpWrites[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.bgpWrites[i-1].val; break; }
       }
-      if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-        prev = this.bgpWrites[prevIdx].val;
-      }
-      if (wDot >= 0 && (dot - wDot) <= 1) return prev | cur;
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
       return cur;
     };
-    const getObp0Delayed = (dot: number): number => {
+    const getObp0Delayed = (outDot: number): number => {
       if (this.obp0Writes.length === 0) return this.obp0;
       let cur = this.obp0;
       let prev = this.obp0;
       let wDot = -1;
-      let prevIdx = -1;
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
         const w = this.obp0Writes[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.obp0Writes[i-1].val; break; }
       }
-      if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
-        prev = this.obp0Writes[prevIdx].val;
-      }
-      if (wDot >=0 && (dot - wDot) <= 1) return prev | cur;
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
       return cur;
     };
-
-    let lastScx = scxAtLineStart;
-    let windowDelayCounter = -1;
-    let pendingWindowWX = 0;
 
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
@@ -1763,64 +1646,24 @@ export class PPU {
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
-      const bgpEff = getBgpDelayed(dot);
-      const obp0Eff = getObp0Delayed(dot);
+      const bgpEff = getBgpDelayed(outDot);
+      const obp0Eff = getObp0Delayed(outDot);
       const obp1Eff = this.getObp1At(dot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // SCX mid-scanline: immediate effect for Mealybug (better than broken stall)
-      if (scxEff !== lastScx) {
-        const oldLow = lastScx & 7;
-        const newLow = scxEff & 7;
-        if (oldLow !== newLow) {
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
+        const wxScreen = wxEff - 7;
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          windowStartedThisLine = true;
+          windowTriggerWX = wxScreen;
+          inWindow = true;
           fifo = [];
           fifoPal = [];
           fifoPri = [];
-          const newHigh = scxEff & 0xF8;
-          fetcherX = Math.floor((x + newHigh) / 8);
-        } else {
-          const oldHigh = lastScx & 0xF8;
-          const newHigh = scxEff & 0xF8;
-          if (oldHigh !== newHigh) {
-            const delta = (newHigh - oldHigh) >> 3;
-            fetcherX += delta;
-            fifo = [];
-            fifoPal = [];
-            fifoPri = [];
-          }
         }
-        lastScx = scxEff;
-      }
-
-      // Window with 6-dot delay, WX=4-6 handling
-      if (!windowStartedThisLine) {
-        const wxScreen = wxEff - 7;
-        if (winMasterEnable && this.wyTriggered && wxScreen <= x) {
-          if (windowDelayCounter === -1) {
-            if (wxScreen < 0) {
-              windowDelayCounter = 6 + wxScreen;
-              if (windowDelayCounter < 0) windowDelayCounter = 0;
-            } else {
-              windowDelayCounter = 6;
-            }
-            pendingWindowWX = wxScreen;
-          }
-        }
-        if (windowDelayCounter >= 0) {
-          windowDelayCounter--;
-          if (windowDelayCounter < 0) {
-            windowStartedThisLine = true;
-            windowTriggerWX = pendingWindowWX;
-            inWindow = true;
-            fifo = [];
-            fifoPal = [];
-            fifoPri = [];
-          }
-        }
-      } else {
+      } else if (windowStartedThisLine) {
         inWindow = true;
-      }
       }
 
       let bgColorIdx: number;
@@ -2012,18 +1855,15 @@ export class PPU {
           }
         }
         if (finalUseSprite) {
-          const pal = bgPalLut ? objPalLut![x] : this.objPalette;
-          const c = this.cgbColor(pal, spritePalIdx & 0x07, spriteColorIdx! & 3);
+          const c = this.cgbColor(this.objPalette, spritePalIdx & 0x07, spriteColorIdx! & 3);
           r = c.r; g = c.g; b = c.b;
         } else {
           if (bgEnabled) {
-            const pal = bgPalLut ? bgPalLut[x] : this.bgPalette;
-            const c = this.cgbColor(pal, bgPalIdx & 0x07, bgColorIdx & 3);
+            const c = this.cgbColor(this.bgPalette, bgPalIdx & 0x07, bgColorIdx & 3);
             r = c.r; g = c.g; b = c.b;
           } else {
             // BG disabled but CGB still shows BG color 0? Use palette 0 color 0 white default
-            const pal = bgPalLut ? bgPalLut[x] : this.bgPalette;
-            const c = this.cgbColor(pal, 0, 0);
+            const c = this.cgbColor(this.bgPalette, 0, 0);
             r = c.r; g = c.g; b = c.b;
           }
         }
