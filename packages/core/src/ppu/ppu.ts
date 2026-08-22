@@ -1193,7 +1193,6 @@ export class PPU {
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
-    const isCgb = this.model === "CGB";
 
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
@@ -1208,136 +1207,69 @@ export class PPU {
     }
     sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
 
-    // FIFO with CGB palette/priority tracking
+    // BG FIFO + window direct (dmg-acid2 fix - no 6-dot visible gap)
     let fifo: number[] = [];
-    let fifoPal: number[] = []; // CGB bg palette index 0-7
-    let fifoPri: boolean[] = []; // CGB bg priority flag
     let fetcherX = 0;
     let windowPixelsDrawn = 0;
-    let winDelay = 0;
-    let prevInWindow = false;
-    let inWindowPhase = false;
-    let winTileX = 0;
+    let windowStartedThisLine = false;
+    let windowTriggerWX = 0;
+    let inWindow = false;
 
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
-      const bgEnabled = bgEnabledDMG || isCgb;
+      const bgEnabled = bgEnabledDMG || this.model === "CGB";
       const objEnabled = (lcdcEff & LCDC_OBJ_ENABLE) !== 0;
       const tileDataUnsigned = (lcdcEff & LCDC_TILE_DATA) !== 0;
       const bgMapBase = (lcdcEff & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
-      const scxEffFull = this.getScxAt(dot);
-      const scxEff = scxEffFull;
-      const scxHigh = scxEffFull & 0xF8;
+      const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
       const bgpEff = this.getBgpAt(dot);
       const obp0Eff = this.getObp0At(dot);
       const obp1Eff = this.getObp1At(dot);
-      const wyEff = this.getWyAt(dot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      let inWindow = false;
-      let winXpos = -1;
-      if (winMasterEnable && this.wyTriggered) {
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
-        if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-          if (!prevInWindow && winDelay === 0) {
-            if (wxScreen < 0) {
-              const elapsed = x - wxScreen;
-              const remaining = 6 - elapsed;
-              winDelay = remaining > 0 ? remaining : 0;
-            } else {
-              winDelay = 6;
-            }
-          }
-          if (winDelay > 0) {
-            winDelay--;
-            inWindow = false;
-          } else {
-            inWindow = true;
-            winXpos = x - wxScreen;
-            windowPixelsDrawn++;
-            if (!inWindowPhase) {
-              inWindowPhase = true;
-              fifo = [];
-              fifoPal = [];
-              fifoPri = [];
-              winTileX = 0;
-              fetcherX = 0;
-            }
-          }
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          windowStartedThisLine = true;
+          windowTriggerWX = wxScreen;
+          inWindow = true;
+          fifo = [];
         }
-      }
-
-      prevInWindow = inWindow || (winDelay > 0 && winMasterEnable && this.wyTriggered && (wxEff - 7) <= x);
-
-      if (inWindowPhase && !inWindow && winDelay === 0) {
-        inWindowPhase = false;
-        fifo = [];
-        fifoPal = [];
-        fifoPri = [];
-        fetcherX = Math.floor((scxEff + x) / 8) + 1;
+      } else if (windowStartedThisLine) {
+        inWindow = true;
       }
 
       let bgColorIdx: number;
-      let bgPalIdx = 0;
-      let bgPri = false;
 
       if (inWindow) {
-        if (fifo.length === 0) {
-          const tileY = this.winLineCounter;
-          const mapY = (tileY >> 3) & 31;
-          const mapX = (winTileX) & 31;
-          const mapAddr = winMapBase + mapY * 32 + mapX;
-          const mapOffset = mapAddr - 0x8000;
-          const tileIdxRaw = this.readVramBank(mapOffset, 0);
-          const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
-          const palIdx = attr & 0x07;
-          const bank = (attr >> 3) & 1;
-          const hflip = (attr & 0x20) !== 0;
-          const vflip = (attr & 0x40) !== 0;
-          const pri = (attr & 0x80) !== 0;
-          let row = tileY & 7;
-          if (vflip) row = 7 - row;
-          for (let col = 0; col < 8; col++) {
-            const colEff = hflip ? 7 - col : col;
-            const pix = this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, row, colEff, isCgb ? bank : 0);
-            fifo.push(pix);
-            if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
-          }
-          winTileX++;
-        }
-        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
-        if (isCgb) {
-          bgPalIdx = fifoPal.length > 0 ? fifoPal.shift()! : 0;
-          bgPri = fifoPri.length > 0 ? fifoPri.shift()! : false;
-        }
+        let winX = x - windowTriggerWX;
+        if (winX < 0) winX = 0;
+        const tileY = this.winLineCounter;
+        const mapY = (tileY >> 3) & 31;
+        const mapX = (Math.floor(winX / 8)) & 31;
+        const mapAddr = winMapBase + mapY * 32 + mapX;
+        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+        const colInTile = winX & 7;
+        bgColorIdx = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, colInTile);
+        windowPixelsDrawn++;
       } else if (bgEnabled) {
         while (fifo.length <= 8) {
           const mapY = (scyEff + ly) & 0xff;
-          const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
+          const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
           const mapRow = (mapY >> 3) & 31;
           const mapAddr = bgMapBase + mapRow * 32 + tileCol;
-          const mapOffset = mapAddr - 0x8000;
-          const tileIdxRaw = this.readVramBank(mapOffset, 0);
-          const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
-          const palIdx = attr & 0x07;
-          const bank = (attr >> 3) & 1;
-          const hflip = (attr & 0x20) !== 0;
-          const vflip = (attr & 0x40) !== 0;
-          const pri = (attr & 0x80) !== 0;
-          let rowInTile = mapY & 7;
-          if (vflip) rowInTile = 7 - rowInTile;
+          const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+          const rowInTile = mapY & 7;
           for (let col = 0; col < 8; col++) {
-            const colEff = hflip ? 7 - col : col;
-            const pix = this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, isCgb ? bank : 0);
+            const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, col);
             fifo.push(pix);
-            if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
           }
           fetcherX++;
           if (fetcherX > 40) break;
@@ -1348,47 +1280,30 @@ export class PPU {
           const discard = scxEff & 7;
           for (let d = 0; d < discard; d++) {
             if (fifo.length > 0) fifo.shift();
-            if (isCgb && fifoPal.length > 0) { fifoPal.shift(); fifoPri.shift(); }
           }
           if (fifo.length <= 8) {
             const mapY = (scyEff + ly) & 0xff;
-            const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
+            const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
             const mapRow = (mapY >> 3) & 31;
             const mapAddr = bgMapBase + mapRow * 32 + tileCol;
-            const mapOffset = mapAddr - 0x8000;
-            const tileIdxRaw = this.readVramBank(mapOffset, 0);
-            const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
-            const palIdx = attr & 0x07;
-            const bank = (attr >> 3) & 1;
-            const hflip = (attr & 0x20) !== 0;
-            const vflip = (attr & 0x40) !== 0;
-            const pri = (attr & 0x80) !== 0;
-            let rowInTile = mapY & 7;
-            if (vflip) rowInTile = 7 - rowInTile;
+            const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+            const rowInTile = mapY & 7;
             for (let col = 0; col < 8; col++) {
-              const colEff = hflip ? 7 - col : col;
-              const pix = this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, isCgb ? bank : 0);
+              const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, col);
               fifo.push(pix);
-              if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
             }
             fetcherX++;
           }
         }
 
         bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
-        if (isCgb) {
-          bgPalIdx = fifoPal.length > 0 ? fifoPal.shift()! : 0;
-          bgPri = fifoPri.length > 0 ? fifoPri.shift()! : false;
-        }
       } else {
         bgColorIdx = 0;
-        bgPalIdx = 0;
-        bgPri = false;
-        if (fifo.length > 0) { fifo = []; fifoPal = []; fifoPri = []; }
+        if (fifo.length > 0) fifo = [];
       }
 
       let spriteColorIdx: number | null = null;
-      let spritePalIdx = 0;
+      let spritePalette = 0;
       let spriteBehind = false;
 
       if (objEnabled) {
@@ -1409,17 +1324,11 @@ export class PPU {
           }
           const colInTile = x - sp.x;
           const col = xFlip ? 7 - colInTile : colInTile;
-          const bank = isCgb ? (flags >> 3) & 1 : 0;
-          const pix = this.fetchTilePixelDirectBank(tile, line, col, bank);
+          const pix = this.fetchTilePixelDirect(tile, line, col);
           if (pix === 0) continue;
           spriteColorIdx = pix;
-          if (isCgb) {
-            spritePalIdx = flags & 0x07;
-            spriteBehind = (flags & 0x80) !== 0;
-          } else {
-            spritePalIdx = (flags & 0x10) ? 1 : 0;
-            spriteBehind = (flags & 0x80) !== 0;
-          }
+          spriteBehind = (flags & 0x80) !== 0;
+          spritePalette = (flags & 0x10) ? 1 : 0;
           break;
         }
       }
@@ -1431,71 +1340,28 @@ export class PPU {
           useSprite = true;
           finalIdx = spriteColorIdx;
         } else {
-          if (isCgb) {
-            useSprite = true;
-            finalIdx = spriteColorIdx;
-          } else {
-            if (spriteBehind && bgColorIdx !== 0) {
-              useSprite = false;
-              finalIdx = bgColorIdx;
-            } else {
-              useSprite = true;
-              finalIdx = spriteColorIdx;
-            }
-          }
-        }
-      }
-
-      let r=0,g=0,b=0;
-      if (isCgb) {
-        let hasSprite = spriteColorIdx !== null;
-        let bgHasPri = bgPri && bgColorIdx !== 0;
-        let lcdc0 = (lcdcEff & 0x01) !== 0;
-        let finalUseSprite = false;
-        if (hasSprite) {
-          if (!lcdc0) {
-            finalUseSprite = true;
-          } else if (bgHasPri) {
-            finalUseSprite = false;
-          } else {
-            if (spriteBehind) {
-              if (bgColorIdx === 0) finalUseSprite = true;
-              else finalUseSprite = false;
-            } else {
-              finalUseSprite = true;
-            }
-          }
-        }
-        if (finalUseSprite) {
-          const c = this.cgbColor(this.objPalette, spritePalIdx & 0x07, spriteColorIdx! & 3);
-          r=c.r; g=c.g; b=c.b;
-          useSprite = true;
-          finalIdx = spriteColorIdx!;
-        } else {
-          if (bgEnabled) {
-            const c = this.cgbColor(this.bgPalette, bgPalIdx & 0x07, bgColorIdx & 3);
-            r=c.r; g=c.g; b=c.b;
+          if (spriteBehind && bgColorIdx !== 0) {
             useSprite = false;
             finalIdx = bgColorIdx;
           } else {
-            r=g=b=0xff;
+            useSprite = true;
+            finalIdx = spriteColorIdx;
           }
         }
+      }
+
+      let shade = 0;
+      if (useSprite) {
+        const pal = spritePalette === 0 ? obp0Eff : obp1Eff;
+        shade = this.paletteShade(pal, finalIdx & 3);
       } else {
-        let shade = 0;
-        if (useSprite) {
-          const pal = spritePalIdx === 0 ? obp0Eff : obp1Eff;
-          shade = this.paletteShade(pal, finalIdx & 3);
-        } else {
-          shade = this.paletteShade(bgpEff, finalIdx & 3);
-        }
-        r=g=b=shade;
+        shade = this.paletteShade(bgpEff, finalIdx & 3);
       }
 
       const off = (ly * FB_W + x) * 4;
-      fb[off] = r;
-      fb[off + 1] = g;
-      fb[off + 2] = b;
+      fb[off] = shade;
+      fb[off + 1] = shade;
+      fb[off + 2] = shade;
       fb[off + 3] = 0xff;
     }
 
@@ -1504,61 +1370,6 @@ export class PPU {
     }
   }
 
-  private cgbColor(paletteBytes: Uint8Array, palIdx: number, colorIdx: number): {r:number,g:number,b:number} {
-    const base = palIdx*8 + colorIdx*2;
-    const lo = paletteBytes[base] ?? 0;
-    const hi = paletteBytes[base+1] ?? 0;
-    const rgb555 = lo | (hi<<8);
-    const r5 = rgb555 & 0x1f;
-    const g5 = (rgb555>>5) & 0x1f;
-    const b5 = (rgb555>>10) & 0x1f;
-    // Reference formula from cgb-acid2 README: (r<<3)|(r>>2)
-    const r = (r5<<3)|(r5>>2);
-    const g = (g5<<3)|(g5>>2);
-    const b = (b5<<3)|(b5>>2);
-    return {r,g,b};
-  }
-
-  private readVramBank(offset: number, bank: number): number {
-    const idx = (offset & 0x1fff) + (bank & 1) * 0x2000;
-    if (idx >= this.vram.length) return 0xff;
-    return this.vram[idx];
-  }
-
-  private readVramBank1(offset: number): number {
-    const idx = 0x2000 + (offset & 0x1fff);
-    if (idx >= this.vram.length) return 0xff;
-    return this.vram[idx];
-  }
-
-  private fetchTilePixelBank(tileIdxRaw: number, unsigned: boolean, row: number, col: number, bank: number): number {
-    let tileAddrBase: number;
-    if (unsigned) {
-      tileAddrBase = tileIdxRaw * 16;
-    } else {
-      const signed = (tileIdxRaw << 24) >> 24;
-      tileAddrBase = 0x1000 + signed * 16;
-    }
-    const base = tileAddrBase & 0x1fff;
-    const off = base + row * 2;
-    const low = this.readVramBank(off, bank);
-    const high = this.readVramBank(off + 1, bank);
-    const bit = 7 - col;
-    const loBit = (low >> bit) & 1;
-    const hiBit = (high >> bit) & 1;
-    return (hiBit << 1) | loBit;
-  }
-
-  private fetchTilePixelDirectBank(tileNum: number, row: number, col: number, bank: number): number {
-    const base = (tileNum * 16) & 0x1fff;
-    const off = base + row * 2;
-    const low = this.readVramBank(off, bank);
-    const high = this.readVramBank(off + 1, bank);
-    const bit = 7 - col;
-    const loBit = (low >> bit) & 1;
-    const hiBit = (high >> bit) & 1;
-    return (hiBit << 1) | loBit;
-  }
 
 
   private paletteShade(pal: number, colorIdx: number): number {
