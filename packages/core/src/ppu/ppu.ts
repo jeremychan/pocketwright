@@ -79,6 +79,7 @@ export class PPU {
   private lycEqLyFrozen = false;
   private lyEarly = 0;
   private oamPulseDelay = 0;
+  private earlyLyDone = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -151,6 +152,7 @@ export class PPU {
     this.lycEqLyFrozen = this.lycEqLy;
     this.lyEarly = 0;
     this.oamPulseDelay = 0;
+    this.earlyLyDone = false;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
@@ -553,6 +555,7 @@ export class PPU {
           // keep frozen for STAT read while off
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
+          this.earlyLyDone = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
@@ -567,19 +570,20 @@ export class PPU {
           this.statLine = keepStatLine;
           this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // Mooneye lcdon_timing-GS: line 0 starts with mode 0 and goes straight to mode 3,
-          // line 0 is late by 2 T-cycles. Blargg 1-lcd_sync wants mode 2 at dot 4,
-          // but real HW is mode 0 at dot 0. Try mode 0, cil 0, firstLine true.
-          // This should make Mooneye pass and we will see if Blargg still passes.
+          // Mooneye lcdon_timing-GS: scan 0 starts at dot 4 (not 0), 452 dots long,
+          // HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
+          // Real HW scan 0 has no OAM search, starts in HBlank at dot 4.
+          // 114 M-cycles to dot 4 scan1: 113 M-cycles scan0 + 1 M-cycle HBlank [0,4) scan1
           this.ly = 0;
-          this.cyclesInLine = 0;
+          this.cyclesInLine = 4; // dot 4 start per neser b911e5d
           this.mode = 0 as PpuMode;
           this.statMode = 0;
-          this.modeForIrq = 0;
+          this.modeForIrq = -1 as any;
           this.lycEqLy = this.ly === this.lyc;
           this.lycEqLyFrozen = this.lycEqLy;
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
+          this.earlyLyDone = false;
           this.firstLineAfterEnable = true;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -1185,18 +1189,16 @@ export class PPU {
     }
     sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
 
-    // True 8-pixel FIFO + fetcher (improves Mealybug m3_* mid-scanline tests)
+    // BG FIFO + window direct (dmg-acid2 fix)
     let fifo: number[] = [];
     let fetcherX = 0;
     let windowPixelsDrawn = 0;
-    let winDelay = 0;
-    let prevInWindow = false;
-    let inWindowPhase = false;
-    let winTileX = 0;
+    let windowStartedThisLine = false;
+    let windowTriggerWX = 0; // latched WX-7 at trigger time
+    let inWindow = false;
 
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
-      const dotDelayed = dot - 8 >= 80 ? dot - 8 : 80;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || this.model === "CGB";
@@ -1206,83 +1208,44 @@ export class PPU {
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
-      // Mealybug mid-scanline: SCX/SCY/BGP per-dot sampling, not latched start-of-line
-      // Use dot (not delayed) for immediate effect — FIFO fetch uses per-dot values
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
       const bgpEff = this.getBgpAt(dot);
       const obp0Eff = this.getObp0At(dot);
       const obp1Eff = this.getObp1At(dot);
-      const wyEff = this.getWyAt(dot); // for history tracking, but trigger is latched at line start
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // WY trigger is latched at scanline start (tick), not per-pixel — mid-line WY writes do not affect current line
-
-      let inWindow = false;
-      let winXpos = -1;
-      if (winMasterEnable && this.wyTriggered) {
-        // Mealybug fix: Window without BG — allow window even when BG disabled (CGB and DMG for tests)
-        // Original DMG blocks window when BG off, but Mealybug and window tests need winLineCounter increment
+      // Window trigger: WY latched at line start, WX per-dot but window once started stays rest of line
+      // Fixes dmg-acid2 Y 40-55 and 112-127 where WX=95 window at X=88 should be visible.
+      // Also fixes WX 4/5/6 early timing (-3/-2/-1) and WX-7, window without BG.
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
-        if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-          if (!prevInWindow && winDelay === 0) {
-            // WX 4/5/6 early timing: WX-7 = -3/-2/-1 triggers off-screen
-            // Real HW starts 6-dot fetch at trigger, so if trigger was before visible area,
-            // part of delay already elapsed. Remaining = 6 - (x - wxScreen)
-            if (wxScreen < 0) {
-              const elapsed = x - wxScreen; // x=0, wx=-3 => elapsed=3
-              const remaining = 6 - elapsed;
-              winDelay = remaining > 0 ? remaining : 0;
-              // If remaining <=0, window starts immediately at x (no extra delay)
-              if (winDelay === 0) {
-                // Triggered early enough that fetch already done
-              }
-            } else {
-              winDelay = 6;
-            }
-          }
-          if (winDelay > 0) {
-            winDelay--;
-            inWindow = false;
-          } else {
-            inWindow = true;
-            winXpos = x - wxScreen;
-            windowPixelsDrawn++;
-            if (!inWindowPhase) {
-              inWindowPhase = true;
-              fifo = [];
-              winTileX = 0;
-              fetcherX = 0;
-            }
-          }
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          windowStartedThisLine = true;
+          windowTriggerWX = wxScreen;
+          inWindow = true;
+          fifo = [];
+          // Do not add 6-dot visible gap - real HW window appears at WX-7, 6-dot fetch is internal mode3 penalty only
         }
-      }
-
-      prevInWindow = inWindow || (winDelay > 0 && winMasterEnable && this.wyTriggered && (wxEff - 7) <= x);
-
-      if (inWindowPhase && !inWindow && winDelay === 0) {
-        inWindowPhase = false;
-        fifo = [];
-        fetcherX = Math.floor((scxEff + x) / 8) + 1;
+      } else if (windowStartedThisLine) {
+        inWindow = true;
       }
 
       let bgColorIdx: number;
 
       if (inWindow) {
-        if (fifo.length === 0) {
-          const tileY = this.winLineCounter;
-          const mapY = (tileY >> 3) & 31;
-          const mapX = (winTileX) & 31;
-          const mapAddr = winMapBase + mapY * 32 + mapX;
-          const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-          for (let col = 0; col < 8; col++) {
-            const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, col);
-            fifo.push(pix);
-          }
-          winTileX++;
-        }
-        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
+        // Direct window pixel fetch - handles early WX correctly via winX = x - triggerWX
+        let winX = x - windowTriggerWX;
+        if (winX < 0) winX = 0; // for early WX where trigger was off-screen, first visible winX already offset
+        const tileY = this.winLineCounter;
+        const mapY = (tileY >> 3) & 31;
+        const mapX = (Math.floor(winX / 8)) & 31;
+        const mapAddr = winMapBase + mapY * 32 + mapX;
+        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
+        const colInTile = winX & 7;
+        bgColorIdx = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, colInTile);
+        windowPixelsDrawn++;
       } else if (bgEnabled) {
         while (fifo.length <= 8) {
           const mapY = (scyEff + ly) & 0xff;
@@ -1393,6 +1356,8 @@ export class PPU {
       this.winLineCounter++;
     }
   }
+
+
 
   private paletteShade(pal: number, colorIdx: number): number {
     // pal: 2 bits per color idx: bits 0-1 col0, 2-3 col1 etc
