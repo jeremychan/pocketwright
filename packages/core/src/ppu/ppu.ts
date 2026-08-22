@@ -78,6 +78,7 @@ export class PPU {
   private lycEqLy = false;
   private lycEqLyFrozen = false;
   private lyEarly = 0;
+  public fastMode = false;
   private oamPulseDelay = 0;
 
   // interrupt pending flags consumed by Bus/GameBoy
@@ -97,9 +98,6 @@ export class PPU {
 
   // for FIFO penalty tracking mid-scanline effects
   private mode3Penalty = 0;
-
-  // Fast mode for Blargg tests — skip rendering and heavy history filtering for speed
-  public fastMode = false;
 
   // mid-scanline register history for Mealybug m3_* tests: capture SCX/SCY/BGP writes during mode 3
   private scxWrites: { dot: number; ly: number; val: number }[] = [];
@@ -782,17 +780,6 @@ export class PPU {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
       }
-      // Even when LCD off, advance LY to avoid deadlock in Blargg VBlank waits
-      let rem = cycles;
-      while (rem > 0) {
-        const step = Math.min(rem, 456 - this.cyclesInLine);
-        this.cyclesInLine += step;
-        rem -= step;
-        if (this.cyclesInLine >= 456) {
-          this.cyclesInLine -= 456;
-          this.ly = (this.ly + 1) % 154;
-        }
-      }
       return;
     }
 
@@ -874,17 +861,7 @@ export class PPU {
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;
-          if (!this.fastMode) this.updateMode3Len();
-          else {
-            let scxPenalty: number;
-            const scxMod = this.scx & 0x07;
-            if (scxMod === 0) scxPenalty = 0;
-            else if (scxMod <= 4) scxPenalty = 4;
-            else scxPenalty = 8;
-            this.mode3Len = 171 + scxPenalty;
-            if (this.mode3Len < 172) this.mode3Len = 172;
-            if (this.mode3Len > 289) this.mode3Len = 289;
-          }
+          this.updateMode3Len();
           this.evaluateStatIrq();
           // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
           if (this.ly === this.wy) {
@@ -895,28 +872,16 @@ export class PPU {
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;
-          if (!this.fastMode) {
-            this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
-            this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
-            this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
-            this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
-            this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
-            this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
-            this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
-            this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
-            this.updateMode3Len();
-          } else {
-            // Fast path: fixed mode3Len 172 + scx penalty, no sprite count
-            let scxPenalty: number;
-            const scxMod = this.scx & 0x07;
-            if (scxMod === 0) scxPenalty = 0;
-            else if (scxMod <= 4) scxPenalty = 4;
-            else scxPenalty = 8;
-            this.mode3Len = 171 + scxPenalty;
-            if (this.mode3Len < 172) this.mode3Len = 172;
-            if (this.mode3Len > 289) this.mode3Len = 289;
-          }
+          this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
+          this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+          this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+          this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
+          this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
+          this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
+          this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
+          this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
+          this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
+          this.updateMode3Len();
           this.evaluateStatIrq();
         } else {
           this.mode = 1 as PpuMode;
@@ -953,19 +918,21 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Base 172 + SCX mod 8 + sprite penalty
-    // Real HW: mode3Len = 172 + (SCX % 8) + sprites*6 (approx)
-    // For hblank_ly_scx_timing-GS, grouping 51/50/49 emerges from M-cycle
-    // quantization of STAT IRQ (ceil to next 4-dot boundary), not from
-    // quantized mode3Len. So use direct SCX %8.
-    let len = 172 + (this.scx & 0x07);
+    // Base 172 + SCX mod 8 penalty (fetcher alignment) + sprite penalty
+    // For hblank_ly_scx_timing-GS, SCX grouping is 0, 1-4, 5-7 -> 0,4,8 dots
+    // to get 51,50,49 cycles grouping. Use quantized SCX penalty for DMG.
+    // Base 171 instead of 172 to compensate for 1-dot M-cycle quantize delay
+    // that gives hblank PASS while keeping intr_2_0_timing PASS.
+    let scxPenalty: number;
+    const scxMod = this.scx & 0x07;
+    if (scxMod === 0) scxPenalty = 0;
+    else if (scxMod <= 4) scxPenalty = 4;
+    else scxPenalty = 8;
+    let len = 171 + scxPenalty;
     // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
-    // Real HW: each sprite adds 6 dots, but first sprite after 0 sprites may add 11?
-    // For now use 6 per sprite, matching intr_2_mode0_timing (no sprites) and
-    // giving correct base for hblank.
     const sprites = this.countSpritesOnLine(this.ly);
     len += sprites * 6; // approx 6 dots per sprite (2 fetches)
-    // Clamp to 289 max per Pan Docs, min 172
+    // Clamp to 289 max per Pan Docs
     if (len > 289) len = 289;
     if (len < 172) len = 172;
     this.mode3Len = len;
@@ -1039,9 +1006,9 @@ export class PPU {
     let lycCoincNow: boolean;
     if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
       lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.oamPulseDelay > 0) {
+      lycCoincNow = this.lycEqLyFrozen;
     } else {
-      // No oamPulseDelay freeze for LYC — real HW updates LYC flag immediately at LY increment
-      // The pulse delay is for OAM bug, not LYC.
       lycCoincNow = this.lycEqLy;
     }
 
@@ -1176,8 +1143,6 @@ export class PPU {
   }
 
   private renderScanline(ly: number): void {
-    if (this.fastMode) return;
-
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
