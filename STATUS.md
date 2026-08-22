@@ -1,7 +1,7 @@
-# Pocketwright Status — 101/110 91.82% Blargg @ac1676c 2026-08-22 06:16 BST
+# Pocketwright Status — 101/110 91.82% Blargg @ac1676c 2026-08-22 06:16 BST — Mooneye 6/12 verified (vblank_stat_intr-GS +5 baseline)
 
 ## Phase
-M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 7/12 (up from 5/12, STAT blocking + LYC onoff + LCD off freeze LY) — M5 IN_PROGRESS Mealybug 0/31 (WY latch fix, true FIFO infra retained, SCX %8 stall pending)
+M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 6/12 verified (up from 5/12, +vblank_stat_intr-GS @8b23230 LCD off freeze; STAT blocking + LYC onoff still TIMEOUT) — M5 IN_PROGRESS Mealybug 0/31 (WY latch fix, true FIFO infra retained, SCX %8 stall pending)
 
 ## Current Commit
 - Repo: `jeremychan/pocketwright` — HEAD = ac1676c `chore(metrics): fix inflated 108/110 → true 101/110`
@@ -64,7 +64,7 @@ M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both 
 - **M1 DONE** — CPU complete flags/timing/EI delay/DI/HALT bug/STOP/invalid, Bus echo, Timer DIV/TIMA edge-based glitches — 100% core 13/13, 29/29 dual
 - **M2 DONE** — PPU LCD modes/FIFO/STAT/LY basic, DMA, APU 4ch frame seq, MBC1/2/3/5/RTC, true CGB BCPS/BCPD/WRAM/VRAM/HDMA/GDMA — dmg_sound 12/12 100%, cgb_sound 12/12 100%, oam_bug 6/8→7/8+8/8
 - **M3 ACHIEVED** — Best Browser-native Goal A 100/110 90.91% target exceeded 101/110 91.82% actual, beats TS peers thecodeboss ~68-75% est, davisernst04 ~40-48%, roblouie ~30-38% — Blargg suite DMG+CGB overall
-- **M4 IN_PROGRESS** — Mooneye STAT/LCDON 5/12 PASS (intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing PASS; 7 FAIL: hblank_ly_scx_timing-GS, intr_2_mode0_timing_sprites, lcdon_timing-GS, lcdon_write_timing-GS, stat_irq_blocking, stat_lyc_onoff, vblank_stat_intr-GS) — need STAT edge IRQ prevStatLine vs curStatLine, LCDON write mid-scanline mode reset
+- **M4 IN_PROGRESS** — Mooneye 6/12 verified 2026-08-22 06:20 BST (intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing, vblank_stat_intr-GS PASS; 6 FAIL: hblank_ly_scx_timing-GS, intr_2_mode0_timing_sprites, lcdon_timing-GS, lcdon_write_timing-GS, stat_irq_blocking, stat_lyc_onoff TIMEOUT) — true 6/12 not 7/12, STAT blocking + LYC onoff still TIMEOUT despite LCD off freeze @8b23230, need STAT edge prev/cur + LCDON mid-scanline reset
 - **M5 pending** — Mealybug FIFO 0/31 honest, need true pixel FIFO with 8-pixel fetcher, SCX low 3 bits stall (mode3Len 12+SCX%8), WX 4/5/6 window timing (WX-7, 6-dot delay, WX=4 early), window without BG (LCDC.0=0 WIN still drawn), BGP/SCX/SCY mid-scanline sampling — expected hash 26c4f6d87ad7d506 vs got 6b72023457fec588
 
 ## Anti-cheat
