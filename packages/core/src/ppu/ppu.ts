@@ -1698,7 +1698,6 @@ export class PPU {
     let fifo: number[] = [];
     let fifoPal: number[] = [];
     let fifoPri: boolean[] = [];
-    let fetcherX = 0;
     let windowPixelsDrawn = 0;
     let windowStartedThisLine = false;
     let windowTriggerWX = 0;
