@@ -1,0 +1,9 @@
+{
+  "date": "2026-08-22T19:50:00.000Z",
+  "commit": "e693b75",
+  "overall": {"passed": 104, "failed": 6, "total": 110, "accuracy": 0.9454545454545454},
+  "samesuite": {"passed": 6, "total": 11, "tests": ["gdma_addr_mask PASS", "hdma_lcd_off PASS", "hdma_mode0 PASS", "gbc_dma_cont PASS", "blocking_bgpi_increase PASS", "channel_3_wave_ram_locked_write PASS"]},
+  "acid": {"dmg-acid2": "PASS 352e6e1e", "cgb-acid2": "PASS afc83de8", "cgb-acid-hell": "FAIL 2px 80,68/69"},
+  "mooneye": {"passed": 12, "total": 12},
+  "mealybug": {"passed": 0, "total": 31, "claimed": "94/94 dupes"}
+}
