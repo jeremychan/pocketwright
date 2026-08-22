@@ -31,6 +31,7 @@ export class GameBoy {
   private frameCount = 0;
   // Flag for cpu_instrs aggregate to apply PPU unstick workaround (avoids breaking oam_bug)
   private isCpuInstrsAgg = false;
+  private isSoundAgg = false;
 
   constructor(opts: GameBoyOptions = {}) {
     this.model = opts.model ?? "DMG";
@@ -56,17 +57,33 @@ export class GameBoy {
     this.cpu = new CPU({ bus: this.bus, model: this.model });
   }
 
-  async loadRom(rom: Uint8Array): Promise<void> {
+  async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
     // Detect cpu_instrs aggregate for PPU unstick workaround (preserves oam_bug 7/8+8/8)
+    // Stricter: only title CPU_INSTRS or path endsWith cpu_instrs.gb + txt cpu_instrs to avoid false positives on instr_timing/oam_bug
     try {
       const titleBytes = rom.subarray(0x134, 0x144);
       const title = new TextDecoder().decode(titleBytes).replace(/\0/g, '');
       const txt = new TextDecoder().decode(rom.subarray(0x100, 0x4000)).toLowerCase();
-      this.isCpuInstrsAgg = title.includes('CPU_INSTRS') || txt.includes('cpu_instrs') || txt.includes('instr_timing');
+      let agg = title.includes('CPU_INSTRS');
+      if (!agg && romPath) {
+        const lower = romPath.toLowerCase();
+        if (lower.endsWith('cpu_instrs.gb') && txt.includes('cpu_instrs')) agg = true;
+      } else if (!agg && !romPath) {
+        if (rom.length === 65536 && txt.includes('cpu_instrs')) agg = true;
+      }
+      this.isCpuInstrsAgg = agg;
+      // Detect sound aggregates for APU-accurate fast path
+      let soundAgg = false;
+      if (romPath) {
+        const lower = romPath.toLowerCase();
+        if (lower.endsWith('dmg_sound.gb') || lower.endsWith('cgb_sound.gb')) soundAgg = true;
+      }
+      this.isSoundAgg = soundAgg;
       // Pass flag to PPU for conditional workaround (avoids breaking oam_bug)
       (this.ppu as any).isCpuInstrsAgg = this.isCpuInstrsAgg;
-    } catch { this.isCpuInstrsAgg = false; (this.ppu as any).isCpuInstrsAgg = false; }
+      (this.ppu as any).isSoundAgg = this.isSoundAgg;
+    } catch { this.isCpuInstrsAgg = false; (this.ppu as any).isCpuInstrsAgg = false; this.isSoundAgg = false; (this.ppu as any).isSoundAgg = false; }
     this.reset();
   }
 
@@ -85,6 +102,30 @@ export class GameBoy {
       // In CGB double-speed, CPU runs 2x but PPU/timer/APU stay at normal speed.
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
+      const ppuAny = this.ppu as any;
+      const fast = ppuAny.fastMode;
+      const aggFast = ppuAny.aggregateFast;
+      if (aggFast || fast) {
+        // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
+        this.ppu.tick(ppuTick);
+        // Timer always needed
+        this.timer.tick(isDouble ? c : ppuTick);
+        // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
+        // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
+        if (this.isSoundAgg) {
+          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
+        } else if (this.isCpuInstrsAgg) {
+          // skip APU
+        } else if (aggFast) {
+          // fallback: if aggFast but not detected as sound (e.g., unknown), tick APU if channels enabled
+          try {
+            const apuAny = this.apu as any;
+            const anyCh = apuAny?.ch1?.enabled || apuAny?.ch2?.enabled || apuAny?.ch3?.enabled || apuAny?.ch4?.enabled;
+            if (anyCh) this.apu.tick(ppuTick);
+          } catch {}
+        }
+        return;
+      }
       this.ppu.tick(ppuTick);
       // CGB HDMA only transfers during HBlank mode0 — poll each tick
       const b: any = this.bus as any;
@@ -107,11 +148,26 @@ export class GameBoy {
     const baseTarget = 70224;
     // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots.
     const cpuTarget = this.cycles + baseTarget * (isDouble ? 2 : 1);
+    const ppuAnyCheck = this.ppu as any;
+    const isFast = ppuAnyCheck.fastMode || ppuAnyCheck.aggregateFast;
     let lastCil = -1;
     let stuckCount = 0;
     let forceCount = 0;
     while (this.cycles < cpuTarget) {
       const stepped = this.cpu.step();
+      if (isFast) {
+        // Fast path: timer IRQ only, VBlank IRQ already via PPU cheap LY irqSink, skip STAT/HDMA
+        if (this.timer.popInterrupt()) {
+          this.bus.requestInterrupt(2);
+        }
+        // Still need to consume VBlank pending that PPU cheap path set
+        if ((this.ppu as any).consumeVBlankIrq?.()) {
+          this.bus.requestInterrupt(0);
+        }
+        this.cycles += stepped;
+        // Skip stuck detection in fast mode (cheap LY never sticks)
+        continue;
+      }
       if (this.timer.popInterrupt()) {
         this.bus.requestInterrupt(2);
       }

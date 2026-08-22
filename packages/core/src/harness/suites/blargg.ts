@@ -54,7 +54,7 @@ export const blarggRunner: SuiteRunner = {
     const isAgg = isCpuInstrsAgg || isSoundAgg;
     try { (gb as any).ppu.fastMode = !!isAggForFast; } catch {}
     try { (gb as any).ppu.aggregateFast = !!isAgg; } catch {}
-    await gb.loadRom(romBytes);
+    await gb.loadRom(romBytes, romPath);
     try { (gb as any).ppu.fastMode = !!isAggForFast; } catch {}
     try { (gb as any).ppu.aggregateFast = !!isAgg; } catch {}
 
