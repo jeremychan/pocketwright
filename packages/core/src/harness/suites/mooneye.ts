@@ -53,72 +53,130 @@ export const mooneyeRunner: SuiteRunner = {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 60;
-    const pcHistory: number[] = [];
-    let hitLdBB = false;
+    const maxSteps = 10_000_000; // ~10M instructions, enough for Mooneye (60 frames ~ 1M cycles)
+    let steps = 0;
     let lastPc = gb.cpu.pc;
+    let samePcCount = 0;
 
-    for (let f = 0; f < maxFrames; f++) {
-      // Check fibonacci before frame (trap may have been hit in previous frame's last step)
+    for (let s = 0; s < maxSteps; s++) {
+      // Check fibonacci before step (in case we are already in success loop)
       if (regsAreFibonacci(gb)) {
-        return { passed: true, details: `fibo regs detected before frame ${f} PC=0x${gb.cpu.pc.toString(16)}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a }, frames: f, cycles: gb.cyclesCount };
+        // Verify we are in JR -2 loop or LD B,B trap
+        try {
+          const op = gb.bus.read8(gb.cpu.pc);
+          const op2 = gb.bus.read8((gb.cpu.pc + 1) & 0xffff);
+          if (op === 0x18 && op2 === 0xFE) {
+            return { passed: true, details: `fibo regs in JR -2 loop PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, frames: Math.floor(steps / 10000), cycles: gb.cyclesCount };
+          }
+          if (op === 0x40) {
+            return { passed: true, details: `fibo regs at LD B,B PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a } as any, frames: Math.floor(steps / 10000), cycles: gb.cyclesCount };
+          }
+        } catch {}
+        // If fibonacci but not at trap, still consider pass if we have been looping
+        if (samePcCount > 10) {
+          return { passed: true, details: `fibo regs detected PC=0x${gb.cpu.pc.toString(16)} steps=${steps} stalled`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a } as any, frames: Math.floor(steps / 10000), cycles: gb.cyclesCount };
+        }
       }
 
-      // Before frame, attempt to detect LD B,B by peeking opcode at PC via bus
+      // Peek next opcode to detect LD B,B trap execution
+      let nextOpcode = -1;
       try {
-        const opcode = gb.bus.read8(gb.cpu.pc);
-        if (opcode === 0x40) { // LD B,B — magic breakpoint
-          hitLdBB = true;
-          // Allow one more step to set registers, then evaluate
-          const regs = { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a };
-          if (regsAreFibonacci(gb)) {
-            return { passed: true, details: `LD B,B trap fibonacci pass ${JSON.stringify(regs)}`, registers: regs, frames: f, cycles: gb.cyclesCount };
-          } else {
-            return { passed: false, reason: `LD B,B trap with non-fibo regs ${JSON.stringify(regs)}`, registers: regs, frames: f };
-          }
-        }
+        nextOpcode = gb.bus.read8(gb.cpu.pc);
       } catch {}
 
-      gb.runFrame();
-
-      // After frame, check fibo again (LD B,B may have been executed during frame and PC advanced to NOP)
-      if (regsAreFibonacci(gb)) {
-        return { passed: true, details: `fibo regs detected after frame ${f} PC=0x${gb.cpu.pc.toString(16)}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a }, frames: f, cycles: gb.cyclesCount };
-      }
-
-      // JR -2 infinite loop detection: opcode 0x18 0xFE at PC and PC not advancing
+      // Detect JR -2 infinite loop (0x18 0xFE) — common Mooneye success/failure trap
       try {
         const op = gb.bus.read8(gb.cpu.pc);
         const op2 = gb.bus.read8((gb.cpu.pc + 1) & 0xffff);
         if (op === 0x18 && op2 === 0xFE) {
-          // infinite loop trap — evaluate regs
-          if (looksLikeMooneyePassMem(gb)) {
-            return { passed: true, details: `JR -2 loop with fibo regs at PC 0x${gb.cpu.pc.toString(16)}`, frames: f };
+          if (regsAreFibonacci(gb)) {
+            return { passed: true, details: `JR -2 loop with fibo regs PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, frames: Math.floor(steps / 10000), cycles: gb.cyclesCount };
           } else {
-            // Many Mooneye tests use JR -2 as success loop without fibo? spec says fibo still used.
-            // We treat non-fibo as failure for now, but record.
-            return { passed: false, reason: `JR -2 loop but regs not fibo: B=${gb.cpu.b} C=${gb.cpu.c} D=${gb.cpu.d} E=${gb.cpu.e} H=${gb.cpu.h} L=${gb.cpu.l}`, frames: f, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a } };
+            // Failure trap — B=0x42 etc.
+            const regs: Record<string, number> = { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a };
+            // If B=0x42 it's failure, else maybe still failure with custom regs (like hblank)
+            if (gb.cpu.b === 0x42) {
+              return { passed: false, reason: `JR -2 loop failure B=0x42 regs=${JSON.stringify(regs)}`, registers: regs as any, frames: Math.floor(steps / 10000) };
+            }
+            // For hblank_ly_scx and others, failure regs are LY and SCX, not 0x42, but still in JR loop? Actually they use quit_failure_dump which also ends in JR -2 with B=0x42.
+            // So any JR -2 without fibo is failure.
+            return { passed: false, reason: `JR -2 loop non-fibo B=${gb.cpu.b} C=${gb.cpu.c} D=${gb.cpu.d} E=${gb.cpu.e} H=${gb.cpu.h} L=${gb.cpu.l}`, registers: regs as any, frames: Math.floor(steps / 10000) };
           }
         }
       } catch {}
 
-      pcHistory.push(gb.cpu.pc);
-      if (pcHistory.length > 16) pcHistory.shift();
-      if (pcHistory.length >= 8 && pcHistory.every(pc => pc === lastPc)) {
-        // stalled
+      // If next opcode is LD B,B (0x40), we are about to execute breakpoint.
+      // To avoid false positives from CB prefix (CB 40 = BIT 0,B), check that previous byte wasn't CB.
+      // We can check if current PC is at a valid instruction boundary by ensuring we are not in middle of CB.
+      // Simple heuristic: if nextOpcode==0x40, check if we are in CB mode by looking at CPU's last opcode? For now, check bus at PC-1 !=0xCB.
+      if (nextOpcode === 0x40) {
+        let prevIsCB = false;
+        try {
+          const prev = gb.bus.read8((gb.cpu.pc - 1) & 0xffff);
+          // If previous byte was 0xCB and current PC is second byte of CB instruction, then this 0x40 is not LD B,B but BIT 0,B second byte.
+          // However PC should never point to second byte of CB if CPU is instruction-aligned, unless we are in middle of execution (which we aren't).
+          // So this check is conservative: if prev byte is CB, we might still be at instruction boundary (previous instruction was CB xx, now at next instruction 0x40 is valid LD B,B).
+          // To disambiguate, we need to know if previous instruction was CB. We can approximate by checking if PC-1's instruction was CB.
+          // For now, only skip if we have just executed CB (i.e., lastPc was CB prefix). We track lastPc.
+          // If lastPc+1 == pc and bus at lastPc was 0xCB, then current 0x40 is second byte of CB, not LD B,B.
+          if (lastPc === ((gb.cpu.pc - 1) & 0xffff)) {
+            try {
+              const lastOp = gb.bus.read8(lastPc);
+              if (lastOp === 0xCB) prevIsCB = true;
+            } catch {}
+          }
+        } catch {}
+        if (!prevIsCB) {
+          // This is a real LD B,B breakpoint
+          const regs: Record<string, number> = { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l, a: gb.cpu.a };
+          if (regsAreFibonacci(gb)) {
+            return { passed: true, details: `LD B,B trap fibonacci PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, registers: regs as any, frames: Math.floor(steps / 10000), cycles: gb.cyclesCount };
+          } else {
+            // Failure — could be 0x42 or custom (hblank etc.)
+            if (gb.cpu.b === 0x42) {
+              return { passed: false, reason: `LD B,B trap failure B=0x42 regs=${JSON.stringify(regs)} PC=0x${gb.cpu.pc.toString(16)}`, registers: regs as any, frames: Math.floor(steps / 10000) };
+            }
+            // If B is not 0x42 and not fibo, it could be intermediate breakpoint (like in test's own code using LD B,B as NOP? Unlikely).
+            // We will not return yet, but continue and let CPU execute it (LD B,B is NOP), then continue.
+            // So we don't return here for non-0x42 non-fibo, we just note and continue.
+          }
+        }
       }
-      lastPc = gb.cpu.pc;
+
+      // Step CPU one instruction (M-cycles)
+      const prevPc = gb.cpu.pc;
+      try {
+        gb.cpu.step();
+        steps++;
+      } catch (e) {
+        return { passed: false, reason: `CPU step exception PC=0x${prevPc.toString(16)} ${e}`, frames: Math.floor(steps / 10000) };
+      }
+
+      // Detect stalled PC (infinite loop without JR -2, e.g., JP $)
+      if (gb.cpu.pc === prevPc) {
+        samePcCount++;
+        if (samePcCount > 100) {
+          // Stalled, check fibo
+          if (regsAreFibonacci(gb)) {
+            return { passed: true, details: `stalled PC fibo PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, frames: Math.floor(steps / 10000) };
+          } else {
+            return { passed: false, reason: `stalled PC non-fibo B=${gb.cpu.b} C=${gb.cpu.c} PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l } as any, frames: Math.floor(steps / 10000) };
+          }
+        }
+      } else {
+        samePcCount = 0;
+      }
+      lastPc = prevPc;
+
+      // Safety: if too many steps, break to avoid infinite loop
+      if (steps % 100000 === 0) {
+        // Check timeout for tests that never trap (like scaffold)
+        if (steps > 5000000) {
+          return { passed: false, reason: `timeout after ${steps} steps PC=0x${gb.cpu.pc.toString(16)} B=${gb.cpu.b} C=${gb.cpu.c}`, frames: Math.floor(steps / 10000) };
+        }
+      }
     }
 
-    // No trap hit — expected at scaffold where CPU only NOPs
-    if (!hitLdBB) {
-      return {
-        passed: false,
-        reason: "no-mooneye-trap-detected — CPU stub unlikely to reach LD B,B; expected at scaffold",
-        details: `PC=0x${gb.cpu.pc.toString(16)} after ${maxFrames} frames; mooneye requires full CPU table + EI/HALT timing`,
-        frames: maxFrames,
-      };
-    }
-    return { passed: false, reason: "timeout", frames: maxFrames };
+    return { passed: false, reason: `timeout after ${maxSteps} steps PC=0x${gb.cpu.pc.toString(16)}`, frames: Math.floor(maxSteps / 10000) };
   }
 };

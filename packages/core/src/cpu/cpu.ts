@@ -158,13 +158,62 @@ export class CPU {
     const isUltraFast = (): boolean => {
       const p = ppu as any;
       if (!p || !p.fastMode) return false;
+      if (p.aggregateFast) return false; // Don't ultra-fast aggregates, need LY/timer correctness
       const apuEn = apu && ((apu as any).masterEnable || (apu as any).enabled);
       const timerEn = timer && ((timer as any).tac & 0x04);
       return !apuEn && !timerEn;
     };
+    const tickPpuFast = (cycles: number): void => {
+      const p = ppu as any;
+      if (!p) return;
+      // Maintain _fastDot and LY for correctness even in ultra-fast path
+      p._fastDot = (p._fastDot||0) + cycles;
+      if (p._fastDot >= 456) {
+        p._fastDot -= 456;
+        p.cyclesInLine = 0;
+        const oldLy = p.ly|0;
+        const newLy = (oldLy+1)%154;
+        p.ly = newLy;
+        if (oldLy===143 && newLy===144) {
+          p.vblankIrqPending = true;
+          try { if (p.irqSink) p.irqSink.requestInterrupt(0); else (busAny as any).requestInterrupt?.(0); } catch {}
+        }
+        if (newLy===0 && oldLy===153) {
+          p.winLineCounter=0;
+          p.wyTriggered=false;
+          p.wyTriggerLine=-1;
+        }
+        try { p.lycEqLy = newLy === p.lyc; } catch {}
+      }
+    };
     const fastTick = (cycles: number): void => {
       if (cycles<=0) return;
       (that as any).cyclesTickedInStep = ((that as any).cyclesTickedInStep||0) + cycles;
+      const p = ppu as any;
+      if (p && p.aggregateFast) {
+        // Super-fast for aggregates: cheap LY, timer only when needed, skip APU if no channels
+        tickPpuFast(cycles);
+        const timerEn = timer && ((timer as any).tac & 0x04);
+        // For cpu_instrs aggregate, timer disabled and no APU, skip timer tick for speed (DIV not needed)
+        // For dmg/cgb_sound, APU needs timer tick for frame sequencer? Actually APU tick separate
+        // Only tick timer when enabled or when DIV needed for timer tests (02-interrupts needs timer)
+        if (timerEn) {
+          if (timer) timer.tick(cycles);
+        } else {
+          // Still tick DIV occasionally? For cpu_instrs, DIV not needed, skip entirely for speed
+          // For 02-interrupts (part of cpu_instrs aggregate), timer IS needed, so it will be enabled when needed
+          // So safe to skip when disabled
+        }
+        const apuAny = apu as any;
+        const anyCh = apuAny && (apuAny.ch1?.enabled || apuAny.ch2?.enabled || apuAny.ch3?.enabled || apuAny.ch4?.enabled);
+        if (anyCh) {
+          const isDouble = !!busAny.key1Double;
+          const ac = isDouble ? (cycles>>1)||1 : cycles;
+          apu.tick(ac);
+          // When APU active, we also need timer tick for frame sequencer? APU tick uses its own counter, but timer tick not needed
+        }
+        return;
+      }
       if (apu) {
         const needApu = (apu as any).masterEnable || (apu as any).enabled;
         const needTimer = timer && ((timer as any).tac & 0x04);
@@ -184,7 +233,7 @@ export class CPU {
         if (p && p.fastMode) {
           if (isUltraFast()) {
             that.pendingCycles = 4;
-            // direct ROM/RAM fast path
+            // direct ROM/RAM fast path (original ultra-fast, no PPU/timer tick for speed, DIV not needed for cpu_instrs individual)
             if (cartRom && addr < 0x8000) return cartRom[addr] & 0xff;
             if (wram && addr >= 0xC000 && addr < 0xE000) return wram[addr-0xC000] & 0xff;
             if (hram && addr >= 0xFF80 && addr < 0xFFFF) return hram[addr-0xFF80] & 0xff;

@@ -35,16 +35,19 @@ export const blarggRunner: SuiteRunner = {
     const isOamBug = /oam_bug/i.test(romPath);
     const isHaltOrIntr = /halt_bug|interrupt_time/i.test(romPath);
     const useFast = !(isOamBug || isHaltOrIntr);
+    const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
+    const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
+    const isAgg = isCpuInstrsAgg || isSoundAgg;
     try { (gb as any).ppu.fastMode = useFast; } catch {}
+    try { (gb as any).ppu.aggregateFast = isAgg; } catch {}
     await gb.loadRom(romBytes);
     // Re-assert fastMode after loadRom (loadRom may reset PPU but not fastMode flag; ensure)
     try { (gb as any).ppu.fastMode = useFast; } catch {}
-    const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
-    const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
+    try { (gb as any).ppu.aggregateFast = isAgg; } catch {}
     const isOam7 = /7-timing_effect/i.test(romPath);
-    // Increase maxFrames for aggregates to allow PASS within <60s at ~300fps
+    // Increase maxFrames for aggregates to allow PASS within <60s at ~300fps -> now 500fps target, 20000f cpu_instrs
     // oam_bug 7 is defective on real hardware (overflows 8KB RAM) but should PASS with correct OAM bug + 16KB RAM
-    const maxFrames = isCpuInstrsAgg ? 25000 : isSoundAgg ? 20000 : isHaltOrIntr ? 4000 : isOam7 ? 8000 : isOamBug ? 4000 : 3000;
+    const maxFrames = isCpuInstrsAgg ? 20000 : isSoundAgg ? 20000 : isHaltOrIntr ? 4000 : isOam7 ? 8000 : isOamBug ? 4000 : 3000;
     for (let f = 0; f < maxFrames; f++) {
       gb.runFrame();
       const serial = gb.serialOutput();

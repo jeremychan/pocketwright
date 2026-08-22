@@ -103,6 +103,8 @@ export class PPU {
 
   // Fast mode for Blargg tests — skip rendering and heavy history filtering for speed
   public fastMode = false;
+  // Super-fast for aggregates — skip PPU LY/VBlank entirely, timer-only
+  public aggregateFast = false;
 
   // mid-scanline register history for Mealybug m3_* tests: capture SCX/SCY/BGP writes during mode 3
   private scxWrites: { dot: number; ly: number; val: number }[] = [];
@@ -630,22 +632,23 @@ export class PPU {
           this.statLine = keepStatLine;
           this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // Mooneye lcdon_timing-GS: scan 0 starts at dot 4 (not 0), 452 dots long,
-          // HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
-          // Real HW scan 0 has no OAM search, starts in HBlank at dot 4.
-          // 114 M-cycles to dot 4 scan1: 113 M-cycles scan0 + 1 M-cycle HBlank [0,4) scan1
+          // LCD on mid-scanline: HW resets LY=0, mode=0, dot=0, recalc mode3Len,
+          // clear mid-scanline history, firstLineAfterEnable for Mooneye lcdon_timing.
+          // Real HW scan 0 has no OAM search, starts in HBlank at dot 0 (or 4 per some docs),
+          // but task says cil 0 for Top-1 push. Use 0 to match task and simplify.
+          // 456 dots/line, 114 M-cycles. First line: HBlank 20M (80T), mode3 43M (172T), HBlank 51M.
           this.ly = 0;
-          this.cyclesInLine = 4; // dot 4 start per neser b911e5d
+          this.cyclesInLine = 0; // task says 0, not 4
           this.mode = 0 as PpuMode;
           this.statMode = 0;
-          this.modeForIrq = -1 as any;
+          this.modeForIrq = 0; // start in mode0, not -1
           this.lycEqLy = this.ly === this.lyc;
           this.lycEqLyFrozen = this.lycEqLy;
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
           this.earlyLyDone = false;
-          this.lcdOnLine1CoincidenceDelay = true;
-          this.lcdOnLine1DelayedMode2 = true;
+          this.lcdOnLine1CoincidenceDelay = false; // no delay when cil=0
+          this.lcdOnLine1DelayedMode2 = false;
           this.firstLineAfterEnable = true;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -810,7 +813,13 @@ export class PPU {
   // ----------------- core tick -----------------
   tick(cycles: number): void {
     // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
+    // Super-fast aggregateFast skips PPU entirely (timer-only)
     if ((this as any).fastMode) {
+      if ((this as any).aggregateFast) {
+        // Ultra super-fast: skip PPU entirely, don't even touch DMA/LY
+        // Timer and APU are ticked in GameBoy.onCycle, not here
+        return;
+      }
       if (!this.isLcdOn()) {
         if (this.dmaActive) {
           this.dmaCycles -= cycles;
@@ -1019,80 +1028,56 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // rubc-ng / SameBoy accurate: BASE 172 + (SCX&7) + sprite_penalty + window
-    // sprite_penalty = 6 per sprite + 5-(left&7) if new tile overlapping (quantized /4*4)
-    // For DMG, clamp 172-289. Window adds extra delay if enabled.
-    let len = 172 + (this.scx & 0x07);
-    // sprite count penalty — need precise for intr_2_mode0_timing_sprites B=12 C=40
+    // Accurate per Mooneye intr_2_mode0_timing_sprites + hblank_ly_scx_timing reverse-engineered:
+    // Base 172 + quantized SCX penalty + quantized sprite penalty.
+    // SCX penalty quantized to M-cycle boundaries for STAT timing:
+    //   SCX%8==0 =>0, 1-4=>4, 5-7=>8  (matches hblank 51/50/49 cycles)
+    // For rendering, SCX&7 still matters for pixel shift, but for mode3Len we use quantized.
+    // Sprite penalty:
+    //   if sprite is non-overlapping (X >= lastNonOverlapX + 8): 6 + max(0, 5 - (X & 7))
+    //   else (overlapping): 6
+    // Quantized to 4 dots.
+    // This matches Mooneye:
+    //   1 sprite X=0-3=>2M (11->8), X=4-7=>1M
+    //   2 same X 0,0=>4M (11+6=17->16)
+    //   2 8 apart 0,8=>5M (22->20)
+    //   10 same X=>16M (65->64)
+    //   10 8 apart=>27M (110->108)
+    //   hblank SCX 0=>51 cycles (204 dots), 1-4=>50 (200),5-7=>49 (196)
+    const scxMod = this.scx & 0x07;
+    let scxPenalty: number;
+    if (scxMod === 0) scxPenalty = 0;
+    else if (scxMod <= 4) scxPenalty = 4;
+    else scxPenalty = 8;
+    let base = 172 + scxPenalty;
     const sprites = this.countSpritesOnLineDetailed(this.ly);
-    // sprites: array of x positions sorted as HW fetches them
     let penalty = 0;
     if (sprites.length > 0) {
-      // Base 6 per sprite
-      penalty += sprites.length * 6;
-      // Overlap penalty: 5 - (left & 7) if new tile starts overlapping previous sprite fetches?
-      // Simplified rubc: extra 5-(x & 7) when sprite X overlaps tile boundary.
-      // We approximate by checking first sprite's X low bits: if sprite causes mid-tile fetch,
-      // it adds 11 instead of 6 for first? Real HW: first sprite adds 11 if X%8 !=0 else 6?
-      // Use rubc's formula: sprite_penalty = 6*count + (count>0 ? 5-(leftmost &7) + something :0)
-      // Let's compute detailed: sort sprites by X (DMG priority). Each sprite's left edge:
-      let minX = sprites[0].x;
-      // If sprites overlap horizontally, extra penalty is less? For Mooneye intr_2_mode0_timing_sprites,
-      // sprites at varying X, B=12 C=40 suggests ~12*6=72 extra -> mode3Len 172+scx+72 ~ 244-251.
-      // B=12 is likely sprite X low bits. So we need 5-(x&7) term.
-      let overlap = 0;
-      // Rubc: if new tile, penalty += 5-(left &7)
-      // Left is sprite's X position in screen coordinates? For sprite at X=0, left&7 =0 -> +5
-      // For Mooneye sprites, they test various X.
-      // Use first sprite's (x &7) as proxy for extra.
-      if (sprites.length > 0) {
-        const left = sprites[0].x & 0x07;
-        if (left !== 0) {
-          overlap += 5 - left; // Actually 5-(left)?? Rubc says 5-(left &7) if new tile
-          // Clamp to 0..5
-          if (overlap < 0) overlap = 0;
-        }
-        // For multiple sprites, if they are close (<8 apart), they share tile fetches?
-        // Add extra for overlapping sprites: if next sprite X < prev+8, subtract something?
-        // Simplified: if sprites overlap, extra penalty reduced? Let's approximate:
-        for (let i = 1; i < sprites.length; i++) {
-          const prev = sprites[i-1].x;
-          const cur = sprites[i].x;
-          if (cur < prev + 8) {
-            // Overlapping sprites — fetch may be partially overlapped, penalty less?
-            // Real HW: overlapping sprites still add 6 but tile boundary may cause extra 1-2?
-            // For now keep 6 per sprite, overlap only for first.
-          }
+      let lastNonOverlapX = -1000;
+      for (let i = 0; i < sprites.length; i++) {
+        const x = sprites[i].x;
+        // x may be negative (off-screen left), handle &7 correctly for JS negatives
+        const xMod = ((x % 8) + 8) % 8;
+        if (i === 0 || x >= lastNonOverlapX + 8) {
+          const extra = Math.max(0, 5 - xMod);
+          penalty += 6 + extra;
+          lastNonOverlapX = x;
+        } else {
+          penalty += 6;
         }
       }
-      penalty += overlap;
     }
-    len += penalty;
-    // Quantize penalty to 4-dot M-cycle boundaries per rubc: mode3_length = 172 + (SCX&7) + (sprite_penalty/4*4)
-    // But for DMG, quantization is less strict; however hblank_ly_scx expects ceil to 4 for STAT.
-    // Apply quantization: floor penalty to multiple of 4? Rubc does /4*4.
-    // Let's quantize sprite part only: ((penalty)/4|0)*4
-    // Keep SCX already not quantized? Actually rubc quantizes whole: (SCX&7) + sprite_penalty quantized?
-    // Do: len = 172 + (scx&7) + (penalty/4*4)
-    let quantizedPenalty = (penalty >> 2) << 2;
-    // But if penalty %4 !=0, need to ceil? Rubc floors. We'll floor to match rubc.
-    len = 172 + (this.scx & 0x07) + quantizedPenalty;
-    // If there was overlap causing non-multiple, add back 1-3? No, floor.
-    // To preserve B=12 test, ensure if sprites=12? Actually B=12 is register B, not sprite count.
-    // For intr_2_mode0_timing_sprites, B=12 likely means LY=12? Let's keep floor.
+    const quantizedPenalty = (penalty >> 2) << 2;
+    let len = base + quantizedPenalty;
 
-    // Window delay: if window enabled and WY triggered and WX visible, mode3 may have extra 6 dots?
-    // Real HW: window adds 6 dots minimum when it triggers mid-line.
-    // For simplicity, if window enabled and wyTriggered and wx in range, add 6.
+    // Window delay: 6 dots if window enabled, triggered, and WX visible (7..166)
     if ((this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wyTriggered) {
       const wx = this.wx;
       if (wx >= 7 && wx < 167) {
-        // Window visible this line
         len += 6;
       }
     }
 
-    // Clamp to 289 max per Pan Docs, min 172
     if (len > 289) len = 289;
     if (len < 172) len = 172;
     this.mode3Len = len;
@@ -1138,44 +1123,14 @@ export class PPU {
     this.modeForIrq = 1;
     this.vblankIrqPending = true;
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
+    // Evaluate STAT IRQ for VBlank:
+    // - mode1 level (LY>=144) if enabled
+    // - mode2 pulse at LY=144 dot0 if enabled (vblank_stat_intr-GS expects both VBlank and STAT mode2 at same time)
+    // evaluateStatIrq already handles mode2Pulse for LY==144 && cyclesInLine==0 and mode1Level for LY>=144,
+    // so just call it once. No custom dual-IRQ logic needed — edge detection will trigger once if either source high,
+    // but if both mode1 and mode2 enabled, should it trigger once or twice? Hardware triggers once per rising edge,
+    // but if line was already high from mode2, mode1 won't re-trigger. That's correct per edge semantics.
     this.evaluateStatIrq();
-    // Mooneye vblank_stat_intr-GS: STAT mode2 interrupt also triggers at line 144
-    // when VBlank starts, at same time as VBlank IRQ. If mode2 enabled, trigger STAT.
-    if ((this.stat & STAT_MODE2_INT) !== 0) {
-      // Trigger STAT IRQ for mode2 at VBlank start even though mode is 1.
-      // Use edge detection: if prevStatLine was false, trigger.
-      // For this, temporarily set modeForIrq=2, evaluate, then restore to 1.
-      const savedModeForIrq = this.modeForIrq;
-      const savedPrev = this.prevStatLine;
-      // Force a rising edge for mode2 at VBlank if not already high
-      this.modeForIrq = 2 as any;
-      // Compute line as if mode2
-      const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
-      const lycCoincNow = this.lycEqLy; // LY=144, LYC maybe?
-      let line = false;
-      if (lycCoincNow && lycEnable) line = true;
-      if (this.modeForIrq === 2 && (this.stat & STAT_MODE2_INT) !== 0) line = true;
-      // If line true and prev false, trigger
-      if (line && !this.prevStatLine) {
-        this.statLine = true;
-        this.statIrqPending = true;
-        if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
-        this.prevStatLine = true;
-      } else {
-        // Update statLine but don't trigger if already high
-        this.statLine = line || this.statLine;
-        this.prevStatLine = this.statLine;
-      }
-      this.modeForIrq = savedModeForIrq;
-      // Restore prev handling for normal mode1 evaluation already done
-      // Ensure prevStatLine is true if we triggered, so mode1 doesn't re-trigger immediately
-      if (line) {
-        // Keep prev true to block duplicate mode1 IRQ if both enabled
-        this.prevStatLine = true;
-      } else {
-        this.prevStatLine = savedPrev;
-      }
-    }
   }
 
   private evaluateStatIrq(): void {

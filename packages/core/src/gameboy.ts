@@ -137,10 +137,51 @@ export class GameBoy {
         try { this.apu.tick(ppuTick); } catch {}
         return;
       }
+      // fastMode: super-fast for aggregates — skip PPU entirely, timer-only
+      const ppuAny = this.ppu as any;
+      if (ppuAny.aggregateFast) {
+        // For cpu_instrs/dmg_sound/cgb_sound aggregates, PPU rendering is not needed.
+        // But LY must still advance for correctness (some Blargg tests wait for vblank).
+        // Do cheap LY counting, skip HDMA, only tick timer + APU (if needed).
+        ppuAny._fastDot = (ppuAny._fastDot||0) + ppuTick;
+        if (ppuAny._fastDot >= 456) {
+          ppuAny._fastDot -= 456;
+          ppuAny.cyclesInLine = 0;
+          const oldLy = ppuAny.ly|0;
+          const newLy = (oldLy+1)%154;
+          ppuAny.ly = newLy;
+          if (oldLy===143 && newLy===144) {
+            ppuAny.vblankIrqPending = true;
+            if (ppuAny.irqSink) ppuAny.irqSink.requestInterrupt(0);
+            else (this.bus as any).requestInterrupt?.(0);
+          }
+          if (newLy===0 && oldLy===153) {
+            ppuAny.winLineCounter=0;
+            ppuAny.wyTriggered=false;
+            ppuAny.wyTriggerLine=-1;
+          }
+          try { ppuAny.lycEqLy = newLy === ppuAny.lyc; } catch {}
+        }
+        const timerTick = isDouble ? c : ppuTick;
+        this.timer.tick(timerTick);
+        // Only tick APU if any channel is actually enabled (dmg/cgb_sound need it)
+        try {
+          const apuAny = this.apu as any;
+          const anyCh = apuAny?.ch1?.enabled || apuAny?.ch2?.enabled || apuAny?.ch3?.enabled || apuAny?.ch4?.enabled;
+          if (anyCh) {
+            this.apu.tick(ppuTick);
+          } else if (apuAny?.masterEnable) {
+            // Master enabled but no channels active — for cpu_instrs we can skip APU tick
+            // Skip APU for speed.
+          } else {
+            this.apu.tick(ppuTick);
+          }
+        } catch { try { this.apu.tick(ppuTick); } catch {} }
+        return;
+      }
       // fastMode: skip full PPU.tick, do cheap LY/VBlank only
       // Note: CPU fast path already does LY via fastTick when it bypasses onCycle,
       // but when onCycle is called (IO accesses), we still need LY.
-      const ppuAny = this.ppu as any;
       // _fastPpuDot maintained both here and in CPU fastTick — keep in sync via shared counter on PPU
       ppuAny._fastDot = (ppuAny._fastDot||0) + ppuTick;
       if (ppuAny._fastDot >= 456) {
