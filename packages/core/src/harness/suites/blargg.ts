@@ -48,8 +48,14 @@ export const blarggRunner: SuiteRunner = {
     await gb.loadRom(romBytes);
 
     // Aggregates contain 11-12 subtests, need >1200 frames (e.g., cpu_instrs 11 tests ~ 5k frames)
+    // Minimal frames determined by testing cpu_instrs aggregate: ~3500 frames needed for 11 tests
+    // (01-special 139f, 10-bit ops 828f, 11-a,(hl) 1050f, plus overhead). 5000 chosen for safety.
+    // dmg_sound/cgb_sound aggregates similar length, 4000-5000 sufficient.
     const isAggregate = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
-    const maxFrames = isAggregate ? 2500 : 1200;
+    const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
+    const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
+    // Tuned: cpu_instrs 5000, sound aggregates 4000, others 1200
+    const maxFrames = isCpuInstrsAgg ? 5000 : isSoundAgg ? 4000 : isAggregate ? 4000 : 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
