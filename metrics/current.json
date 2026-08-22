@@ -469,10 +469,10 @@
       "suite": "Blargg",
       "rom": "tests/roms/blargg/halt_bug.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "timeout no Passed, no memory sig",
-      "details": "",
+      "reason": "",
+      "details": "halt bug\n\nPassed",
       "frames": 1200,
       "registers": null,
       "serial": null
@@ -1129,10 +1129,10 @@
       "suite": "Blargg",
       "rom": "tools/shootout-reference/testroms/blargg/halt_bug.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "timeout no Passed, no memory sig",
-      "details": "",
+      "reason": "",
+      "details": "halt bug\n\nPassed",
       "frames": 1200,
       "registers": null,
       "serial": null
@@ -1332,8 +1332,8 @@
   ],
   "totals": {
     "Blargg": {
-      "passed": 101,
-      "failed": 9,
+      "passed": 103,
+      "failed": 7,
       "total": 110,
       "skipped": 0
     }
