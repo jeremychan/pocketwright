@@ -166,27 +166,11 @@ export class Bus {
   // HDMA HBlank stepping — call each 4 T-cycles or when Mode enters 0
   pollHdmaOnHBlank(ppuMode: number, ly: number): void {
     if (!this.hdmaActive) return;
-    // LCD off path for SameSuite hdma_lcd_off.gb — when LCD off, HDMA transfers immediately all blocks like GDMA
+    // LCD off: HDMA should NOT transfer further blocks here; start path already transferred 1 if LCD off.
+    // GDMA already handled separately. For HDMA with LCD off, only 1 block total should be transferred (per SameSuite hdma_lcd_off).
     try {
       const ppuAny = this.ppu as any;
       if (ppuAny?.lcdOnPublic === false || (typeof ppuAny?.isLcdOn === 'function' && !ppuAny.isLcdOn())) {
-        while (this.hdmaLenBlocks > 0) {
-          for (let i=0;i<0x10;i++) {
-            const srcAddr = (this.hdmaSrc + i) & 0xffff;
-            const b = this.read8Raw(srcAddr);
-            const dstOffset = (this.hdmaDst + i) & 0x1fff;
-            const ppu = this.ppu as any;
-            if (ppu?.writeVramDirect) ppu.writeVramDirect(dstOffset, b);
-            else if (ppu?.writeVramImmediate) ppu.writeVramImmediate(dstOffset, b);
-            else this.ppu.writeVram(dstOffset, b);
-          }
-          this.hdmaSrc = (this.hdmaSrc + 0x10) & 0xffff;
-          this.hdmaDst = (this.hdmaDst + 0x10) & 0x1fff;
-          this.hdmaLenBlocks--;
-        }
-        this.hdmaActive=false;
-        this.hdma5=0xff; this.io[0x35]=0xff;
-        this.hdmaLastLy=-1;
         return;
       }
     } catch {}
