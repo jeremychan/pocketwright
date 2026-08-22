@@ -208,6 +208,7 @@ export class PPU {
     this.stopMode = false;
     this.stopBlanked = false;
     this.clearMidScanlineHistory();
+    this.latchLineStart();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
@@ -234,6 +235,17 @@ export class PPU {
     this.objPaletteWrites = [];
     this.initialBgPalettePerLine.clear();
     this.initialObjPalettePerLine.clear();
+  }
+
+  private latchLineStart(): void {
+    this.scxLineStart = this.scx;
+    this.scyLineStart = this.scy;
+    this.bgpLineStart = this.bgp;
+    this.obp0LineStart = this.obp0;
+    this.obp1LineStart = this.obp1;
+    this.wyLineStart = this.wy;
+    this.wxLineStart = this.wx;
+    this.lcdcLineStart = this.lcdc;
   }
 
   // ----------------- public framebuffer -----------------
@@ -761,6 +773,7 @@ export class PPU {
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.clearMidScanlineHistory();
+          this.latchLineStart();
           this.updateMode3Len();
           this.evaluateStatIrq();
         }
@@ -1107,7 +1120,7 @@ export class PPU {
           if (this.ly < 144) {
             if (oldLy !== 153) {
               if (this.ly === this.wy) {
-                this.wyTriggered = true;
+                this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
                 this.wyTriggerLine = this.ly;
               }
             }
@@ -1138,7 +1151,7 @@ export class PPU {
             }
             this.evaluateStatIrq();
             if (this.ly === this.wy) {
-              this.wyTriggered = true;
+              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
               this.wyTriggerLine = this.ly;
             }
           } else if (this.ly < 144) {
@@ -1226,7 +1239,7 @@ export class PPU {
           // This is evaluated after frame reset to allow WY=0 to trigger on first line
           if (oldLy !== 153) { // not frame start, which is handled below
             if (this.ly === this.wy) {
-              this.wyTriggered = true;
+              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
               this.wyTriggerLine = this.ly;
             }
           }
@@ -1259,7 +1272,7 @@ export class PPU {
           this.evaluateStatIrq();
           // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
           if (this.ly === this.wy) {
-            this.wyTriggered = true;
+            this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
             this.wyTriggerLine = this.ly;
           }
         } else if (this.ly < 144) {
@@ -1822,7 +1835,6 @@ export class PPU {
         lastScx = scxEff;
       }
 
-      if (this.ly===68 && x===80) { console.log(`DEBUG ly68 x80 dot=${dot} lcdcEff=${lcdcEff.toString(16)} winMaster=${winMasterEnable} wyTrig=${this.wyTriggered} wy=${this.wy} wx=${wxEff} wxScreen=${wxEff-7} winStarted=${windowStartedThisLine} inWin=${inWindow} wxWrites=${JSON.stringify(this.wxWrites.filter(w=>w.ly===68).slice(-5))}`); }
       if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
         if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x+3) {
