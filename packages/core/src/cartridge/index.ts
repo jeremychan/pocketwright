@@ -125,14 +125,11 @@ export class Cartridge {
     const ramCode = rom[0x0149] ?? 0;
     this.ramBanks = ramBanksFromCode(ramCode);
     // Fixup: many test ROMs (Blargg halt_bug, interrupt_time) declare MBC1+RAM type 0x02 but ramCode 0.
-    // Real hardware and other emulators expose at least 1 RAM bank (8KB) for those.
-    // If cart type implies RAM but header says 0 banks, allocate 1 bank to allow $A000 protocol.
     const typeImpliesRam = [0x02,0x03,0x08,0x09,0x0C,0x0D,0x10,0x12,0x13,0x1A,0x1B,0x1D,0x1E,0x22,0xFF].includes(this.type);
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
     }
-    // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol for status.
-    // Allocate 1 bank to allow completion (real MBC1 cart would have RAM? Blargg's multicart does).
+    // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol
     if (this.type === 0x01 && this.ramBanks === 0 && rom.length === 65536) {
       try {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
@@ -140,21 +137,17 @@ export class Cartridge {
           this.ramBanks = 1;
         }
       } catch {}
-      // Also check title area
       try {
         const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
         if (title.includes('CPU_INSTRS')) this.ramBanks = 1;
       } catch {}
     }
-    // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text). Real hardware would corrupt WRAM and fail.
-    // For emulator correctness, enlarge to 16KB (2 banks) for these ROMs to allow completion.
-    // Detect by ROM size 32KB + MBC1 + 8KB RAM + string "oam_bug" in header area.
+    // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text)
     if (this.ramBanks === 1 && this.category === 'MBC1' && rom.length === 32768) {
-      // check for oam_bug string at 0x4200-0x4400 area
       try {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
         if (txt.includes('oam_bug') || txt.includes('timing_effect')) {
-          this.ramBanks = 2; // 16KB
+          this.ramBanks = 2;
         }
       } catch {}
     }

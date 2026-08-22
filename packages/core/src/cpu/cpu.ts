@@ -134,226 +134,53 @@ export class CPU {
     // Full DMG conflict map per SameBoy sm83_cpu.c dmg_conflict_map
     // Missing entries default to READ_OLD (4 T)
     const conflictDMG:any = {
-      0x0F: 'WRITE_CPU',
-      0x40: 'LCDC_DMG',
-      0x41: 'STAT_DMG',
-      0x42: 'READ_NEW',
-      0x43: 'SCX_DMG',
-      0x44: 'READ_OLD',
-      0x45: 'READ_OLD',
-      0x47: 'PALETTE_DMG',
-      0x48: 'PALETTE_DMG',
-      0x49: 'PALETTE_DMG',
-      0x4A: 'READ_OLD',
-      0x4B: 'WX_DMG',
-    };
-    const busAny = raw as any;
-    const timer = busAny.timer;
-    const apu = busAny.apu;
-    const ppu = busAny.ppu;
-    const cart = busAny.cartridge;
-    const cartRom = cart?.rom as Uint8Array | undefined;
-    const wram = busAny.wram as Uint8Array | undefined;
-    const hram = busAny.hram as Uint8Array | undefined;
-    const isUltraFast = (): boolean => {
-      const p = ppu as any;
-      if (!p || !p.fastMode) return false;
-      if (p.aggregateFast) return false; // Don't ultra-fast aggregates, need LY/timer correctness
-      const apuEn = apu && ((apu as any).masterEnable || (apu as any).enabled);
-      const timerEn = timer && ((timer as any).tac & 0x04);
-      return !apuEn && !timerEn;
-    };
-    const tickPpuFast = (cycles: number): void => {
-      const p = ppu as any;
-      if (!p) return;
-      // Maintain _fastDot and LY for correctness even in ultra-fast path
-      p._fastDot = (p._fastDot||0) + cycles;
-      if (p._fastDot >= 456) {
-        p._fastDot -= 456;
-        p.cyclesInLine = 0;
-        const oldLy = p.ly|0;
-        const newLy = (oldLy+1)%154;
-        p.ly = newLy;
-        if (oldLy===143 && newLy===144) {
-          p.vblankIrqPending = true;
-          try { if (p.irqSink) p.irqSink.requestInterrupt(0); else (busAny as any).requestInterrupt?.(0); } catch {}
-        }
-        if (newLy===0 && oldLy===153) {
-          p.winLineCounter=0;
-          p.wyTriggered=false;
-          p.wyTriggerLine=-1;
-        }
-        try { p.lycEqLy = newLy === p.lyc; } catch {}
-      }
-    };
-    const fastTick = (cycles: number): void => {
-      if (cycles<=0) return;
-      (that as any).cyclesTickedInStep = ((that as any).cyclesTickedInStep||0) + cycles;
-      const p = ppu as any;
-      if (p && p.aggregateFast) {
-        // Super-fast for aggregates: cheap LY, timer only when needed, skip APU if no channels
-        tickPpuFast(cycles);
-        const timerEn = timer && ((timer as any).tac & 0x04);
-        // For cpu_instrs aggregate, timer disabled and no APU, skip timer tick for speed (DIV not needed)
-        // For dmg/cgb_sound, APU needs timer tick for frame sequencer? Actually APU tick separate
-        // Only tick timer when enabled or when DIV needed for timer tests (02-interrupts needs timer)
-        if (timerEn) {
-          if (timer) timer.tick(cycles);
-        } else {
-          // Still tick DIV occasionally? For cpu_instrs, DIV not needed, skip entirely for speed
-          // For 02-interrupts (part of cpu_instrs aggregate), timer IS needed, so it will be enabled when needed
-          // So safe to skip when disabled
-        }
-        const apuAny = apu as any;
-        const anyCh = apuAny && (apuAny.ch1?.enabled || apuAny.ch2?.enabled || apuAny.ch3?.enabled || apuAny.ch4?.enabled);
-        if (anyCh) {
-          const isDouble = !!busAny.key1Double;
-          const ac = isDouble ? (cycles>>1)||1 : cycles;
-          apu.tick(ac);
-          // When APU active, we also need timer tick for frame sequencer? APU tick uses its own counter, but timer tick not needed
-        }
-        return;
-      }
-      if (apu) {
-        const needApu = (apu as any).masterEnable || (apu as any).enabled;
-        const needTimer = timer && ((timer as any).tac & 0x04);
-        if (needApu || needTimer) {
-          if (timer) timer.tick(cycles);
-          const isDouble = !!busAny.key1Double;
-          const ac = isDouble ? (cycles>>1)||1 : cycles;
-          apu.tick(ac);
-        }
-      } else {
-        if (timer && ((timer as any).tac & 0x04)) timer.tick(cycles);
-      }
+      0x0F: 'WRITE_CPU',      // IF  -> pending+1 / 3
+      0x40: 'LCDC_DMG',       // LCDC glitch double write
+      0x41: 'STAT_DMG',       // STAT DMG double write
+      0x42: 'READ_NEW',       // SCY  -> pending-1 / 5
+      0x43: 'SCX_DMG',        // SCX  -> pending-2 / 6
+      0x44: 'READ_OLD',       // LY RO but still READ_OLD timing
+      0x45: 'READ_OLD',       // LYC -> READ_OLD (DMG)
+      0x47: 'PALETTE_DMG',    // BGP
+      0x48: 'PALETTE_DMG',    // OBP0
+      0x49: 'PALETTE_DMG',    // OBP1
+      0x4A: 'READ_OLD',       // WY
+      0x4B: 'WX_DMG',         // WX 6? actually DMG WX has STAT-like flag
     };
     this.bus = {
       read8(addr: number): number {
-        const p = ppu as any;
-        if (p && p.fastMode) {
-          if (isUltraFast()) {
-            that.pendingCycles = 4;
-            // direct ROM/RAM fast path (original ultra-fast, no PPU/timer tick for speed, DIV not needed for cpu_instrs individual)
-            if (cartRom && addr < 0x8000) return cartRom[addr] & 0xff;
-            if (wram && addr >= 0xC000 && addr < 0xE000) return wram[addr-0xC000] & 0xff;
-            if (hram && addr >= 0xFF80 && addr < 0xFFFF) return hram[addr-0xFF80] & 0xff;
-            if (addr >= 0xE000 && addr < 0xFE00) {
-              // echo RAM
-              if (wram) return wram[addr-0xE000] & 0xff;
-            }
-            return raw.read8(addr) & 0xff;
-          }
-          const pc = that.pendingCycles;
-          if (pc) fastTick(pc);
-          that.pendingCycles = 4;
-          return raw.read8(addr) & 0xff;
+        if (that.pendingCycles) {
+          that.tick(that.pendingCycles);
         }
-        if (that.pendingCycles) that.tick(that.pendingCycles);
         that.pendingCycles = 4;
         return raw.read8(addr) & 0xff;
       },
       write8(addr: number, v: number): void {
+        // assert pending >0 in SameBoy - but opcode fetch ensures it
         const off = addr & 0x7F;
         const kind = isIO(addr)? (conflictDMG[off]||'READ_OLD') : 'READ_OLD';
-        const p = ppu as any;
-        if (p && p.fastMode) {
-          if (isUltraFast()) {
-            that.pendingCycles = kind==='READ_NEW'?5: kind==='WRITE_CPU'?3: kind==='SCX_DMG'?6: kind==='STAT_DMG'||kind==='WX_DMG'||kind==='LCDC_DMG'||kind==='PALETTE_DMG'?3:4;
-            if (wram && addr >= 0xC000 && addr < 0xE000) { wram[addr-0xC000]=v&0xff; return; }
-            if (hram && addr >= 0xFF80 && addr < 0xFFFF) { hram[addr-0xFF80]=v&0xff; return; }
-            if (addr >= 0xE000 && addr < 0xFE00) { if (wram) wram[addr-0xE000]=v&0xff; return; }
-            if (kind==='PALETTE_DMG') {
-              let old = 0;
-              try { old = raw.read8(addr) &0xff; } catch {}
-              raw.write8(addr, (old | (v &0xff)) &0xff);
-              that.pendingCycles = 5;
-              raw.write8(addr, v & 0xff);
-              return;
-            } else if (kind==='LCDC_DMG') {
-              let old = 0;
-              try { old = raw.read8(addr) &0xff; } catch {}
-              const intermediate = (old | (v & 0x01)) &0xff;
-              raw.write8(addr, intermediate);
-              that.pendingCycles = 5;
-              raw.write8(addr, v & 0xff);
-              return;
-            } else if (kind==='STAT_DMG') {
-              raw.write8(addr, 0xFF);
-              that.pendingCycles = 3;
-              raw.write8(addr, v & 0xff);
-              return;
-            }
-            raw.write8(addr, v & 0xff);
-            return;
-          }
-          if (kind==='READ_NEW') {
-            const pc = that.pendingCycles;
-            if (pc>1) fastTick(pc-1);
-            else if (pc) fastTick(pc);
-            that.pendingCycles = 5;
-            raw.write8(addr, v & 0xff);
-          } else if (kind==='WRITE_CPU') {
-            fastTick(that.pendingCycles+1);
-            that.pendingCycles = 3;
-            raw.write8(addr, v & 0xff);
-          } else if (kind==='STAT_DMG') {
-            fastTick(that.pendingCycles);
-            raw.write8(addr, 0xFF);
-            fastTick(1);
-            that.pendingCycles = 3;
-            raw.write8(addr, v & 0xff);
-          } else if (kind==='PALETTE_DMG') {
-            const adv = that.pendingCycles-2;
-            if (adv>0) fastTick(adv);
-            let old = 0;
-            try { old = raw.read8(addr) &0xff; } catch {}
-            raw.write8(addr, (old | (v &0xff)) &0xff);
-            fastTick(1);
-            that.pendingCycles = 5;
-            raw.write8(addr, v & 0xff);
-          } else if (kind==='SCX_DMG') {
-            const adv = that.pendingCycles-2;
-            if (adv>0) fastTick(adv);
-            that.pendingCycles = 6;
-            raw.write8(addr, v & 0xff);
-          } else if (kind==='WX_DMG') {
-            fastTick(that.pendingCycles);
-            raw.write8(addr, v & 0xff);
-            fastTick(1);
-            that.pendingCycles = 3;
-          } else if (kind==='LCDC_DMG') {
-            let old = 0;
-            try { old = raw.read8(addr) &0xff; } catch {}
-            const adv = that.pendingCycles-2;
-            if (adv>0) fastTick(adv);
-            const intermediate = (old | (v & 0x01)) &0xff;
-            raw.write8(addr, intermediate);
-            fastTick(1);
-            that.pendingCycles = 5;
-            raw.write8(addr, v & 0xff);
-          } else {
-            fastTick(that.pendingCycles);
-            that.pendingCycles = 4;
-            raw.write8(addr, v & 0xff);
-          }
-          return;
-        }
         if (kind==='READ_NEW') {
+          // GB_CONFLICT_READ_NEW : advance pending-1, write, pending=5
           if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
           else if (that.pendingCycles) that.tick(that.pendingCycles);
           that.pendingCycles = 5;
           raw.write8(addr, v & 0xff);
         } else if (kind==='WRITE_CPU') {
+          // GB_CONFLICT_WRITE_CPU : advance pending+1, write, pending=3
           that.tick(that.pendingCycles+1);
           that.pendingCycles = 3;
           raw.write8(addr, v & 0xff);
         } else if (kind==='STAT_DMG') {
+          // SameBoy: sync, write 0xFF or ~0x20 intermediate, adv 1, write value, pending=3
+          // Simplified: write intermediate 0xFF then real value
           that.tick(that.pendingCycles);
+          // intermediate write to mimic STAT double-write glitch (readers see 0xFF during T)
           try { raw.write8(addr, 0xFF); } catch {}
           that.tick(1);
           that.pendingCycles = 3;
           raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_DMG') {
+          // GB_CONFLICT_PALETTE_DMG : adv pending-2, read old, write old|new, adv1, write new, pending=5
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
           let old = 0;
@@ -368,22 +195,28 @@ export class CPU {
           that.pendingCycles = 6;
           raw.write8(addr, v & 0xff);
         } else if (kind==='WX_DMG') {
+          // WX_DMG: adv pending, write, set wx_just_changed flag 1 T, adv1, pending=3
           that.tick(that.pendingCycles);
           raw.write8(addr, v & 0xff);
+          // signal PPU wx glitch if available (optional flag)
           try { const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu; if (p && 'wxJustChanged' in p) {} } catch {}
           that.tick(1);
           that.pendingCycles = 3;
         } else if (kind==='LCDC_DMG') {
+          // DMG LCDC glitch: old = read, adv pending-2, sync, write old|BG_EN intermediate, adv1, write new, pending=5
           let old = 0;
           try { old = raw.read8(addr) &0xff; } catch {}
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
-          const intermediate = (old | (v & 0x01)) &0xff;
+          // display sync would happen here — we approximate with no extra side effect but keep timing
+          const intermediate = (old | (v & 0x01)) &0xff; // old | BG_EN bit0 from new
           try { raw.write8(addr, intermediate); } catch {}
           that.tick(1);
           that.pendingCycles = 5;
           raw.write8(addr, v & 0xff);
+          // extra window disable glitch detection omitted for timing-only
         } else {
+          // READ_OLD default
           that.tick(that.pendingCycles);
           that.pendingCycles = 4;
           raw.write8(addr, v & 0xff);
@@ -449,7 +282,6 @@ export class CPU {
     if (regVal>=0xFE00 && regVal<0xFF00) {
       try {
         const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-        if (ppu && (ppu as any).fastMode) return;
         if (ppu && typeof ppu.triggerOamBugFromReg === 'function') ppu.triggerOamBugFromReg(regVal);
         else if (ppu && typeof ppu.triggerOamBugWrite === 'function') ppu.triggerOamBugWrite();
       } catch {}
@@ -486,8 +318,7 @@ export class CPU {
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     if(this.sp>=0xFE00 && this.sp<0xFF00){
       try{
-        if (ppu && (ppu as any).fastMode) {}
-        else if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(this.sp);
+        if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(this.sp);
         else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
       }catch{}
     }
@@ -925,13 +756,10 @@ export class CPU {
         const ie=this.rawBus.read8(0xffff)&0xff;
         const iff=this.rawBus.read8(0xff0f)&0xff;
         const pending=(ie & iff)&0x1f;
-        if (pending!==0) {
-          if (!this.ime) {
-            // HALT bug
-            this.haltBug=true;
-          }
-          // IME=1 + pending: don't halt, continue (interrupt will be serviced next step)
-          // don't enter halted in either case
+        if (!this.ime && pending!==0) {
+          // HALT bug
+          this.haltBug=true;
+          // don't enter halted
         } else {
           this.halted=true;
         }

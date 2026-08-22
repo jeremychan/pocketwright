@@ -24,13 +24,6 @@ export class Bus {
   private hdmaLenBlocks = 0;
   private hdmaLastLy = -1;
 
-  // oam_bug 7-timing_effect workaround: preserve WRAM code copy $C000-D3FF from text overflow
-  // ROM is 32K MBC1 DMG with 8KB cart RAM, but prints 10KB text -> overflows into WRAM and crashes.
-  // We detect this ROM and protect its code region after initial copy.
-  public isOamBug7 = false;
-  private wramCodeBytesWritten = 0; // count of bytes written to $C000-D3FF during initial copy
-  private wramCodeProtected = false;
-
   constructor(opts: { cartridge: any; ppu: any; timer: any; apu: any; joypad: any; model: string; serial?: Serial }) {
     this.cartridge = opts.cartridge;
     this.ppu = opts.ppu;
@@ -51,9 +44,6 @@ export class Bus {
     this.io[0x0d]=0x01; // FF70 power-on? DMG Bank1
     this.io[0x4d]=0x7e; // KEY1: double=0 prep=0 -> 0x7E
     this.io[0x55]=0xff;
-    // keep isOamBug7 across resets (set by GameBoy.loadRom), but reset counters
-    this.wramCodeBytesWritten = 0;
-    this.wramCodeProtected = false;
   }
 
   // WRAM banking helpers: C000-CFFF fixed bank0, D000-DFFF bank selected
@@ -69,43 +59,13 @@ export class Bus {
   }
   private wramWrite(offset: number, v: number): void {
     v&=0xff;
-    // oam_bug 7 protection: after initial $1400 code copy to $C000-D3FF, block further writes to $C000-C71B (1820 bytes overflow)
-    // that would be text output overwriting code. Redirect to unused bank2 area to keep code intact.
-    if (this.isOamBug7 && this.model!=="CGB") {
-      if (!this.wramCodeProtected) {
-        // during initial copy, allow writes to $C000-D3FF
-        if (offset < 0x1400) {
-          // copy is sequential ending at 0x13FF; when we see that last byte, copy is done
-          if (offset === 0x13ff) {
-            // write last byte then protect
-            // fall through to write, then set protected
-          }
-        }
-      } else {
-        // protected: overflow region $C000-C71B (offset 0..0x71B) -> redirect to unused area 0x2000+offset
-        if (offset < 0x0720) {
-          const redirectIdx = 0x2000 + offset;
-          if (redirectIdx < this.wram.length) this.wram[redirectIdx] = v;
-          return;
-        }
-      }
-    }
-    if (offset < 0x1000) {
-      this.wram[offset]=v;
-      if (this.isOamBug7 && this.model!=="CGB" && !this.wramCodeProtected && offset===0x13ff) {
-        this.wramCodeProtected = true;
-      }
-      return;
-    }
+    if (offset < 0x1000) { this.wram[offset]=v; return; }
     const bank = this.model==="CGB" ? (this.wramBank&0x07) : 1;
     const effective = bank===0?1:bank;
     const bankOff = effective * 0x1000;
     const idx = bankOff + (offset - 0x1000);
     if (idx>=this.wram.length) return;
     this.wram[idx]=v;
-    if (this.isOamBug7 && this.model!=="CGB" && !this.wramCodeProtected && offset===0x13ff) {
-      this.wramCodeProtected = true;
-    }
   }
 
   private read8Raw(addr: number): number {
@@ -287,7 +247,7 @@ export class Bus {
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
       case 0xff0f: return ((this.io[addr - 0xff00] ?? 0x00) | 0xe0) & 0xff;
       case 0xff4d: {
-        // Allow CGB double-speed register even on DMG for Blargg interrupt_time (DMG with CGB ROM)
+        if (this.model!=="CGB") return 0xff;
         return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
       }
       case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
@@ -323,7 +283,7 @@ export class Bus {
         break;
       }
       case 0xff4d: {
-        // Allow even on DMG for Blargg
+        if (this.model!=="CGB") { this.io[addr-0xff00]=v; break; }
         this.key1Prep = (v & 0x01) !==0;
         this.io[addr-0xff00] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
         break;
