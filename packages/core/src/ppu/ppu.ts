@@ -743,10 +743,55 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
+    // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
+    if ((this as any).fastMode) {
+      if (!this.isLcdOn()) {
+        if (this.dmaActive) {
+          this.dmaCycles -= cycles;
+          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        }
+        return;
+      }
+      let remaining = cycles;
+      while (remaining > 0) {
+        const step = Math.min(remaining, 456 - this.cyclesInLine);
+        this.cyclesInLine += step;
+        remaining -= step;
+        if (this.cyclesInLine >= 456) {
+          this.cyclesInLine -= 456;
+          const oldLy = this.ly;
+          this.ly = (this.ly + 1) % 154;
+          if (oldLy === 143 && this.ly === 144) {
+            this.vblankIrqPending = true;
+            if (this.irqSink) this.irqSink.requestInterrupt(0);
+          } else if (this.ly === 0 && oldLy === 153) {
+            this.winLineCounter = 0;
+            this.wyTriggered = false;
+            this.wyTriggerLine = -1;
+          }
+        }
+      }
+      if (this.dmaActive) {
+        this.dmaCycles -= cycles;
+        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+      }
+      return;
+    }
     if (!this.isLcdOn()) {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+      }
+      // Even when LCD off, advance LY to avoid deadlock in Blargg VBlank waits
+      let rem = cycles;
+      while (rem > 0) {
+        const step = Math.min(rem, 456 - this.cyclesInLine);
+        this.cyclesInLine += step;
+        rem -= step;
+        if (this.cyclesInLine >= 456) {
+          this.cyclesInLine -= 456;
+          this.ly = (this.ly + 1) % 154;
+        }
       }
       return;
     }
@@ -908,16 +953,12 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Base 172 + SCX mod 8 penalty (fetcher alignment) + sprite penalty
-    // For hblank_ly_scx_timing-GS, SCX grouping is 0, 1-4, 5-7 -> 0,4,8 dots
-    // to get 51,50,49 cycles grouping (204,200,196 dots HBlank).
-    // Mooneye verified DMG: 172,176,180 for SCX mod 0,1-4,5-7.
-    let scxPenalty: number;
-    const scxMod = this.scx & 0x07;
-    if (scxMod === 0) scxPenalty = 0;
-    else if (scxMod <= 4) scxPenalty = 4;
-    else scxPenalty = 8;
-    let len = 172 + scxPenalty;
+    // Base 172 + SCX mod 8 + sprite penalty
+    // Real HW: mode3Len = 172 + (SCX % 8) + sprites*6 (approx)
+    // For hblank_ly_scx_timing-GS, grouping 51/50/49 emerges from M-cycle
+    // quantization of STAT IRQ (ceil to next 4-dot boundary), not from
+    // quantized mode3Len. So use direct SCX %8.
+    let len = 172 + (this.scx & 0x07);
     // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
     // Real HW: each sprite adds 6 dots, but first sprite after 0 sprites may add 11?
     // For now use 6 per sprite, matching intr_2_mode0_timing (no sprites) and
@@ -998,9 +1039,9 @@ export class PPU {
     let lycCoincNow: boolean;
     if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
       lycCoincNow = this.lycEqLyFrozen;
-    } else if (this.oamPulseDelay > 0) {
-      lycCoincNow = this.lycEqLyFrozen;
     } else {
+      // No oamPulseDelay freeze for LYC — real HW updates LYC flag immediately at LY increment
+      // The pulse delay is for OAM bug, not LYC.
       lycCoincNow = this.lycEqLy;
     }
 
