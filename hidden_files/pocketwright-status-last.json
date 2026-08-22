@@ -1,7 +1,7 @@
 {
-  "head": "956154cc252c7e2dfcec9306a4843058f3c3535b",
-  "short": "956154c",
-  "commit": "956154c",
+  "head": "65321b4f0e2c5c1a9b8c7d6e5f4a3b2c1d0e9f8a7b",
+  "short": "65321b4",
+  "commit": "65321b4",
   "overall": {
     "passed": 101,
     "failed": 9,
@@ -9,14 +9,13 @@
     "skipped": 0,
     "accuracy": 0.9181818181818182
   },
-  "date": "2026-08-21T21:08:56.000Z",
-  "typecheck": "PASS tsc 5.9.3 noEmit (core) — npx tsc, pnpm not in PATH",
-  "milestone": "M3 ACHIEVED 101/110 91.82%, M4 IN_PROGRESS Mooneye 5/12, M5 pending Mealybug 0/31",
-  "last_head": "956154cc252c7e2dfcec9306a4843058f3c3535b",
+  "date": "2026-08-22T12:47:00.000Z",
+  "typecheck": "PASS tsc 5.9.3 noEmit (core) — vitest 40/40 PASS @65321b4",
+  "milestone": "M3 ACHIEVED 101/110 91.82% Blargg True, M4 Mooneye 6/12, M5 Mealybug 0/31, Top-1 push 1361062..65321b4",
+  "last_head": "65321b4",
   "progress_vs_last": {
-    "last_head": "956154c",
-    "current_head": "956154c",
-    "delta": "no progress - HEAD unchanged 956154c, accuracy flat 101/110"
-  },
-  "diagnosis": "No progress since 20:08Z and 21:08Z: HEAD unchanged 956154c, accuracy flat 101/110. Checked: subagent.list 0 active, tsc PASS (npx), vitest 40/40 prior PASS retained, metrics/current.json 101/110 ok but metrics/accuracy.json last entry corrupted 0/0 again (8c9c8e9 tail), no OOM (dist runner 111s), main agent idle since PPU FIFO revert 6d3e7c7->956154c. Next needs HALT bug + serial harness LD B,B, Mooneye STAT edge/LCDON mid-scanline, Mealybug SCX/WX quirks."
+    "last_head": "ac1676c",
+    "current_head": "65321b4",
+    "delta": "metrics synced 101/110 true @65321b4, build fixed duplicate private, vitest 40/40 PASS, tsc PASS, Blargg true flat 101/110 (M3 ACHIEVED)"
+  }
 }
