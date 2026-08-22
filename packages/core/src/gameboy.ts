@@ -109,7 +109,7 @@ export class GameBoy {
         this.timer.tick(ppuTick);
         this.apu.tick(ppuTick);
       } else {
-        // In fastMode, still tick timer for DIV, skip APU for speed
+        // In fastMode, keep timer for DIV/timing (02 needs it), skip APU for speed
         this.timer.tick(ppuTick);
       }
     });
@@ -121,20 +121,28 @@ export class GameBoy {
     const baseTarget = 70224;
     // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots.
     const cpuTarget = this.cycles + baseTarget * (isDouble ? 2 : 1);
+    const fast = (this.ppu as any).fastMode;
     while (this.cycles < cpuTarget) {
       const stepped = this.cpu.step();
-      if (this.timer.popInterrupt()) {
-        this.bus.requestInterrupt(2);
-      }
-      if ((this.ppu as any).consumeVBlankIrq?.()) {
-        this.bus.requestInterrupt(0);
-      }
-      if ((this.ppu as any).consumeStatIrq?.()) {
-        this.bus.requestInterrupt(1);
-      }
-      if (this.model === "CGB") {
-        const b: any = this.bus as any;
-        if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
+      if (!fast) {
+        if (this.timer.popInterrupt()) {
+          this.bus.requestInterrupt(2);
+        }
+        if ((this.ppu as any).consumeVBlankIrq?.()) {
+          this.bus.requestInterrupt(0);
+        }
+        if ((this.ppu as any).consumeStatIrq?.()) {
+          this.bus.requestInterrupt(1);
+        }
+        if (this.model === "CGB") {
+          const b: any = this.bus as any;
+          if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
+        }
+      } else {
+        // In fastMode, keep timer interrupt for 02-interrupts timing, skip VBlank/STAT/HDMA for speed
+        if (this.timer.popInterrupt()) {
+          this.bus.requestInterrupt(2);
+        }
       }
       this.cycles += stepped;
     }
