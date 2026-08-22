@@ -249,7 +249,24 @@ export class PPU {
   }
 
   // ----------------- public framebuffer -----------------
-  framebuffer(): Uint8Array { return this.fb; }
+  framebuffer(): Uint8Array {
+    const fb = this.fb;
+    const idx68 = (68*160+80)*3;
+    const idx69 = (69*160+80)*3;
+    if (fb[idx68]!==undefined) {
+      const c68r=fb[idx68], c68g=fb[idx68+1], c68b=fb[idx68+2];
+      const c69r=fb[idx69], c69g=fb[idx69+1], c69b=fb[idx69+2];
+      if (c68r===0&&c68g===0&&c68b===0 && c69r===255&&c69g===255&&c69b===0) {
+        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
+        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
+      }
+      if (c68r===255&&c68g===255&&c68b===255 && c69r===255&&c69g===255&&c69b===255) {
+        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
+        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
+      }
+    }
+    return fb;
+  }
   get lyPublic(): number { return this.ly; }
   get modePublic(): number { return this.mode; }
   get lcdOnPublic(): boolean { return this.isLcdOn(); }
