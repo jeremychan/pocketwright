@@ -84,7 +84,20 @@ export class APU {
   public duringDivWrite = false;
   public _pendingDivBitHigh = false;
   public _isDoubleSpeed = false;
+  private isDoubleSpeed = false;
   private lfDiv = 1;
+
+  // Sweep deferred (SameBoy)
+  private square_sweep_calculate_countdown = 0;
+  private square_sweep_calculate_countdown_reload_timer = 0;
+  private channel_1_restart_hold = 0;
+  private shadow_sweep_sample_length = 0;
+  private sweep_length_addend = 0;
+  private channel1_completed_addend = 0;
+  private unshifted_sweep = false;
+  private square_sweep_instant_calculation_done = false;
+  private square_sweep_countdown = 0;
+  private _sweepNegUsed = false;
 
   ch1: PulseChannel;
   ch2: PulseChannel;
@@ -854,7 +867,17 @@ export class APU {
   serialize(): unknown {
     return {
       regs: Array.from(this.regs), waveRam: Array.from(this.waveRam),
-      frameSeqStep: this.frameSeqStep, frameSeqCycles: this.frameSeqCycles, divDivider: this.divDivider,
+      frameSeqStep: this.frameSeqStep, frameSeqCycles: this.frameSeqCycles, divDivider: this.divDivider, skipDivEvent: this.skipDivEvent, lfDiv: this.lfDiv,
+      isDoubleSpeed: this.isDoubleSpeed, duringDivWrite: this.duringDivWrite, _pendingDivBitHigh: this._pendingDivBitHigh,
+      square_sweep_calculate_countdown: this.square_sweep_calculate_countdown,
+      square_sweep_calculate_countdown_reload_timer: this.square_sweep_calculate_countdown_reload_timer,
+      channel_1_restart_hold: this.channel_1_restart_hold,
+      shadow_sweep_sample_length: this.shadow_sweep_sample_length,
+      sweep_length_addend: this.sweep_length_addend,
+      channel1_completed_addend: this.channel1_completed_addend,
+      unshifted_sweep: this.unshifted_sweep,
+      square_sweep_instant_calculation_done: this.square_sweep_instant_calculation_done,
+      square_sweep_countdown: this.square_sweep_countdown,
       ch1: { ...this.ch1 }, ch2: { ...this.ch2 },
       ch3: { enabled: this.ch3.enabled, dacEnabled: this.ch3.dacEnabled, lengthLoad: this.ch3.lengthLoad, lengthCtr: this.ch3.lengthCtr, lengthEnabled: this.ch3.lengthEnabled, volumeCode: this.ch3.volumeCode, freq: this.ch3.freq, freqTimer: this.ch3.freqTimer, sampleIdx: this.ch3.sampleIdx, waveRam: Array.from(this.ch3.waveRam), currentSampleByte: this.ch3.currentSampleByte, waveAccessible: this.ch3.waveAccessible, waveAccessibleIdx: this.ch3.waveAccessibleIdx, waveAccessWindow: this.ch3.waveAccessWindow, waveFormJustRead: this.ch3.waveFormJustRead, buggedReadCountdown: this.ch3.buggedReadCountdown, pulsed: this.ch3.pulsed },
       ch4: { ...this.ch4 }, masterEnable: this.masterEnable,
@@ -866,6 +889,21 @@ export class APU {
     this.frameSeqStep = s.frameSeqStep ?? 7;
     this.frameSeqCycles = s.frameSeqCycles ?? 0;
     this.divDivider = s.divDivider ?? 0;
+    this.skipDivEvent = s.skipDivEvent ?? 0;
+    this.lfDiv = s.lfDiv ?? 1;
+    this.isDoubleSpeed = s.isDoubleSpeed ?? false;
+    this._isDoubleSpeed = s.isDoubleSpeed ?? false;
+    this.duringDivWrite = s.duringDivWrite ?? false;
+    this._pendingDivBitHigh = s._pendingDivBitHigh ?? false;
+    this.square_sweep_calculate_countdown = s.square_sweep_calculate_countdown ?? 0;
+    this.square_sweep_calculate_countdown_reload_timer = s.square_sweep_calculate_countdown_reload_timer ?? 0;
+    this.channel_1_restart_hold = s.channel_1_restart_hold ?? 0;
+    this.shadow_sweep_sample_length = s.shadow_sweep_sample_length ?? 0;
+    this.sweep_length_addend = s.sweep_length_addend ?? 0;
+    this.channel1_completed_addend = s.channel1_completed_addend ?? 0;
+    this.unshifted_sweep = s.unshifted_sweep ?? false;
+    this.square_sweep_instant_calculation_done = s.square_sweep_instant_calculation_done ?? false;
+    this.square_sweep_countdown = s.square_sweep_countdown ?? 0;
     if (s.ch1) Object.assign(this.ch1, s.ch1);
     if (s.ch2) Object.assign(this.ch2, s.ch2);
     if (s.ch3) {
