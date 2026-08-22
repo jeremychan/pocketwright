@@ -30,14 +30,19 @@ export const blarggRunner: SuiteRunner = {
       if (romPath.toLowerCase().includes("cgb_sound")) effectiveModel = "CGB" as any;
     } catch {}
     const gb = new GameBoy({ model: effectiveModel as any });
-    // Top-1: enable fastMode for all Blargg to make 4k-12k frames feasible in JS
-    try { (gb as any).ppu.fastMode = true; } catch {}
+    // Top-1: enable fastMode for most Blargg to make 4k-12k frames feasible, BUT disable for oam_bug
+    // because OAM bug timing depends on accurate PPU mode2 timing. fastMode skips OAM bug triggers.
+    const isOamBug = /oam_bug/i.test(romPath);
+    try { (gb as any).ppu.fastMode = isOamBug ? false : true; } catch {}
     await gb.loadRom(romBytes);
+    // Re-assert fastMode after loadRom (loadRom may reset PPU but not fastMode flag; ensure)
+    try { (gb as any).ppu.fastMode = isOamBug ? false : true; } catch {}
     const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
     const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
     const isHaltOrIntr = /halt_bug|interrupt_time/i.test(romPath);
     const isOam7 = /7-timing_effect/i.test(romPath);
-    const maxFrames = isCpuInstrsAgg ? 12000 : isSoundAgg ? 10000 : isHaltOrIntr ? 4000 : isOam7 ? 4000 : 3000;
+    // oam_bug needs more frames when accurate (no fastMode) because it prints 19*525 bytes and does 116 sweeps
+    const maxFrames = isCpuInstrsAgg ? 12000 : isSoundAgg ? 10000 : isHaltOrIntr ? 4000 : isOam7 ? 5000 : isOamBug ? 4000 : 3000;
     for (let f = 0; f < maxFrames; f++) {
       gb.runFrame();
       const serial = gb.serialOutput();

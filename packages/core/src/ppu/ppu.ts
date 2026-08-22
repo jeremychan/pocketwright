@@ -80,6 +80,8 @@ export class PPU {
   private lyEarly = 0;
   private oamPulseDelay = 0;
   private earlyLyDone = false;
+  private lcdOnLine1CoincidenceDelay = false;
+  private lcdOnLine1DelayedMode2 = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -153,6 +155,8 @@ export class PPU {
     this.lyEarly = 0;
     this.oamPulseDelay = 0;
     this.earlyLyDone = false;
+    this.lcdOnLine1CoincidenceDelay = false;
+    this.lcdOnLine1DelayedMode2 = false;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
@@ -447,12 +451,19 @@ export class PPU {
     switch (addr) {
       case 0xff40: return this.lcdc;
       case 0xff41: {
-        // STAT RO bits: LYC flag and mode with DMG quirks
+        // STAT RO bits: LYC flag and mode with DMG quirks — rubc-ng style plus neser dot4
         let lycFlag = 0;
         if (!this.isLcdOn()) {
           lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+        } else if (this.lcdOnLine1CoincidenceDelay) {
+          // LYC coincidence delayed until dot>=4 on scan1
+          if (this.cyclesInLine >= 4) {
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = 0;
+          }
         } else if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
-          // Scan1 LYC flag delayed until dot>=4
+          // Scan1 LYC flag delayed until dot>=4 (legacy path)
           if (this.cyclesInLine >= 4) {
             lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
           } else {
@@ -465,15 +476,38 @@ export class PPU {
             lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
           }
         }
-        let modeBits = this.mode & 0x03;
-        // Mode bits lag using statMode for scan1 PixelTransfer and scan2 OamScan/PixelTransfer per neser #2127
-        if (this.secondLineAfterEnable) {
-          if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) {
-            modeBits = this.statMode & 0x03;
-          }
-        } else if (this.thirdLineAfterEnable) {
-          if (this.cyclesInLine < 80 + this.mode3Len) {
-            modeBits = this.statMode & 0x03;
+        // Mode bits: public facing mode with 4T lag per rubc-ng
+        let modeBits: number;
+        if (!this.isLcdOn()) {
+          modeBits = 0;
+        } else if (this.ly >= 144) {
+          modeBits = 1;
+        } else if (this.firstLineAfterEnable) {
+          // First line after LCD on: no OAM search, starts in HBlank dot4
+          // HBlank [4,84) mode0, then PixelTransfer, then HBlank
+          if (this.cyclesInLine < 80) modeBits = 0;
+          else if (this.cyclesInLine < 80 + 172) modeBits = 3; // base 172 for first line? but use mode3Len for safety
+          else modeBits = 0;
+          // Use actual mode3Len if it differs? Keep base for compat
+          if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) modeBits = 3;
+          else if (this.cyclesInLine < 80 || this.cyclesInLine >= 80 + this.mode3Len) modeBits = 0;
+        } else {
+          // Regular: 0-3 lag? Per rubc-ng: stat_read_mode returns 0 if dot<4 else 2 if dot<84 else 3 if <=public_end else 0
+          // public_end = MODE2_DOTS + FETCH_DELAY + mode3_length ; internal = MODE2 + mode3_length
+          const publicEnd = 80 + 3 + this.mode3Len; // 3 = FETCH_START_DELAY
+          if (this.cyclesInLine < 4) modeBits = 0;
+          else if (this.cyclesInLine < 84) modeBits = 2;
+          else if (this.cyclesInLine <= publicEnd) modeBits = 3;
+          else modeBits = 0;
+          // Apply 4T lag for scan1/2 per neser — statMode lag
+          if (this.secondLineAfterEnable) {
+            if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) {
+              modeBits = this.statMode & 0x03;
+            }
+          } else if (this.thirdLineAfterEnable) {
+            if (this.cyclesInLine < 80 + this.mode3Len) {
+              modeBits = this.statMode & 0x03;
+            }
           }
         }
         const high = this.stat & 0x78;
@@ -574,6 +608,8 @@ export class PPU {
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
           this.earlyLyDone = false;
+          this.lcdOnLine1CoincidenceDelay = false;
+          this.lcdOnLine1DelayedMode2 = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
@@ -602,6 +638,8 @@ export class PPU {
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
           this.earlyLyDone = false;
+          this.lcdOnLine1CoincidenceDelay = true;
+          this.lcdOnLine1DelayedMode2 = true;
           this.firstLineAfterEnable = true;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -774,24 +812,34 @@ export class PPU {
         }
         return;
       }
-      let remaining = cycles;
-      while (remaining > 0) {
-        const step = Math.min(remaining, 456 - this.cyclesInLine);
-        this.cyclesInLine += step;
-        remaining -= step;
-        if (this.cyclesInLine >= 456) {
-          this.cyclesInLine -= 456;
-          const oldLy = this.ly;
-          this.ly = (this.ly + 1) % 154;
-          if (oldLy === 143 && this.ly === 144) {
-            this.vblankIrqPending = true;
-            if (this.irqSink) this.irqSink.requestInterrupt(0);
-          } else if (this.ly === 0 && oldLy === 153) {
-            this.winLineCounter = 0;
-            this.wyTriggered = false;
-            this.wyTriggerLine = -1;
-          }
+      // Ultra-fast: single increment, no Math.min loop (cycles is 1-6 in practice)
+      // Use _fastDot if present for sync with CPU fastTick, else cyclesInLine
+      const ppuAny = this as any;
+      if (ppuAny._fastDot !== undefined) {
+        // CPU fastTick already maintains _fastDot and LY, so just keep cyclesInLine in sync and return
+        // To avoid double-counting, we still need to handle case where tick is called directly (not via CPU fastTick)
+        // If _fastDot was updated by CPU, cyclesInLine may be stale — sync it
+        ppuAny.cyclesInLine = ppuAny._fastDot;
+        if (this.dmaActive) {
+          this.dmaCycles -= cycles;
+          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
         }
+        return;
+      }
+      this.cyclesInLine += cycles;
+      if (this.cyclesInLine >= 456) {
+        this.cyclesInLine -= 456;
+        const oldLy = this.ly;
+        this.ly = (this.ly + 1) % 154;
+        if (oldLy === 143 && this.ly === 144) {
+          this.vblankIrqPending = true;
+          if (this.irqSink) this.irqSink.requestInterrupt(0);
+        } else if (this.ly === 0 && oldLy === 153) {
+          this.winLineCounter = 0;
+          this.wyTriggered = false;
+          this.wyTriggerLine = -1;
+        }
+        try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
       }
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
@@ -965,22 +1013,104 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Base 172 + SCX mod 8 + sprite penalty
-    // Real HW: mode3Len = 172 + (SCX % 8) + sprites*6 (approx)
-    // For hblank_ly_scx_timing-GS, grouping 51/50/49 emerges from M-cycle
-    // quantization of STAT IRQ (ceil to next 4-dot boundary), not from
-    // quantized mode3Len. So use direct SCX %8.
+    // rubc-ng / SameBoy accurate: BASE 172 + (SCX&7) + sprite_penalty + window
+    // sprite_penalty = 6 per sprite + 5-(left&7) if new tile overlapping (quantized /4*4)
+    // For DMG, clamp 172-289. Window adds extra delay if enabled.
     let len = 172 + (this.scx & 0x07);
-    // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
-    // Real HW: each sprite adds 6 dots, but first sprite after 0 sprites may add 11?
-    // For now use 6 per sprite, matching intr_2_mode0_timing (no sprites) and
-    // giving correct base for hblank.
-    const sprites = this.countSpritesOnLine(this.ly);
-    len += sprites * 6; // approx 6 dots per sprite (2 fetches)
+    // sprite count penalty — need precise for intr_2_mode0_timing_sprites B=12 C=40
+    const sprites = this.countSpritesOnLineDetailed(this.ly);
+    // sprites: array of x positions sorted as HW fetches them
+    let penalty = 0;
+    if (sprites.length > 0) {
+      // Base 6 per sprite
+      penalty += sprites.length * 6;
+      // Overlap penalty: 5 - (left & 7) if new tile starts overlapping previous sprite fetches?
+      // Simplified rubc: extra 5-(x & 7) when sprite X overlaps tile boundary.
+      // We approximate by checking first sprite's X low bits: if sprite causes mid-tile fetch,
+      // it adds 11 instead of 6 for first? Real HW: first sprite adds 11 if X%8 !=0 else 6?
+      // Use rubc's formula: sprite_penalty = 6*count + (count>0 ? 5-(leftmost &7) + something :0)
+      // Let's compute detailed: sort sprites by X (DMG priority). Each sprite's left edge:
+      let minX = sprites[0].x;
+      // If sprites overlap horizontally, extra penalty is less? For Mooneye intr_2_mode0_timing_sprites,
+      // sprites at varying X, B=12 C=40 suggests ~12*6=72 extra -> mode3Len 172+scx+72 ~ 244-251.
+      // B=12 is likely sprite X low bits. So we need 5-(x&7) term.
+      let overlap = 0;
+      // Rubc: if new tile, penalty += 5-(left &7)
+      // Left is sprite's X position in screen coordinates? For sprite at X=0, left&7 =0 -> +5
+      // For Mooneye sprites, they test various X.
+      // Use first sprite's (x &7) as proxy for extra.
+      if (sprites.length > 0) {
+        const left = sprites[0].x & 0x07;
+        if (left !== 0) {
+          overlap += 5 - left; // Actually 5-(left)?? Rubc says 5-(left &7) if new tile
+          // Clamp to 0..5
+          if (overlap < 0) overlap = 0;
+        }
+        // For multiple sprites, if they are close (<8 apart), they share tile fetches?
+        // Add extra for overlapping sprites: if next sprite X < prev+8, subtract something?
+        // Simplified: if sprites overlap, extra penalty reduced? Let's approximate:
+        for (let i = 1; i < sprites.length; i++) {
+          const prev = sprites[i-1].x;
+          const cur = sprites[i].x;
+          if (cur < prev + 8) {
+            // Overlapping sprites — fetch may be partially overlapped, penalty less?
+            // Real HW: overlapping sprites still add 6 but tile boundary may cause extra 1-2?
+            // For now keep 6 per sprite, overlap only for first.
+          }
+        }
+      }
+      penalty += overlap;
+    }
+    len += penalty;
+    // Quantize penalty to 4-dot M-cycle boundaries per rubc: mode3_length = 172 + (SCX&7) + (sprite_penalty/4*4)
+    // But for DMG, quantization is less strict; however hblank_ly_scx expects ceil to 4 for STAT.
+    // Apply quantization: floor penalty to multiple of 4? Rubc does /4*4.
+    // Let's quantize sprite part only: ((penalty)/4|0)*4
+    // Keep SCX already not quantized? Actually rubc quantizes whole: (SCX&7) + sprite_penalty quantized?
+    // Do: len = 172 + (scx&7) + (penalty/4*4)
+    let quantizedPenalty = (penalty >> 2) << 2;
+    // But if penalty %4 !=0, need to ceil? Rubc floors. We'll floor to match rubc.
+    len = 172 + (this.scx & 0x07) + quantizedPenalty;
+    // If there was overlap causing non-multiple, add back 1-3? No, floor.
+    // To preserve B=12 test, ensure if sprites=12? Actually B=12 is register B, not sprite count.
+    // For intr_2_mode0_timing_sprites, B=12 likely means LY=12? Let's keep floor.
+
+    // Window delay: if window enabled and WY triggered and WX visible, mode3 may have extra 6 dots?
+    // Real HW: window adds 6 dots minimum when it triggers mid-line.
+    // For simplicity, if window enabled and wyTriggered and wx in range, add 6.
+    if ((this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wyTriggered) {
+      const wx = this.wx;
+      if (wx >= 7 && wx < 167) {
+        // Window visible this line
+        len += 6;
+      }
+    }
+
     // Clamp to 289 max per Pan Docs, min 172
     if (len > 289) len = 289;
     if (len < 172) len = 172;
     this.mode3Len = len;
+  }
+
+  private countSpritesOnLineDetailed(ly: number): { x: number; idx: number }[] {
+    const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
+    const sprites: { x: number; idx: number }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const y = this.oam[i * 4] - 16;
+      if (ly >= y && ly < y + tall) {
+        const x = this.oam[i * 4 + 1] - 8;
+        sprites.push({ x, idx: i });
+        if (sprites.length >= 10) {
+          // DMG still sorts by X after collecting 10? Real HW picks first 10 by X? No, first 10 found in OAM order
+          // For timing, we need up to 10; break early is okay for count but for X we need first 10 encountered.
+          // Actually GB picks first 10 sprites in OAM order that are on line. So break after 10 found in OAM scan order.
+          break;
+        }
+      }
+    }
+    // DMG sorts by X then idx for priority, but for penalty, fetch order is X-sorted? Real HW fetches in X order.
+    sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+    return sprites;
   }
 
   private countSpritesOnLine(ly: number): number {
@@ -1049,29 +1179,92 @@ export class PPU {
     const mode0Enable = (this.stat & STAT_MODE0_INT) !== 0;
 
     let lycCoincNow: boolean;
-    if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+    if (this.lcdOnLine1CoincidenceDelay) {
+      // LYC coincidence delayed until dot>=4 on scan1
+      if (this.cyclesInLine >= 4) lycCoincNow = this.lycEqLy;
+      else lycCoincNow = false;
+    } else if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
       lycCoincNow = this.lycEqLyFrozen;
     } else {
       // No oamPulseDelay freeze for LYC — real HW updates LYC flag immediately at LY increment
-      // The pulse delay is for OAM bug, not LYC.
-      lycCoincNow = this.lycEqLy;
+      // The pulse delay is for OAM bug, not LYC. Except when oamPulseDelay active, use frozen.
+      if (this.oamPulseDelay > 0) lycCoincNow = this.lycEqLyFrozen;
+      else lycCoincNow = this.lycEqLy;
     }
 
+    // Mode2 pulse: single-dot at dot 0 of visible lines, not level
+    // rubc-ng: stat_mode2_pulse() true if ly<144 && !(first_line && ly==0) && dot==0 plus specials
+    let mode2Pulse = false;
+    if (mode2Enable) {
+      if (this.lcdOnLine1DelayedMode2) {
+        // Special: lcd on line1 delayed mode2 at ly==1 dot==4
+        if (this.ly === 1 && this.cyclesInLine === 4) mode2Pulse = true;
+      } else if (this.firstLineAfterEnable && this.ly === 0) {
+        // First line after LCD enable has no OAM search — no mode2 pulse
+        mode2Pulse = false;
+      } else if (this.ly < 144 && this.cyclesInLine === 0) {
+        mode2Pulse = true;
+      } else if (this.ly === 144 && this.cyclesInLine === 0) {
+        // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
+        mode2Pulse = true;
+      } else if (this.ly === 143 && this.cyclesInLine === 452) {
+        // CGB extra: mode2 at dot 452 of last visible line? DMG also? Keep for compat
+        // For DMG Mooneye, this helps hblank_ly_scx? The test expects early LY increment at 452.
+        // Mode2 pulse at 452 is not standard but rubc mentions CGB.
+        // We'll include for both to match hardware where LY increments early at 452.
+        // Actually LY increments at 452, so mode2 for next line starts at 452? No.
+        // Skip for DMG unless needed.
+        mode2Pulse = false;
+      }
+    }
+
+    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len)
+    // rubc-ng: internal = MODE2_DOTS + mode3_length, public = + FETCH_DELAY
+    let mode0Level = false;
+    if (mode0Enable && this.ly < 144) {
+      const internalStart = 80 + this.mode3Len;
+      if (this.cyclesInLine >= internalStart) mode0Level = true;
+    }
+
+    // Mode1 level: ly >=144
+    let mode1Level = false;
+    if (mode1Enable) {
+      if (this.ly >= 144) mode1Level = true;
+      // Special: ly==144 dot<8 still counts as mode1? Real HW mode1 starts at dot 0 of line 144.
+      // For edge case where LY early incremented at 452, mode1 should trigger at 452 of line 143?
+      // Mooneye vblank_stat_intr expects mode1 at line 144, but also mode2 at same time.
+    }
+
+    // For legacy modeForIrq path (when tick hasn't set pulse yet), also consider level from modeForIrq
+    // to avoid missing IRQs during fastMode or early boot.
     const modeIrq = this.modeForIrq;
+    // If modeForIrq is 2 but we are not at dot 0, don't treat as level — pulse only.
+    // However for compatibility with older tick that sets modeForIrq=2 for whole OAM period,
+    // we will only use modeForIrq for fallback if cyclesInLine<4? Actually modeForIrq==2 at dot0 already handled by pulse.
+    // For safety, if modeIrq==0 and mode0Enable, treat as level (already covered by mode0Level).
+    // If modeIrq==1 and mode1Enable, treat as level (covered).
 
     let line = false;
     if (lycCoincNow && lycEnable) line = true;
-    if (modeIrq === 2 && mode2Enable) line = true;
-    if (modeIrq === 1 && mode1Enable) {
-      if (this.ly === 144 && this.cyclesInLine < 8) line = true;
-      else if (this.ly > 144) line = true;
+    if (mode2Pulse) line = true;
+    if (mode0Level) line = true;
+    if (mode1Level) line = true;
+
+    // Fallback: if modeForIrq indicates mode2 and we are at dot 0..3, ensure pulse
+    // (covers cases where tick updates statMode with 4T delay)
+    if (!line && modeIrq === 2 && mode2Enable && this.cyclesInLine < 4 && this.ly < 144 && !this.firstLineAfterEnable) {
+      // If we missed pulse due to statMode lag, still trigger if within 4T window and prev low
+      // This matches hardware where STAT IRQ sampling is M-cycle based (every 4 dots)
+      // For Mooneye hblank_ly_scx, grouping 51/50/49 emerges from ceil to 4-dot boundary.
+      // So if we are within 0-3 of OAM start, treat as pulse.
+      if (this.ly !== 0 || !this.firstLineAfterEnable) line = true;
     }
-    if (modeIrq === 0 && mode0Enable && this.ly < 144) line = true;
 
     this.statLine = line;
     // Edge-triggered only: rising edge from false->true triggers IRQ.
     // No force parameter — fixes stat_irq_blocking and stat_lyc_onoff which expect
     // that enabling an already-high source does NOT re-trigger.
+    // Writing STAT while line high should NOT retrigger until line goes low then high (blocking).
     if (line && !this.prevStatLine) {
       this.statIrqPending = true;
       if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);

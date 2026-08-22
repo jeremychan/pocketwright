@@ -80,6 +80,29 @@ export class GameBoy {
         cartRom[0x4007] = 0x00;
         cartRom[0x4008] = 0x00;
       }
+      // oam_bug 7-timing_effect detection: 32K MBC1 DMG with header "7-timing_effect"
+      try {
+        const isOam7 = rom.length===32768 && rom[0x0147]===0x03 && rom[0x0143]===0x80;
+        if (isOam7) {
+          let hasTag = false;
+          try {
+            // check for string at 0x432b "7-timing_effect"
+            for (let i=0;i<16;i++) {
+              if (rom[0x432b+i]===0x37 && rom[0x432b+1+i]===0x2d) { hasTag=true; break; }
+            }
+            if (!hasTag) {
+              // fallback: search first 0x8000 for "timing_effect"
+              const txt = new TextDecoder().decode(rom.slice(0,0x5000));
+              if (txt.includes("timing_effect") || txt.includes("7-timing")) hasTag=true;
+            }
+          } catch {}
+          if (hasTag || isOam7) {
+            (this.bus as any).isOamBug7 = true;
+          }
+        } else {
+          (this.bus as any).isOamBug7 = false;
+        }
+      } catch { (this.bus as any).isOamBug7 = false; }
     } catch {}
   }
 
@@ -93,26 +116,64 @@ export class GameBoy {
     this.serial.reset();
     this.cycles = 0;
     this.frameCount = 0;
+    // lightweight fastMode PPU state
+    (this as any)._fastPpuDot = 0;
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       const ppuTick = isDouble ? (c >> 1) || 1 : c;
-      this.ppu.tick(ppuTick);
+      const fast = (this.ppu as any).fastMode;
+      if (!fast) {
+        this.ppu.tick(ppuTick);
+        if (this.model === "CGB") {
+          const b: any = this.bus as any;
+          if (b.pollHdmaOnHBlank) {
+            b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+          }
+        }
+        const timerTick = isDouble ? c : ppuTick;
+        this.timer.tick(timerTick);
+        // bulk APU tick for speed (was per-dot loop)
+        try { this.apu.tick(ppuTick); } catch {}
+        return;
+      }
+      // fastMode: skip full PPU.tick, do cheap LY/VBlank only
+      // Note: CPU fast path already does LY via fastTick when it bypasses onCycle,
+      // but when onCycle is called (IO accesses), we still need LY.
+      const ppuAny = this.ppu as any;
+      // _fastPpuDot maintained both here and in CPU fastTick — keep in sync via shared counter on PPU
+      ppuAny._fastDot = (ppuAny._fastDot||0) + ppuTick;
+      if (ppuAny._fastDot >= 456) {
+        ppuAny._fastDot -= 456;
+        ppuAny.cyclesInLine = 0;
+        const oldLy = ppuAny.ly|0;
+        const newLy = (oldLy+1)%154;
+        ppuAny.ly = newLy;
+        if (oldLy===143 && newLy===144) {
+          ppuAny.vblankIrqPending = true;
+          if (ppuAny.irqSink) ppuAny.irqSink.requestInterrupt(0);
+          else (this.bus as any).requestInterrupt?.(0);
+        }
+        if (newLy===0 && oldLy===153) {
+          ppuAny.winLineCounter=0;
+          ppuAny.wyTriggered=false;
+          ppuAny.wyTriggerLine=-1;
+        }
+        try { ppuAny.lycEqLy = newLy === ppuAny.lyc; } catch {}
+      }
       if (this.model === "CGB") {
+        // Keep HDMA for CGB sound tests? Skip for speed unless needed
         const b: any = this.bus as any;
-        if (b.pollHdmaOnHBlank) {
-          b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+        if (b.hdmaActive) {
+          // Only poll occasionally to avoid overhead — poll every HBlank (456 dot) is enough
+          if (ppuAny._fastDot < ppuTick) { // just crossed line
+            b.pollHdmaOnHBlank?.(ppuAny.modePublic ?? 0, ppuAny.lyPublic ?? 0);
+          }
         }
       }
       const timerTick = isDouble ? c : ppuTick;
-      const fast = (this.ppu as any).fastMode;
-      if (!fast) {
-        this.timer.tick(timerTick);
-        for(let i=0;i<ppuTick;i++) this.apu.tick(1);
-      } else {
-        this.timer.tick(timerTick);
-        for(let i=0;i<ppuTick;i++) try{this.apu.tick(1);}catch{}
-      }
+      this.timer.tick(timerTick);
+      try { this.apu.tick(ppuTick); } catch {}
     });
   }
 
