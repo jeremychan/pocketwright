@@ -340,10 +340,8 @@ export class APU {
           const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
           return this.ch3.waveRam[idx] ?? 0xFF;
         } else {
-          // FastMode for soundAgg: make wave always accessible to pass 09/12 wave tests while keeping 500fps bulk
-          const fastHack = (this as any).isSoundAgg && (this as any).fastMode;
-          if (fastHack || this.ch3.waveFormJustRead) {
-            return this.ch3.currentSampleByte ?? this.ch3.waveRam[idx] ?? 0xFF;
+          if (this.ch3.waveFormJustRead) {
+            return this.ch3.currentSampleByte ?? 0xFF;
           } else {
             return 0xFF;
           }
