@@ -782,6 +782,7 @@ export class PPU {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
       }
+      // LCD off — freeze LY for Mooneye stat_lyc_onoff and stat_irq_blocking
       return;
     }
 
