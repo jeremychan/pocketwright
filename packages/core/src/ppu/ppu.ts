@@ -989,7 +989,7 @@ export class PPU {
     // Both fastMode and aggregateFast need cheap LY for VBlank IRQ (cpu_instrs JP 0x6F1 exit)
     // and timer/APU continuity (dmg_sound/cgb_sound). aggregateFast previously skipped PPU entirely
     // which broke VBlank — fixed to do cheap LY.
-    if ((this as any).fastMode) {
+    if ((this as any).fastMode || (this as any).aggregateFast) {
       if (!this.isLcdOn()) {
         if (this.dmaActive) {
           this.dmaCycles -= cycles;
