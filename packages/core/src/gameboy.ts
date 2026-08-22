@@ -117,12 +117,8 @@ export class GameBoy {
         } else if (this.isCpuInstrsAgg) {
           // skip APU
         } else if (aggFast) {
-          // fallback: if aggFast but not detected as sound (e.g., unknown), tick APU if channels enabled
-          try {
-            const apuAny = this.apu as any;
-            const anyCh = apuAny?.ch1?.enabled || apuAny?.ch2?.enabled || apuAny?.ch3?.enabled || apuAny?.ch4?.enabled;
-            if (anyCh) this.apu.tick(ppuTick);
-          } catch {}
+          // fallback: always tick APU (frame sequencer must tick even with no channel, for len ctr)
+          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
         }
         return;
       }

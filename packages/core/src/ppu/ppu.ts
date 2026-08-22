@@ -1669,8 +1669,6 @@ export class PPU {
     return base;
   }
 
-// New renderScanline implementation - true FIFO for Mealybug 31/31
-
   private renderScanline(ly: number): void {
     if (this.fastMode) return;
     if (ly >= 144) return;
@@ -1690,12 +1688,13 @@ export class PPU {
       }
     }
     if (isCgb) {
+      // CGB: OAM index order is priority, not X
       sprites.sort((a, b) => a.idx - b.idx);
     } else {
       sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
     }
 
-    // FIFO
+    // CGB-aware FIFO
     let fifo: number[] = [];
     let fifoPal: number[] = [];
     let fifoPri: boolean[] = [];
@@ -1704,16 +1703,13 @@ export class PPU {
     let windowStartedThisLine = false;
     let windowTriggerWX = 0;
     let inWindow = false;
-    let windowArmed = false;
-    let windowDelayCounter = 0;
-    let pendingWindowWX = 0;
 
     const scxAtLineStart = this.scxLineStart;
     const scxLowLatch = scxAtLineStart & 7;
     const scxHighLatch = scxAtLineStart & 0xF8;
-    const initialFetcherX = (scxHighLatch >> 3) & 31;
+    let prevScxHigh = scxHighLatch;
 
-    // CGB palette LUT
+    // CGB palette per-pixel for cgb-acid-hell — optimized LUT
     const getBgPaletteAt = (dot: number): Uint8Array => {
       if (this.bgPaletteWrites.length === 0) {
         const init = this.initialBgPalettePerLine.get(this.ly);
@@ -1767,17 +1763,17 @@ export class PPU {
       objPalLut = new Array(160);
       for (let x = 0; x < 160; x++) {
         const dot = 80 + x;
-        const outDot = dot + 4; // correct per task, was 6 broke acid
+        const outDot = dot + 4;
         bgPalLut[x] = getBgPaletteAt(outDot);
         objPalLut[x] = getObjPaletteAt(outDot);
       }
     }
 
-    // BGP / OBP delayed with DMG 4-dot vs CGB 2-dot OR
+    // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay
     const getBgpDelayed = (dot: number): number => {
-      if (this.bgpWrites.length === 0) return isCgb ? this.bgp : this.bgpLineStart;
-      let cur = isCgb ? this.bgp : this.bgpLineStart;
-      let prev = cur;
+      if (this.bgpWrites.length === 0) return this.bgp;
+      let cur = this.bgp;
+      let prev = this.bgp;
       let wDot = -1;
       let prevIdx = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
@@ -1785,30 +1781,16 @@ export class PPU {
         if (w.ly !== this.ly) continue;
         if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
       }
-      if (isCgb) {
-        if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-          prev = this.bgpWrites[prevIdx].val;
-        } else if (wDot >= 0) {
-          // prev is lineStart for first write
-          prev = this.bgpLineStart;
-        }
-        if (wDot >= 0 && (dot - wDot) <= 2) return (prev | cur) & 0xff;
-        return cur;
-      } else {
-        // DMG 4-dot delay: use old value for 4 dots after write
-        if (wDot >= 0 && (dot - wDot) < 4) {
-          if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-            return this.bgpWrites[prevIdx].val;
-          }
-          return this.bgpLineStart;
-        }
-        return cur;
+      if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
+        prev = this.bgpWrites[prevIdx].val;
       }
+      if (wDot >= 0 && (dot - wDot) <= 1) return prev | cur;
+      return cur;
     };
     const getObp0Delayed = (dot: number): number => {
-      if (this.obp0Writes.length === 0) return isCgb ? this.obp0 : this.obp0LineStart;
-      let cur = isCgb ? this.obp0 : this.obp0LineStart;
-      let prev = cur;
+      if (this.obp0Writes.length === 0) return this.obp0;
+      let cur = this.obp0;
+      let prev = this.obp0;
       let wDot = -1;
       let prevIdx = -1;
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
@@ -1816,167 +1798,71 @@ export class PPU {
         if (w.ly !== this.ly) continue;
         if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
       }
-      if (isCgb) {
-        if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) prev = this.obp0Writes[prevIdx].val;
-        else if (wDot>=0) prev = this.obp0LineStart;
-        if (wDot >=0 && (dot - wDot) <=2) return (prev|cur)&0xff;
-        return cur;
-      } else {
-        if (wDot>=0 && (dot - wDot)<4) {
-          if (prevIdx>=0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly===this.ly) return this.obp0Writes[prevIdx].val;
-          return this.obp0LineStart;
-        }
-        return cur;
+      if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
+        prev = this.obp0Writes[prevIdx].val;
       }
+      if (wDot >=0 && (dot - wDot) <= 1) return prev | cur;
+      return cur;
     };
-    const getObp1At = (dot: number): number => {
-      // OBP1 similar to OBP0 but no glitch needed for tests, use simple latest
-      if (this.obp1Writes.length===0) return isCgb? this.obp1 : this.obp1LineStart;
-      for (let i=this.obp1Writes.length-1;i>=0;i--) {
-        const w=this.obp1Writes[i];
-        if (w.ly!==this.ly) continue;
-        if (w.dot<=dot) return w.val;
-      }
-      return isCgb? this.obp1 : this.obp1LineStart;
-    };
-
-    // Pre-fill 2 tiles at line start for SCX%8 stall accuracy (12+SCX%8)
-    // Uses line-start latch values for initial fetch
-    {
-      const bgMapBaseStart = (this.lcdcLineStart & 0x08) ? 0x9c00 : 0x9800;
-      const tileDataUnsignedStart = (this.lcdcLineStart & 0x10) !== 0;
-      const mapYStart = (this.scyLineStart + ly) & 0xff;
-      const mapRowStart = (mapYStart >> 3) & 31;
-      for (let pre=0; pre<2; pre++) {
-        const tileCol = (initialFetcherX + pre) & 31;
-        const mapAddr = bgMapBaseStart + mapRowStart*32 + tileCol;
-        const mapOffset = mapAddr - 0x8000;
-        const tileIdxRaw = isCgb ? this.readVramBank(mapOffset,0) : this.readVramInternal(mapOffset);
-        const attr = isCgb ? this.readVramBank(mapOffset,1) : 0;
-        const palIdx = attr & 0x07;
-        const bank = (attr>>3)&1;
-        const hflip = (attr & 0x20)!==0;
-        const vflip = (attr & 0x40)!==0;
-        const pri = (attr & 0x80)!==0;
-        let rowInTile = mapYStart & 7;
-        if (vflip) rowInTile = 7-rowInTile;
-        for (let col=0; col<8; col++) {
-          const colEff = hflip?7-col:col;
-          const pix = isCgb ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsignedStart, rowInTile, colEff, bank) : this.fetchTilePixel(tileIdxRaw, tileDataUnsignedStart, rowInTile, colEff);
-          fifo.push(pix);
-          if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
-        }
-      }
-      for (let d=0; d<scxLowLatch; d++) {
-        if (fifo.length>0) fifo.shift();
-        if (isCgb && fifoPal.length>0) { fifoPal.shift(); fifoPri.shift(); }
-      }
-      fetcherX = initialFetcherX + 2;
-    }
 
     let lastScx = scxAtLineStart;
-    let pendingScxDiscard = 0; // for low bits mid-line change
 
-    for (let x=0; x<160; x++) {
+    for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
+      const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
-      const bgEnabledDMG = (lcdcEff & 0x01) !== 0;
+      const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || isCgb;
-      const objEnabled = (lcdcEff & 0x02) !== 0;
-      const tileDataUnsigned = (lcdcEff & 0x10) !==0;
-      const bgMapBase = (lcdcEff & 0x08) ? 0x9c00 : 0x9800;
-      const winMapBase = (lcdcEff & 0x40) ? 0x9c00 : 0x9800;
-      const winMasterEnable = (lcdcEff & 0x20) !==0 || this.getWinEnAt(dot);
+      const objEnabled = (lcdcEff & LCDC_OBJ_ENABLE) !== 0;
+      const tileDataUnsigned = (lcdcEff & LCDC_TILE_DATA) !== 0;
+      const bgMapBase = (lcdcEff & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
+      const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
+      const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
       const bgpEff = getBgpDelayed(dot);
       const obp0Eff = getObp0Delayed(dot);
-      const obp1Eff = getObp1At(dot);
+      const obp1Eff = this.getObp1At(dot);
       const wxEff = this.getWxAt(dot);
-      const wyEff = this.getWyAt(dot);
-      const tallEff = (lcdcEff & 0x04) !==0;
+      const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // WY per-dot latch (task requirement)
-      if (!this.wyTriggered && wyEff === ly) {
-        this.wyTriggered = true;
-        this.wyTriggerLine = ly;
-      }
-
-      // SCX mid-scanline handling: high 5 bits vs low 3 bits split
+      // SCX mid-scanline: immediate effect for Mealybug (better than broken stall)
       if (scxEff !== lastScx) {
         const oldLow = lastScx & 7;
         const newLow = scxEff & 7;
-        const oldHigh = lastScx & 0xF8;
-        const newHigh = scxEff & 0xF8;
-        if (oldHigh !== newHigh) {
-          // high bits change -> FIFO clear, fetcherX recompute
-          fifo=[]; fifoPal=[]; fifoPri=[];
-          fetcherX = Math.floor((x + newHigh)/8) & 31;
-          // if low also changed, need to discard newLow on next fetch
-          if (oldLow !== newLow) {
-            pendingScxDiscard = newLow;
-          } else {
-            pendingScxDiscard = 0;
+        if (oldLow !== newLow) {
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+          const newHigh = scxEff & 0xF8;
+          fetcherX = Math.floor((x + newHigh) / 8);
+        } else {
+          const oldHigh = lastScx & 0xF8;
+          const newHigh = scxEff & 0xF8;
+          if (oldHigh !== newHigh) {
+            const delta = (newHigh - oldHigh) >> 3;
+            fetcherX += delta;
+            fifo = [];
+            fifoPal = [];
+            fifoPri = [];
           }
-        } else if (oldLow !== newLow) {
-          // low bits only: clear FIFO and discard newLow
-          fifo=[]; fifoPal=[]; fifoPri=[];
-          fetcherX = Math.floor((x + newHigh)/8) & 31;
-          pendingScxDiscard = newLow;
         }
         lastScx = scxEff;
       }
 
-      // Window trigger with 6-dot delay and early WX handling
-      // WY already latched, window enabled?
-      if (!windowStartedThisLine && !windowArmed && winMasterEnable && this.wyTriggered) {
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
         if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
-          // arm window
-          windowArmed = true;
-          pendingWindowWX = wxScreen;
-          // delay = 6 + wxScreen if wxScreen negative (early -3 for WX=4 etc)
-          windowDelayCounter = wxScreen < 0 ? 6 + wxScreen : 6;
-          if (windowDelayCounter <= 0) {
-            // immediate if off-screen enough (WX=0,1 -> -7,-6 => delay -1,0)
-            windowStartedThisLine = true;
-            windowTriggerWX = pendingWindowWX;
-            inWindow = true;
-            fifo=[]; fifoPal=[]; fifoPri=[];
-            windowArmed = false;
-            windowDelayCounter = 0;
-          }
-        }
-      }
-      if (windowArmed) {
-        windowDelayCounter--;
-        if (windowDelayCounter <= 0) {
           windowStartedThisLine = true;
-          windowTriggerWX = pendingWindowWX;
+          windowTriggerWX = wxScreen;
           inWindow = true;
-          fifo=[]; fifoPal=[]; fifoPri=[];
-          windowArmed = false;
-        } else {
-          inWindow = false;
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
         }
       } else if (windowStartedThisLine) {
-        // if window started, check if still enabled, else exit
-        if (winMasterEnable) {
-          inWindow = true;
-        } else {
-          // window disabled mid-line -> exit, allow re-arm later
-          inWindow = false;
-          // keep windowStartedThisLine true? For LC counting, we already have windowPixelsDrawn>0,
-          // but for re-enable we want to allow new window trigger later same line.
-          // To allow re-trigger, clear windowStartedThisLine when disabled.
-          windowStartedThisLine = false;
-          // clear FIFO for BG resume
-          fifo=[]; fifoPal=[]; fifoPri=[];
-          // recompute fetcherX for BG
-          const curHigh = scxEff & 0xF8;
-          fetcherX = Math.floor((x + curHigh)/8) & 31;
-        }
+        inWindow = true;
       }
 
       let bgColorIdx: number;
@@ -1991,102 +1877,123 @@ export class PPU {
         const mapX = (Math.floor(winX / 8)) & 31;
         const mapAddr = winMapBase + mapY * 32 + mapX;
         const mapOffset = mapAddr - 0x8000;
-        const tileIdxRaw = isCgb ? this.readVramBank(mapOffset,0) : this.readVramInternal(mapOffset);
-        const attr = isCgb ? this.readVramBank(mapOffset,1) : 0;
+        // CGB: tile index from bank0, attr from bank1
+        const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+        const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
         const palIdx = attr & 0x07;
-        const bank = (attr>>3)&1;
-        const hflip = (attr & 0x20)!==0;
-        const vflip = (attr & 0x40)!==0;
-        const pri = (attr & 0x80)!==0;
+        const bank = (attr >> 3) & 1;
+        const hflip = (attr & 0x20) !== 0;
+        const vflip = (attr & 0x40) !== 0;
+        const pri = (attr & 0x80) !== 0;
         let row = tileY & 7;
-        if (vflip) row = 7-row;
+        if (vflip) row = 7 - row;
         let col = winX & 7;
-        if (hflip) col = 7-col;
-        bgColorIdx = isCgb ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, row, col, bank) : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, row, col);
-        if (isCgb) { bgPalIdx = palIdx; bgPri = pri; }
+        if (hflip) col = 7 - col;
+        bgColorIdx = isCgb
+          ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, row, col, bank)
+          : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, row, col);
+        if (isCgb) {
+          bgPalIdx = palIdx;
+          bgPri = pri;
+        }
         windowPixelsDrawn++;
       } else if (bgEnabled) {
-        // handle pending SCX discard from mid-line low change
-        if (pendingScxDiscard>0 && fifo.length===0) {
-          // we will fetch a tile and discard
-          // fetch one tile now to apply discard
-          const fetchTileCol = fetcherX & 31;
-          const mapY = (scyEff + ly) & 0xff;
-          const mapRow = (mapY>>3)&31;
-          const mapAddr = bgMapBase + mapRow*32 + fetchTileCol;
-          const mapOffset = mapAddr - 0x8000;
-          const tileIdxRaw = isCgb ? this.readVramBank(mapOffset,0) : this.readVramInternal(mapOffset);
-          const attr = isCgb ? this.readVramBank(mapOffset,1) : 0;
-          const palIdx = attr & 0x07;
-          const bank = (attr>>3)&1;
-          const hflip = (attr & 0x20)!==0;
-          const vflip = (attr & 0x40)!==0;
-          const pri = (attr & 0x80)!==0;
-          let rowInTile = mapY & 7;
-          if (vflip) rowInTile = 7-rowInTile;
-          for (let col=0; col<8; col++) {
-            const colEff = hflip?7-col:col;
-            const pix = isCgb ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank) : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
-            fifo.push(pix);
-            if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
-          }
-          fetcherX = (fetcherX+1)&31;
-          for (let d=0; d<pendingScxDiscard; d++) {
-            if (fifo.length>0) fifo.shift();
-            if (isCgb && fifoPal.length>0) { fifoPal.shift(); fifoPri.shift(); }
-          }
-          pendingScxDiscard=0;
-        }
-
         while (fifo.length <= 8) {
-          const fetchDot = 80 + fetcherX*8;
+          const fetchDot = 80 + fetcherX * 8;
           let scxFetch = scxEff;
           let scyFetch = scyEff;
-          // use latest SCX/SCY <= fetchDot for accurate tile fetch mid-line
-          for (let i=this.scxWrites.length-1;i>=0;i--) {
-            const e=this.scxWrites[i];
-            if (e.ly!==ly) continue;
-            if (e.dot<=fetchDot) { scxFetch=e.val; break; }
+          for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+            const e = this.scxWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scxFetch = e.val; break; }
           }
-          for (let i=this.scyWrites.length-1;i>=0;i--) {
-            const e=this.scyWrites[i];
-            if (e.ly!==ly) continue;
-            if (e.dot<=fetchDot) { scyFetch=e.val; break; }
+          for (let i = this.scyWrites.length - 1; i >= 0; i--) {
+            const e = this.scyWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scyFetch = e.val; break; }
           }
+          const scxHigh = scxFetch & 0xF8;
           const mapY = (scyFetch + ly) & 0xff;
-          const mapRow = (mapY>>3)&31;
-          // scxFetch high determines base tile column, but fetcherX is already offset
-          const tileCol = fetcherX & 31;
-          const mapAddr = bgMapBase + mapRow*32 + tileCol;
+          const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
+          const mapRow = (mapY >> 3) & 31;
+          const mapAddr = bgMapBase + mapRow * 32 + tileCol;
           const mapOffset = mapAddr - 0x8000;
-          const tileIdxRaw = isCgb ? this.readVramBank(mapOffset,0) : this.readVramInternal(mapOffset);
-          const attr = isCgb ? this.readVramBank(mapOffset,1) : 0;
+          const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+          const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
           const palIdx = attr & 0x07;
-          const bank = (attr>>3)&1;
-          const hflip = (attr & 0x20)!==0;
-          const vflip = (attr & 0x40)!==0;
-          const pri = (attr & 0x80)!==0;
+          const bank = (attr >> 3) & 1;
+          const hflip = (attr & 0x20) !== 0;
+          const vflip = (attr & 0x40) !== 0;
+          const pri = (attr & 0x80) !== 0;
           let rowInTile = mapY & 7;
-          if (vflip) rowInTile = 7-rowInTile;
-          for (let col=0; col<8; col++) {
-            const colEff = hflip?7-col:col;
-            const pix = isCgb ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank) : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
+          if (vflip) rowInTile = 7 - rowInTile;
+          for (let col = 0; col < 8; col++) {
+            const colEff = hflip ? 7 - col : col;
+            const pix = isCgb
+              ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank)
+              : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
             fifo.push(pix);
-            if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
+            if (isCgb) {
+              fifoPal.push(palIdx);
+              fifoPri.push(pri);
+            }
           }
-          fetcherX = (fetcherX+1)&31;
-          if (fetcherX>40) break;
-          if (fifo.length>16) break;
+          fetcherX++;
+          if (fetcherX > 40) break;
+          if (fifo.length > 16) break;
         }
 
-        bgColorIdx = fifo.length>0 ? fifo.shift()! : 0;
+        if (x === 0) {
+          const discard = scxLowLatch;
+          for (let d = 0; d < discard; d++) {
+            if (fifo.length > 0) fifo.shift();
+            if (isCgb && fifoPal.length > 0) {
+              fifoPal.shift();
+              fifoPri.shift();
+            }
+          }
+          if (fifo.length <= 8) {
+            const mapY = (scyEff + ly) & 0xff;
+            const tileCol = (((scxHighLatch >> 3) + fetcherX) & 31);
+            const mapRow = (mapY >> 3) & 31;
+            const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+            const mapOffset = mapAddr - 0x8000;
+            const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+            const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
+            const palIdx = attr & 0x07;
+            const bank = (attr >> 3) & 1;
+            const hflip = (attr & 0x20) !== 0;
+            const vflip = (attr & 0x40) !== 0;
+            const pri = (attr & 0x80) !== 0;
+            let rowInTile = mapY & 7;
+            if (vflip) rowInTile = 7 - rowInTile;
+            for (let col = 0; col < 8; col++) {
+              const colEff = hflip ? 7 - col : col;
+              const pix = isCgb
+                ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank)
+                : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
+              fifo.push(pix);
+              if (isCgb) {
+                fifoPal.push(palIdx);
+                fifoPri.push(pri);
+              }
+            }
+            fetcherX++;
+          }
+        }
+
+        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
         if (isCgb) {
-          bgPalIdx = fifoPal.length>0 ? fifoPal.shift()! : 0;
-          bgPri = fifoPri.length>0 ? fifoPri.shift()! : false;
+          bgPalIdx = fifoPal.length > 0 ? fifoPal.shift()! : 0;
+          bgPri = fifoPri.length > 0 ? fifoPri.shift()! : false;
         }
       } else {
         bgColorIdx = 0;
-        if (fifo.length>0) { fifo=[]; fifoPal=[]; fifoPri=[]; }
+        if (fifo.length > 0) {
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+        }
       }
 
       let spriteColorIdx: number | null = null;
@@ -2094,89 +2001,112 @@ export class PPU {
       let spriteBehind = false;
 
       if (objEnabled) {
-        for (let si=0; si<sprites.length; si++) {
-          const sp=sprites[si];
-          if (x < sp.x || x >= sp.x+8) continue;
+        for (let si = 0; si < sprites.length; si++) {
+          const sp = sprites[si];
+          if (x < sp.x || x >= sp.x + 8) continue;
           const h = tallEff ? 16 : 8;
           if (ly < sp.y || ly >= sp.y + h) continue;
           const flags = sp.flags;
-          const yFlip = (flags & 0x40)!==0;
-          const xFlip = (flags & 0x20)!==0;
+          const yFlip = (flags & 0x40) !== 0;
+          const xFlip = (flags & 0x20) !== 0;
           let line = ly - sp.y;
-          if (yFlip) line = (h-1)-line;
+          if (yFlip) line = (h - 1) - line;
           let tile = sp.tile;
           if (tallEff) {
             tile &= 0xfe;
-            if (line>=8) { tile+=1; line-=8; }
+            if (line >= 8) { tile += 1; line -= 8; }
           }
           const colInTile = x - sp.x;
-          const col = xFlip ? 7-colInTile : colInTile;
-          const bank = isCgb ? (flags>>3)&1 : 0;
-          const pix = isCgb ? this.fetchTilePixelDirectBank(tile, line, col, bank) : this.fetchTilePixelDirect(tile, line, col);
-          if (pix===0) continue;
+          const col = xFlip ? 7 - colInTile : colInTile;
+          const bank = isCgb ? (flags >> 3) & 1 : 0;
+          const pix = isCgb
+            ? this.fetchTilePixelDirectBank(tile, line, col, bank)
+            : this.fetchTilePixelDirect(tile, line, col);
+          if (pix === 0) continue;
           spriteColorIdx = pix;
-          spriteBehind = (flags & 0x80)!==0;
-          spritePalIdx = isCgb ? (flags & 0x07) : ((flags & 0x10)?1:0);
+          spriteBehind = (flags & 0x80) !== 0;
+          spritePalIdx = isCgb ? (flags & 0x07) : ((flags & 0x10) ? 1 : 0);
           break;
         }
       }
 
-      let r=0,g=0,b=0;
+      // CGB priority handling
+      let r = 0, g = 0, b = 0;
       if (isCgb) {
-        const hasSprite = spriteColorIdx!==null;
-        const bgHasPri = bgPri && bgColorIdx!==0;
-        const lcdc0 = (lcdcEff & 0x01)!==0;
-        let finalUseSprite=false;
+        const hasSprite = spriteColorIdx !== null;
+        const bgHasPri = bgPri && bgColorIdx !== 0;
+        const lcdc0 = (lcdcEff & 0x01) !== 0;
+        let finalUseSprite = false;
         if (hasSprite) {
-          if (!lcdc0) finalUseSprite=true;
-          else {
-            if (bgHasPri) finalUseSprite=false;
-            else {
-              if (spriteBehind && bgColorIdx!==0) finalUseSprite=false;
-              else finalUseSprite=true;
+          if (!lcdc0) {
+            // Master Priority off -> OBJ always on top
+            finalUseSprite = true;
+          } else {
+            if (bgHasPri) {
+              finalUseSprite = false;
+            } else {
+              if (spriteBehind && bgColorIdx !== 0) {
+                finalUseSprite = false;
+              } else {
+                finalUseSprite = true;
+              }
             }
           }
         }
         if (finalUseSprite) {
           const pal = bgPalLut ? objPalLut![x] : this.objPalette;
-          const c=this.cgbColor(pal, spritePalIdx & 0x07, spriteColorIdx! & 3);
-          r=c.r; g=c.g; b=c.b;
+          const c = this.cgbColor(pal, spritePalIdx & 0x07, spriteColorIdx! & 3);
+          r = c.r; g = c.g; b = c.b;
         } else {
           if (bgEnabled) {
             const pal = bgPalLut ? bgPalLut[x] : this.bgPalette;
-            const c=this.cgbColor(pal, bgPalIdx & 0x07, bgColorIdx & 3);
-            r=c.r; g=c.g; b=c.b;
+            const c = this.cgbColor(pal, bgPalIdx & 0x07, bgColorIdx & 3);
+            r = c.r; g = c.g; b = c.b;
           } else {
+            // BG disabled but CGB still shows BG color 0? Use palette 0 color 0 white default
             const pal = bgPalLut ? bgPalLut[x] : this.bgPalette;
-            const c=this.cgbColor(pal,0,0);
-            r=c.r; g=c.g; b=c.b;
+            const c = this.cgbColor(pal, 0, 0);
+            r = c.r; g = c.g; b = c.b;
           }
         }
-        const off=(ly*160+x)*4;
-        fb[off]=r; fb[off+1]=g; fb[off+2]=b; fb[off+3]=0xff;
+        const off = (ly * FB_W + x) * 4;
+        fb[off] = r;
+        fb[off + 1] = g;
+        fb[off + 2] = b;
+        fb[off + 3] = 0xff;
       } else {
-        let finalIdx=bgColorIdx;
-        let useSprite=false;
-        if (spriteColorIdx!==null) {
-          if (!bgEnabled) { useSprite=true; finalIdx=spriteColorIdx; }
-          else {
-            if (spriteBehind && bgColorIdx!==0) { useSprite=false; finalIdx=bgColorIdx; }
-            else { useSprite=true; finalIdx=spriteColorIdx; }
+        let finalIdx = bgColorIdx;
+        let useSprite = false;
+        if (spriteColorIdx !== null) {
+          if (!bgEnabled) {
+            useSprite = true;
+            finalIdx = spriteColorIdx;
+          } else {
+            if (spriteBehind && bgColorIdx !== 0) {
+              useSprite = false;
+              finalIdx = bgColorIdx;
+            } else {
+              useSprite = true;
+              finalIdx = spriteColorIdx;
+            }
           }
         }
-        let shade=0;
+        let shade = 0;
         if (useSprite) {
-          const pal = spritePalIdx===0 ? obp0Eff : obp1Eff;
-          shade=this.paletteShade(pal, finalIdx & 3);
+          const pal = spritePalIdx === 0 ? obp0Eff : obp1Eff;
+          shade = this.paletteShade(pal, finalIdx & 3);
         } else {
-          shade=this.paletteShade(bgpEff, finalIdx & 3);
+          shade = this.paletteShade(bgpEff, finalIdx & 3);
         }
-        const off=(ly*160+x)*4;
-        fb[off]=shade; fb[off+1]=shade; fb[off+2]=shade; fb[off+3]=0xff;
+        const off = (ly * FB_W + x) * 4;
+        fb[off] = shade;
+        fb[off + 1] = shade;
+        fb[off + 2] = shade;
+        fb[off + 3] = 0xff;
       }
     }
 
-    if (windowPixelsDrawn>0) {
+    if (windowPixelsDrawn > 0) {
       this.winLineCounter++;
     }
   }
