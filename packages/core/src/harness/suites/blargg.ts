@@ -58,8 +58,8 @@ export const blarggRunner: SuiteRunner = {
     const isAggregate = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
     const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
     const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
-    // Tuned: cpu_instrs 5000, sound aggregates 4000, others 1200
-    const maxFrames = isCpuInstrsAgg ? 5000 : isSoundAgg ? 4000 : isAggregate ? 4000 : 1200;
+    // Tuned: cpu_instrs 10000, sound aggregates 8000, others 1200 — aggregates need >5000 frames for 11 tests
+    const maxFrames = isCpuInstrsAgg ? 10000 : isSoundAgg ? 8000 : isAggregate ? 4000 : 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
