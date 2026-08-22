@@ -1,12 +1,12 @@
 {
-  "date": "2026-08-22T05:58:25.958834Z",
-  "commit": "c531ebe",
+  "date": "2026-08-22T06:15:56.850368Z",
+  "commit": "ac1676c",
   "overall": {
-    "passed": 108,
-    "failed": 2,
+    "passed": 101,
+    "failed": 9,
     "total": 110,
     "skipped": 0,
-    "accuracy": 0.9818181818181818
+    "accuracy": 0.9181818181818182
   },
   "results": [
     {
@@ -1329,5 +1329,13 @@
       "registers": null,
       "serial": null
     }
-  ]
+  ],
+  "totals": {
+    "Blargg": {
+      "passed": 101,
+      "failed": 9,
+      "total": 110,
+      "skipped": 0
+    }
+  }
 }

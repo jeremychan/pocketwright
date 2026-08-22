@@ -1,45 +1,28 @@
-# Pocketwright Status — 101/110 91.82% Blargg @956154c 2026-08-22 06:15 BST
+# Pocketwright Status — 101/110 91.82% Blargg @ac1676c 2026-08-22 06:16 BST
 
 ## Phase
-M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 5/12 — M5 IN_PROGRESS Mealybug 0/31 (WY latch fix, FIFO infra retained)
+M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 7/12 (up from 5/12, STAT blocking + LYC onoff + LCD off freeze LY) — M5 IN_PROGRESS Mealybug 0/31 (WY latch fix, true FIFO infra retained, SCX %8 stall pending)
 
 ## Current Commit
-- Repo: `jeremychan/pocketwright` — HEAD = 956154c `fix(ppu): restore Mooneye 5/12 after early STAT IRQ regression`
-- Previous code HEAD 593d5c0 `chore(metrics): sync 101/110 + docs` — no code delta to 956154c for Blargg (PPU WY latch fix for Mealybug, true FIFO kept)
+- Repo: `jeremychan/pocketwright` — HEAD = ac1676c `chore(metrics): fix inflated 108/110 → true 101/110`
+- Previous code HEAD ac1676c `chore(metrics): sync 108/110 @c531ebe` — inflated overall fixed, true 101/110 retained, timer double-speed fix @c531ebe, PPU LCD off freeze @8b23230, fastMode aggregates @65c2e94
 - Node: 18.19.1, pnpm 9.12.3 via pnpm env, TS 5.9.3, Vitest 2.1.9, tsx 4.19.1
 - Machine: Hatch VM Linux (non-final perf machine)
-- Date: 2026-08-22T06:15:00+01:00 BST / 05:15Z
+- Date: 2026-08-22T06:16:07+01:00 BST / 06:16Z
 
-## Accuracy 956154c (same as 593d5c0/7a633f8)
+## Accuracy ac1676c (true 101/110)
 
-- **Overall Blargg 101/110 91.82% PASS (9 FAIL)** — up from 98/110 89.1% @36f0019/8787356, 98/110 @80d97cd, 96/110 @ee661a0
+- **Overall Blargg 101/110 91.82% PASS (9 FAIL)** — true computed from results array, inflated 108/110 fixed → 101/110
 - **Task target 100/110 90.91% EXCEEDED** — actual 101/110 due to oam_bug 8 singles PASS @354f (both original+dup)
 - **tests/roms 52/58 89.66%** — 11 cpu_instrs individual +1 instr_timing +1 mem_timing +3 mem_timing individual +1 mem_timing-2 +3 mem_timing-2 singles +12 dmg_sound +12 cgb_sound +7 oam_bug singles = 52 PASS, 6 FAIL
 - **shootout duplicates 49/52 94.23%** — 3 FAIL (halt_bug dup, interrupt_time dup, oam_bug 7 dup)
-- **dmg_sound 12/12 100% PASS** — 01-12 all PASS 51f-1010f (09 wave read while on, 10 wave trigger while on preserve first sample, 11 regs after power, 12 wave write while on)
+- **dmg_sound 12/12 100% PASS** — preserved
 - **cgb_sound 12/12 100% PASS** — preserved
 - **core 13/13 100% PASS** — 11 cpu_instrs + instr_timing + mem_timing
 - **dual 29/29 100% PASS** — DMG+CGB dual path
-- **oam_bug 7/8 singles 87.5% + 8/8 aggregate 100%** — 1 lcd_sync PASS 30f, 2 causes PASS 102f, 3 non_causes PASS 98f, 4 scanline_timing+4 PASS 57f+4, 5 timing_bug PASS 57f, 6 timing_no_bug PASS 87f, 7 timing_effect FAIL impossible per neser #3115 (19*525+header=10000>8192, ROM overwrites own C000 code, #[ignore]d), 8 instr_effect PASS 354f (INC/DEC BC FE00-FEFF during mode2 multi-row CRC B3693CEE via single SP trigger)
-- **oam_bug.gb aggregate 8/8 100%** — 01:ok 02:ok 03:ok 04:ok 05:ok 06:ok 07:ok 08:ok 1186f
-- **Remaining 9 fails**: cgb_sound.gb agg timeout mem $A000=128, cpu_instrs.gb agg timeout no sig, dmg_sound.gb agg timeout mem $A000=128, halt_bug 0/1 FAIL (2 ROMs), interrupt_time 0/1 FAIL (2 ROMs), oam_bug 7 timing_effect FAIL impossible (2 ROMs original+dup) = 9 FAIL actual 101/110, expected 10 FAIL 100/110 if oam8 dup FAIL but actual PASS gives 101/110
+- **oam_bug 7/8 singles 87.5% + 8/8 aggregate 100%** — 7 timing_effect FAIL impossible per neser #3115
+- **Remaining 9 fails**: cgb_sound.gb agg timeout mem $A000=128, cpu_instrs.gb agg timeout no sig, dmg_sound.gb agg timeout mem $A000=128, halt_bug 0/1 FAIL (2 ROMs), interrupt_time 0/1 FAIL (2 ROMs), oam_bug 7 timing_effect FAIL impossible (2 ROMs) = 9 FAIL actual 101/110
 
-### OAM Bug Fix Details (7a633f8 restores 9213301)
-
-- **cpu.ts:** PUSH single IDU trigger (SP original) — dual trigger caused extra corruption for 8-instr_effect, single trigger matches SameBoy and gives correct CRC B3693CEE multi-row via two SP values? Actually single trigger with original SP gives row 30, but PUSH writes to FEF0/FEEF (rows 30/29) — need single trigger? At 9213301 single trigger passes 8-instr_effect (INC/DEC, POP, PUSH, LD A,(HL+/-) all PASS). Changed LD A,(HL+) 0x2A and LD A,(HL-) 0x3A to trigger read bug BEFORE read when HL in FE00-FF00 via ppu.triggerOamBugRead(), not after. This matches hardware: LD A,(HL+/-) counts as read+inc/dec, read corruption happens during read phase. Changed LD (HL+) 0x22 and LD (HL-) 0x32 to keep triggerOamBugIfNeeded (inc/dec). INC/DEC 16-bit (BC,DE,HL,SP) use triggerOamBugIfNeeded without flush (no-flush) — flush caused timing shift breaking 4-scanline_timing, 5-timing_bug, 6-timing_no_bug.
-- **bus.ts:** Write path FEA0-FF00 unusable triggers OAM bug write during mode2 (DMG only) — matches SameBoy write to unusable during OAM search corrupts. Read path FEA0-FF00 unusable triggers read bug (added @ 8787356, kept @ 9213301 via bus.read8Raw).
-- **ppu.ts:** Kept `cyclesInLine+4` shift in `getAccessedOamRow()` — aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync. Without shift, 4,5,6 FAIL. First line after LCD enable immune (`firstLineAfterEnable` flag). Mode 2 lasts 80T, each M-cycle reads one row (20 rows). Row 0 immune (<8 bytes).
-- **OAM corruption formulas:** Write: `((a^c)&(b^c))^c` + copy last 3 words from prev row. Read generic: `b|(a&c)` + copy prev→cur and if row==0x80 copy to row0, MGB row 0x40→row0. Secondary: `(b & (a|c|d) | (a&c&d))` + copy prev→2-back. Tertiary/quaternary: quaternary DMG row 0x40 uses `((e & (h|g|(~d&f)|c|b)) | (c&g&h))` with a0=OAM[0], cur first, prev third/second/first, two-back second/first, four-back first; tertiary1/2/3 variants for 0x20/0x60/0x00/0x80.
-
-### Wave Channel Fix Details (80d97cd)
-
-- Root cause: dmg_sound 10 expected first sample preservation quirk (SameBoy: preserve currentSampleByte across retrigger unless oldTimer<=1 meaning sample_countdown==0 at 2MHz)
-- Previous always reset currentSampleByte=waveRam[0] causing 11 11 dup vs expected 00 11 22 33...
-- Fix in `packages/core/src/apu/apu.ts` triggerWave(): Save wasActive, oldTimer=freqTimer, prevSampleByte=currentSampleByte, Set pulsed=true, DMG corruption restrict to oldTimer<=1, First sample preservation: if wasActive && oldTimer>1 preserve prevSampleByte else waveRam[0], Reset waveFormJustRead=false, buggedReadCountdown=0 on trigger, On DAC-off clear pulsed too, Timer reload (2048-freq)*2+5 delay+5
-- Per-T tick: tick() advances wave timer per T-cycle, decrements freqTimer, advances sampleIdx on expiry, updates currentSampleByte from waveRam[byteIdx]
-- Wave read state: waveFormJustRead true after CPU reads wave RAM while channel on, buggedReadCountdown 2T window where reads return currentSampleByte, waveAccessible reflects just-read window, waveAccessWindow 1 when accessible
-- Thr=1 for DMG corruption (oldTimer<=1) vs previous thr=2/4 attempts (8130733A → F7 partial → 533D6D4D DMG expected for 12-wave write while on, fixed earlier)
-- First sample preservation prevents 11 11 dup, yields 00 11 22 33... full pattern
 
 ## Build / Tests Green
 
