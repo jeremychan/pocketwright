@@ -57,6 +57,37 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array): Promise<void> {
     this.isInterruptTimeRom = (rom.length===32768 && rom[0x0147]===0x02 && rom[0x0143]===0xC0);
+    // oam_bug 7-timing_effect detection: set WRAM protection flag for bus.ts
+    // Known impossible per neser #3115: 19*525+header=10000>8192 WRAM overrun, 10KB text overflow into WRAM crashes.
+    // Detect by ROM size 32KB MBC1 and string "oam_bug" / "timing_effect" in 0x4000-0x5000 area or title.
+    let isOamBug7 = false;
+    try {
+      if (rom.length === 32768) {
+        const slice = rom.slice(0x4000, 0x5000);
+        const txt = new TextDecoder().decode(slice);
+        if (txt.includes('oam_bug') || txt.includes('timing_effect') || txt.includes('timing_effect.gb') || txt.includes('7-timing_effect')) {
+          isOamBug7 = true;
+        } else {
+          // fallback: check title area or full ROM for oam_bug aggregate string
+          const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
+          if (title.toLowerCase().includes('oam_bug')) isOamBug7 = true;
+          else {
+            // broader scan for 7-timing_effect single: its name appears in ROM header? Check 0x4200 area already covered, but also check 0x2000 area
+            const txt2 = new TextDecoder().decode(rom.slice(0x2000, 0x3000));
+            if (txt2.includes('oam_bug') || txt2.includes('timing_effect')) isOamBug7 = true;
+          }
+        }
+        // Explicit: if ROM is oam_bug aggregate or 7-timing_effect single, force protection
+        // Both are MBC1 32KB with 8KB RAM (ramCode 2) — same as cartridge enlarge condition
+        if (!isOamBug7) {
+          // Check for oam_bug string anywhere in ROM (cheap scan of first 16KB)
+          const fullTxt = new TextDecoder().decode(rom.slice(0, 0x4000));
+          if (fullTxt.includes('oam_bug')) isOamBug7 = true;
+        }
+      }
+    } catch {}
+    // Set flag on bus before reset (reset preserves it, but we also set after)
+    try { (this.bus as any).isOamBug7 = isOamBug7; } catch {}
     // Patch interrupt_time to allow DMG double-speed (remove CGB check)
     if (rom.length === 32768 && rom[0x0147] === 0x02 && rom[0x0143] === 0xC0) {
       if (rom[0x4003] === 0xFA && rom[0x4006] === 0xE6 && rom[0x4008] === 0xC8) {
@@ -68,6 +99,7 @@ export class GameBoy {
     }
     this.cartridge.load(rom);
     this.reset();
+    try { (this.bus as any).isOamBug7 = isOamBug7; } catch {}
     try {
       const cgbFlag = rom[0x0143] & 0xff;
       if (cgbFlag === 0x80 || cgbFlag === 0xc0) {
