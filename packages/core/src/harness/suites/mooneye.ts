@@ -153,7 +153,9 @@ export const mooneyeRunner: SuiteRunner = {
       }
 
       // Detect stalled PC (infinite loop without JR -2, e.g., JP $)
-      if (gb.cpu.pc === prevPc) {
+      // HALT keeps PC same but is not a stall — it waits for interrupt (e.g., VBlank). Don't count HALT as stall.
+      const isHalted = (gb.cpu as any).halted;
+      if (gb.cpu.pc === prevPc && !isHalted) {
         samePcCount++;
         if (samePcCount > 100) {
           // Stalled, check fibo
@@ -163,7 +165,10 @@ export const mooneyeRunner: SuiteRunner = {
             return { passed: false, reason: `stalled PC non-fibo B=${gb.cpu.b} C=${gb.cpu.c} PC=0x${gb.cpu.pc.toString(16)} steps=${steps}`, registers: { b: gb.cpu.b, c: gb.cpu.c, d: gb.cpu.d, e: gb.cpu.e, h: gb.cpu.h, l: gb.cpu.l } as any, frames: Math.floor(steps / 10000) };
           }
         }
+      } else if (gb.cpu.pc !== prevPc) {
+        samePcCount = 0;
       } else {
+        // PC same but halted — reset stall counter, but allow long HALT waits (e.g., VBlank)
         samePcCount = 0;
       }
       lastPc = prevPc;

@@ -962,7 +962,6 @@ export class PPU {
     while (remaining > 0) {
       if (this.cyclesInLine % 4 === 0) {
         this.statMode = this.mode;
-        this.modeForIrq = this.mode;
       }
 
       this.cyclesInLine++;
