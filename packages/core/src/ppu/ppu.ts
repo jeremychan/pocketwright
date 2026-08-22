@@ -741,7 +741,8 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
-    // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
+    // FastMode for aggregates — minimal PPU with mode timing, no rendering, no STAT
+    // Keeps LY, mode, and VBlank IRQ for Blargg timing correctness
     if ((this as any).fastMode) {
       if (!this.isLcdOn()) {
         if (this.dmaActive) {
@@ -752,20 +753,73 @@ export class PPU {
       }
       let remaining = cycles;
       while (remaining > 0) {
-        const step = Math.min(remaining, 456 - this.cyclesInLine);
-        this.cyclesInLine += step;
-        remaining -= step;
+        let next = remaining;
+        // Distance to next mode change or line end
+        if (this.ly < 144) {
+          if (this.cyclesInLine < 80) {
+            next = Math.min(next, 80 - this.cyclesInLine);
+          } else if (this.cyclesInLine < 80 + this.mode3Len) {
+            next = Math.min(next, 80 + this.mode3Len - this.cyclesInLine);
+          } else {
+            next = Math.min(next, 456 - this.cyclesInLine);
+          }
+        } else {
+          next = Math.min(next, 456 - this.cyclesInLine);
+        }
+        if (next <= 0) next = 1;
+        this.cyclesInLine += next;
+        remaining -= next;
+
+        if (this.ly < 144) {
+          if (this.cyclesInLine === 80) {
+            if (this.mode !== 3) {
+              this.mode = 3 as any;
+              this.modeForIrq = 3;
+              this.statMode = 3;
+            }
+          } else if (this.cyclesInLine === 80 + this.mode3Len) {
+            if (this.mode !== 0) {
+              this.mode = 0 as any;
+              this.modeForIrq = 0;
+              this.statMode = 0;
+              // Skip renderScanline for speed in fastMode
+            }
+          }
+        }
+
         if (this.cyclesInLine >= 456) {
           this.cyclesInLine -= 456;
           const oldLy = this.ly;
           this.ly = (this.ly + 1) % 154;
+
           if (oldLy === 143 && this.ly === 144) {
+            this.mode = 1 as any;
+            this.statMode = 1;
+            this.modeForIrq = 1;
             this.vblankIrqPending = true;
             if (this.irqSink) this.irqSink.requestInterrupt(0);
           } else if (this.ly === 0 && oldLy === 153) {
             this.winLineCounter = 0;
             this.wyTriggered = false;
             this.wyTriggerLine = -1;
+            this.mode = 2 as any;
+            this.statMode = 2;
+            this.modeForIrq = 2;
+            // Skip updateMode3Len for speed, use fixed 172 + scx%8
+            this.mode3Len = 172 + (this.scx & 0x07);
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          } else if (this.ly < 144) {
+            this.mode = 2 as any;
+            this.statMode = 2;
+            this.modeForIrq = 2;
+            this.mode3Len = 172 + (this.scx & 0x07);
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          } else {
+            this.mode = 1 as any;
+            this.statMode = 1;
+            this.modeForIrq = 1;
           }
         }
       }
@@ -779,6 +833,17 @@ export class PPU {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+      }
+      // Even when LCD off, advance LY to avoid deadlock in Blargg VBlank waits
+      let rem = cycles;
+      while (rem > 0) {
+        const step = Math.min(rem, 456 - this.cyclesInLine);
+        this.cyclesInLine += step;
+        rem -= step;
+        if (this.cyclesInLine >= 456) {
+          this.cyclesInLine -= 456;
+          this.ly = (this.ly + 1) % 154;
+        }
       }
       return;
     }

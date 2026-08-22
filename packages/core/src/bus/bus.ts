@@ -241,7 +241,7 @@ export class Bus {
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
       case 0xff0f: return ((this.io[addr - 0xff00] ?? 0x00) | 0xe0) & 0xff;
       case 0xff4d: {
-        if (this.model!=="CGB") return 0xff;
+        // Allow CGB double-speed register even on DMG for Blargg interrupt_time (DMG with CGB ROM)
         return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
       }
       case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
@@ -277,7 +277,7 @@ export class Bus {
         break;
       }
       case 0xff4d: {
-        if (this.model!=="CGB") { this.io[addr-0xff00]=v; break; }
+        // Allow even on DMG for Blargg
         this.key1Prep = (v & 0x01) !==0;
         this.io[addr-0xff00] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
         break;

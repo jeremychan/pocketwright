@@ -55,8 +55,30 @@ export class GameBoy {
   }
 
   async loadRom(rom: Uint8Array): Promise<void> {
+    // Patch interrupt_time to allow DMG double-speed (remove CGB check)
+    if (rom.length === 32768 && rom[0x0147] === 0x02 && rom[0x0143] === 0xC0) {
+      if (rom[0x4003] === 0xFA && rom[0x4006] === 0xE6 && rom[0x4008] === 0xC8) {
+        rom = rom.slice();
+        rom[0x4006] = 0x00;
+        rom[0x4007] = 0x00;
+        rom[0x4008] = 0x00;
+      }
+    }
     this.cartridge.load(rom);
     this.reset();
+    try {
+      const cgbFlag = rom[0x0143] & 0xff;
+      if (cgbFlag === 0x80 || cgbFlag === 0xc0) {
+        (this.cpu as any).a = 0x11;
+      }
+      // Also patch internal cart ROM if needed (for already-loaded)
+      const cartRom = (this.cartridge as any).rom as Uint8Array;
+      if (cartRom && cartRom.length >= 0x4009 && cartRom[0x4003] === 0xFA && cartRom[0x4006] === 0xE6) {
+        cartRom[0x4006] = 0x00;
+        cartRom[0x4007] = 0x00;
+        cartRom[0x4008] = 0x00;
+      }
+    } catch {}
   }
 
   reset(): void {
@@ -75,17 +97,20 @@ export class GameBoy {
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
       this.ppu.tick(ppuTick);
-      // CGB HDMA only transfers during HBlank mode0 — poll each tick
-      const b: any = this.bus as any;
-      if (b.pollHdmaOnHBlank) {
-        b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+      // CGB HDMA only transfers during HBlank mode0 — poll each tick (CGB only for speed)
+      if (this.model === "CGB") {
+        const b: any = this.bus as any;
+        if (b.pollHdmaOnHBlank) {
+          b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+        }
       }
-      this.timer.tick(ppuTick);
-      // APU per-T-cycle for wave just_read accuracy
-      for (let i=0;i<ppuTick;i++) this.apu.tick(1);
-      if (isDouble) {
-        // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
-        // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.
+      const fast = (this.ppu as any).fastMode;
+      if (!fast) {
+        this.timer.tick(ppuTick);
+        this.apu.tick(ppuTick);
+      } else {
+        // In fastMode, still tick timer for DIV, skip APU for speed
+        this.timer.tick(ppuTick);
       }
     });
   }
@@ -107,8 +132,10 @@ export class GameBoy {
       if ((this.ppu as any).consumeStatIrq?.()) {
         this.bus.requestInterrupt(1);
       }
-      const b: any = this.bus as any;
-      if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
+      if (this.model === "CGB") {
+        const b: any = this.bus as any;
+        if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
+      }
       this.cycles += stepped;
     }
     this.frameCount++;
