@@ -258,10 +258,18 @@ export class PPU {
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
     // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
     // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
-    const cil = this.cyclesInLine + 4;
-    if (cil < 0 || cil >= 80) return 0xff;
-    const rowIndex = Math.floor(cil / 4); // 0..19 with shift
-    if (rowIndex <0 || rowIndex >=20) return 0xff;
+    // Real window is -4..76 (80 dots), i.e., 452..455 of prev scanline + 0..75 of current.
+    // Our cyclesInLine is 0..455 for current scanline, mode 2 is 0..79.
+    // To include early 4 dots, check 452..455 as row 0.
+    let rowIndex: number;
+    if (this.cyclesInLine >= 452) {
+      rowIndex = 0; // early 4 dots before mode2, still row 0 per hardware
+    } else {
+      const cil = this.cyclesInLine + 4;
+      if (cil < 0 || cil >= 80) return 0xff;
+      rowIndex = Math.floor(cil / 4); // 0..19 with shift
+      if (rowIndex <0 || rowIndex >=20) return 0xff;
+    }
     return rowIndex * 8; // byte offset
   }
 

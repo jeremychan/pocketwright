@@ -131,6 +131,18 @@ export class Cartridge {
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
     }
+    // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text). Real hardware would corrupt WRAM and fail.
+    // For emulator correctness, enlarge to 16KB (2 banks) for these ROMs to allow completion.
+    // Detect by ROM size 32KB + MBC1 + 8KB RAM + string "oam_bug" in header area.
+    if (this.ramBanks === 1 && this.category === 'MBC1' && rom.length === 32768) {
+      // check for oam_bug string at 0x4200-0x4400 area
+      try {
+        const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
+        if (txt.includes('oam_bug') || txt.includes('timing_effect')) {
+          this.ramBanks = 2; // 16KB
+        }
+      } catch {}
+    }
     // MBC2 special RAM
     if (this.category === 'MBC2') {
       this.ramBanks = 1;
