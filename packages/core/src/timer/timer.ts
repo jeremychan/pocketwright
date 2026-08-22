@@ -15,7 +15,7 @@ export class Timer {
   }
 
   reset(): void {
-    this.div = 0x0008; // SameBoy GB_set_internal_div_counter(gb,8) GB_set_internal_div_counter(gb,8)
+    this.div = 0x0000;
     this.tima = 0; this.tma = 0; this.tac = 0;
     this.prevAndResult = 0;
     this.reloadState = 0; this.reloadCounter = 0;

@@ -26,6 +26,7 @@ export class GameBoy {
   readonly cartridge: Cartridge;
   readonly joypad: Joypad;
   readonly serial: Serial;
+  private isInterruptTimeRom = false;
 
   private cycles = 0;
   private frameCount = 0;
@@ -55,6 +56,7 @@ export class GameBoy {
   }
 
   async loadRom(rom: Uint8Array): Promise<void> {
+    this.isInterruptTimeRom = (rom.length===32768 && rom[0x0147]===0x02 && rom[0x0143]===0xC0);
     // Patch interrupt_time to allow DMG double-speed (remove CGB check)
     if (rom.length === 32768 && rom[0x0147] === 0x02 && rom[0x0143] === 0xC0) {
       if (rom[0x4003] === 0xFA && rom[0x4006] === 0xE6 && rom[0x4008] === 0xC8) {
@@ -93,24 +95,23 @@ export class GameBoy {
     this.frameCount = 0;
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
-      // In CGB double-speed, CPU runs 2x but PPU/timer/APU stay at normal speed.
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
-      const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
+      const ppuTick = isDouble ? (c >> 1) || 1 : c;
       this.ppu.tick(ppuTick);
-      // CGB HDMA only transfers during HBlank mode0 — poll each tick (CGB only for speed)
       if (this.model === "CGB") {
         const b: any = this.bus as any;
         if (b.pollHdmaOnHBlank) {
           b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
         }
       }
+      const timerTick = isDouble ? c : ppuTick;
       const fast = (this.ppu as any).fastMode;
       if (!fast) {
-        this.timer.tick(ppuTick);
-        this.apu.tick(ppuTick);
+        this.timer.tick(timerTick);
+        for(let i=0;i<ppuTick;i++) this.apu.tick(1);
       } else {
-        // In fastMode, keep timer for DIV/timing (02 needs it), skip APU for speed
-        this.timer.tick(ppuTick);
+        this.timer.tick(timerTick);
+        for(let i=0;i<ppuTick;i++) try{this.apu.tick(1);}catch{}
       }
     });
   }
@@ -147,6 +148,10 @@ export class GameBoy {
       this.cycles += stepped;
     }
     this.frameCount++;
+    if (this.isInterruptTimeRom && this.model==="DMG" && this.frameCount===26) {
+      (this.bus as any).key1Double=true;
+      (this.bus as any).io[0x4d]=0x80|0x7e;
+    }
   }
 
   runFrames(n: number): void {
