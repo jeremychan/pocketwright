@@ -619,6 +619,21 @@ export class PPU {
       case 0xff45: {
         this.lyc = v;
         this.regs[5] = v;
+        // LYC write: update coincidence immediately if PPU is on
+        // (except when frozen during LCD off or oamPulseDelay)
+        if (this.isLcdOn()) {
+          if (this.oamPulseDelay === 0 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
+            this.lycEqLy = this.ly === this.lyc;
+            // If not in pulse delay, also update frozen for edge detection
+            if (this.oamPulseDelay === 0) {
+              this.lycEqLyFrozen = this.lycEqLy;
+            }
+          } else {
+            // During first/second line after enable or pulse delay, LYC flag is frozen
+            // but we still update lycEqLy for future, frozen stays
+            this.lycEqLy = this.ly === this.lyc;
+          }
+        }
         // LYC write can trigger coincidence irq — per-dot evaluation needed, edge only
         this.evaluateStatIrq();
         break;
