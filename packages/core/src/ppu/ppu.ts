@@ -193,10 +193,66 @@ export class PPU {
   // ----------------- VRAM/OAM access with restrictions -----------------
   private isLcdOn(): boolean { return (this.lcdc & LCDC_ENABLE) !== 0; }
 
+  private isVramBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len; // 256+extra (mode3Len=172+extra)
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4; // 256+extra
+      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
+    } else {
+      const mode3End = 80 + this.mode3Len; // 252+extra
+      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
+    }
+  }
+
+  private isVramWriteBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    }
+  }
+
+  private isOamBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return this.cyclesInLine < mode3End; // [0,256+extra)
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return this.cyclesInLine < mode3End; // [0,252+extra)
+    }
+  }
+
+  private isOamWriteBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+    }
+  }
+
   readVram(addr: number): number {
-    // addr 0x0000..0x3FFF maps to 0x8000..0xBFFF but bus passes 0..0x1FFF for first 8K
-    // With CGB double bank, bank selection via VBK bit0
-    if (this.isLcdOn() && this.mode === 3) {
+    if (this.isVramBlocked()) {
       return 0xff; // DMG restriction
     }
     const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
@@ -206,7 +262,7 @@ export class PPU {
   }
 
   writeVram(addr: number, v: number): void {
-    if (this.isLcdOn() && this.mode === 3) return; // blocked
+    if (this.isVramWriteBlocked()) return; // blocked
     const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const offset = (addr & 0x1fff) + bankOffset;
     if (offset >= this.vram.length) return;
@@ -237,14 +293,16 @@ export class PPU {
     if (addr < 0 || addr >= 0xa0) return 0xff;
     if (this.dmaActive) return 0xff;
     // OAM inaccessible during mode 2/3 returns 0xFF but mode 2 also triggers corruption
-    if (this.isLcdOn() && this.mode === 2 && this.ly < 144) {
-      // DMG only
-      if (this.model !== "CGB") {
-        this.triggerOamBugRead();
+    if (this.isOamBlocked() && this.ly < 144 && this.isLcdOn()) {
+      // If currently in OAM scan, trigger bug (DMG only)
+      if (this.model !== "CGB" && this.cyclesInLine < 80) {
+        // Only trigger when in OAM scan portion
+        if ((this.firstLineAfterEnable && false) ||
+            (this.secondLineAfterEnable && this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+            (!this.firstLineAfterEnable && !this.secondLineAfterEnable && this.cyclesInLine < 80)) {
+          this.triggerOamBugRead();
+        }
       }
-      return 0xff;
-    }
-    if (this.isLcdOn() && this.mode === 3) {
       return 0xff;
     }
     if (this.dmaActive) return 0xff;
@@ -461,21 +519,20 @@ export class PPU {
     switch (addr) {
       case 0xff40: return this.lcdc;
       case 0xff41: {
-        // STAT RO bits: LYC flag and mode with DMG quirks — rubc-ng style plus neser dot4
+        // STAT RO bits: LYC flag and mode with DMG quirks — neser-style
         let lycFlag = 0;
         if (!this.isLcdOn()) {
           lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
         } else if (this.lcdOnLine1CoincidenceDelay) {
-          // LYC coincidence delayed until dot>=4 on scan1
           if (this.cyclesInLine >= 4) {
             lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
           } else {
             lycFlag = 0;
           }
-        } else if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
-          // Scan1 LYC flag delayed until dot>=4 (legacy path)
+        } else if (this.secondLineAfterEnable) {
+          // Scan1: LYC coincidence delayed until dot>=4 (DMG)
           if (this.cyclesInLine >= 4) {
-            lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
           } else {
             lycFlag = 0;
           }
@@ -486,36 +543,58 @@ export class PPU {
             lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
           }
         }
-        // Mode bits: public facing mode with 4T lag per rubc-ng
+        // Mode bits: mode_for_stat per neser
         let modeBits: number;
         if (!this.isLcdOn()) {
           modeBits = 0;
         } else if (this.ly >= 144) {
           modeBits = 1;
-        } else if (this.firstLineAfterEnable) {
-          // First line after LCD on: no OAM search, starts in HBlank dot4
-          // HBlank [4,84) mode0, then PixelTransfer, then HBlank
-          if (this.cyclesInLine < 80) modeBits = 0;
-          else if (this.cyclesInLine < 80 + 172) modeBits = 3; // base 172 for first line? but use mode3Len for safety
-          else modeBits = 0;
-          // Use actual mode3Len if it differs? Keep base for compat
-          if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) modeBits = 3;
-          else if (this.cyclesInLine < 80 || this.cyclesInLine >= 80 + this.mode3Len) modeBits = 0;
         } else {
-          // Regular: mode 2 for 0-83, 3 for 84..publicEnd, 0 else (no 4T lag for STAT register read, lag is for IRQ sampling only)
-          const publicEnd = 80 + 3 + this.mode3Len;
-          if (this.cyclesInLine < 84) modeBits = 2;
-          else if (this.cyclesInLine <= publicEnd) modeBits = 3;
-          else modeBits = 0;
-          // Apply 4T lag for scan1/2 per neser — statMode lag
-          if (this.secondLineAfterEnable) {
-            if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) {
-              modeBits = this.statMode & 0x03;
+          // Compute physical mode for current scan type
+          let physical: number;
+          if (this.firstLineAfterEnable) {
+            // Scan0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
+            if (this.cyclesInLine < 84) physical = 0;
+            else if (this.cyclesInLine < 84 + (this.mode3Len - 0)) {
+              // mode3Len includes SCX penalty but base for scan0 is 172+extra, mode3_end =84+ (172+extra)?? Actually mode3Len =172+extra for scan0? Our mode3Len already includes base 172+extra, so mode3_end =84? Wait mode3Len is full len, but for scan0 start 84, end 84+ (mode3Len-? No, mode3Len is total extra? Let's use mode3_end = 84 + (mode3Len)?? Actually mode3Len =172+extra, but scan0 mode3 is [84,84+mode3Len)? No, mode3Len is 172+extra, so end =84+mode3Len? That would be 256+extra, correct.
+              physical = 3;
+            } else physical = 0;
+            // Correct end using mode3Len
+            const mode3End = 84 + this.mode3Len - (this.mode3Len >= 172 ? 0 : 0); // mode3Len is already 172+extra, so end =84+mode3Len? Actually for scan0, mode3_end =256+extra =84+172+extra =84+mode3Len, since mode3Len=172+extra
+            if (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End) physical = 3;
+            else if (this.cyclesInLine < 84) physical = 0;
+            else physical = 0;
+          } else if (this.secondLineAfterEnable) {
+            // Scan1: HBlank [0,4), OamScan [4,80), PixelTransfer [80,256+extra), HBlank
+            if (this.cyclesInLine < 4) physical = 0;
+            else if (this.cyclesInLine < 80) physical = 2;
+            else {
+              const mode3End = 80 + this.mode3Len + 4; // scan1 mode3_end =256+extra =80+172+extra+4? Actually mode3Len=172+extra, so 80+mode3Len+4=256+extra
+              if (this.cyclesInLine < mode3End) physical = 3;
+              else physical = 0;
             }
-          } else if (this.thirdLineAfterEnable) {
-            if (this.cyclesInLine < 80 + this.mode3Len) {
-              modeBits = this.statMode & 0x03;
+          } else {
+            // Scan2+: OamScan [0,80), PixelTransfer [80,252+extra), HBlank
+            if (this.cyclesInLine < 80) physical = 2;
+            else {
+              const mode3End = 80 + this.mode3Len; // 252+extra? Wait mode3Len=172+extra, 80+172+extra=252+extra correct
+              if (this.cyclesInLine < mode3End) physical = 3;
+              else physical = 0;
             }
+          }
+          // Apply STAT lag per neser
+          let useLag = false;
+          if (this.secondLineAfterEnable && physical === 3) {
+            // Scan1 PixelTransfer uses lag
+            useLag = true;
+          } else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) {
+            // Scan2 OamScan and PixelTransfer use lag
+            useLag = true;
+          }
+          if (useLag) {
+            modeBits = this.statMode & 0x03;
+          } else {
+            modeBits = physical;
           }
         }
         const high = this.stat & 0x78;
@@ -632,22 +711,21 @@ export class PPU {
           this.statLine = keepStatLine;
           this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // LCD on mid-scanline: HW resets LY=0, mode=0, dot=0, recalc mode3Len,
-          // clear mid-scanline history, firstLineAfterEnable for Mooneye lcdon_timing.
-          // Real HW scan 0 has no OAM search, starts in HBlank at dot 0 (or 4 per some docs),
-          // but task says cil 0 for Top-1 push. Use 0 to match task and simplify.
-          // 456 dots/line, 114 M-cycles. First line: HBlank 20M (80T), mode3 43M (172T), HBlank 51M.
+          // LCD on: DMG starts at dot 4 (not 0), 452-dot first scanline.
+          // Scan 0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
+          // STAT mode bits: physical (no lag), mode_for_irq = -1 (suppress all)
+          // Mirrors SameBoy / neser timing.rs Timing::new()
           this.ly = 0;
-          this.cyclesInLine = 0; // task says 0, not 4
-          this.mode = 0 as PpuMode;
+          this.cyclesInLine = 4; // dot 4 start per DMG hardware
+          this.mode = 0 as PpuMode; // HBlank
           this.statMode = 0;
-          this.modeForIrq = 0; // start in mode0, not -1
+          this.modeForIrq = -1; // suppress IRQs on first scanline
           this.lycEqLy = this.ly === this.lyc;
           this.lycEqLyFrozen = this.lycEqLy;
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
           this.earlyLyDone = false;
-          this.lcdOnLine1CoincidenceDelay = false; // no delay when cil=0
+          this.lcdOnLine1CoincidenceDelay = false;
           this.lcdOnLine1DelayedMode2 = false;
           this.firstLineAfterEnable = true;
           this.secondLineAfterEnable = false;
@@ -1028,42 +1106,50 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Accurate per Mooneye intr_2_mode0_timing_sprites + hblank_ly_scx_timing reverse-engineered:
-    // Base 172 + quantized SCX penalty + quantized sprite penalty.
-    // SCX penalty quantized to M-cycle boundaries for STAT timing:
-    //   SCX%8==0 =>0, 1-4=>4, 5-7=>8  (matches hblank 51/50/49 cycles)
-    // For rendering, SCX&7 still matters for pixel shift, but for mode3Len we use quantized.
-    // Sprite penalty:
-    //   if sprite is non-overlapping (X >= lastNonOverlapX + 8): 6 + max(0, 5 - (X & 7))
-    //   else (overlapping): 6
-    // Quantized to 4 dots.
-    // This matches Mooneye:
-    //   1 sprite X=0-3=>2M (11->8), X=4-7=>1M
-    //   2 same X 0,0=>4M (11+6=17->16)
-    //   2 8 apart 0,8=>5M (22->20)
-    //   10 same X=>16M (65->64)
-    //   10 8 apart=>27M (110->108)
-    //   hblank SCX 0=>51 cycles (204 dots), 1-4=>50 (200),5-7=>49 (196)
-    const scxMod = this.scx & 0x07;
-    let scxPenalty: number;
-    if (scxMod === 0) scxPenalty = 0;
-    else if (scxMod <= 4) scxPenalty = 4;
-    else scxPenalty = 8;
-    let base = 172 + scxPenalty;
-    const sprites = this.countSpritesOnLineDetailed(this.ly);
+    // Accurate per rubc-ng 243b9dc + Mooneye reverse-engineered:
+    // len = 172 + (SCX &7) + quantized sprite penalty + window
+    // Sprite penalty per rubc-ng:
+    //   height 16 if LCDC&0x04 else 8, ly = LY+16 (screen Y)
+    //   selected up to 10 in OAM order that are on line
+    //   if LCDC OBJ disabled or X>=168 skip penalty
+    //   left = (OAM_X-8 + SCX) wrapping u8
+    //   tile = (left/8)&0x1F, penalty+=6, if tile unseen penalty+= 5-(left&7)
+    //   quantized to M-cycle (>>2<<2)
+    // We keep X-sorting for penalty fetch order (real HW fetches in X order)
+    // which matches test expectations for overlapping cases.
+    const scx = this.scx & 0xff;
+    const base = 172 + (scx & 0x07);
+    const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
+    const objEnable = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
+
+    let selected = 0;
+    const spritesOnLine: { oamX: number; x: number; idx: number }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const y = this.oam[i * 4] - 16;
+      if (this.ly < y || this.ly >= y + tall) continue;
+      // on line
+      selected++;
+      if (selected > 10) break;
+      const oamX = this.oam[i * 4 + 1] & 0xff;
+      const x = oamX - 8;
+      spritesOnLine.push({ oamX, x, idx: i });
+    }
+    // Sort by X then idx for penalty fetch order (real HW)
+    spritesOnLine.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+
     let penalty = 0;
-    if (sprites.length > 0) {
-      let lastNonOverlapX = -1000;
-      for (let i = 0; i < sprites.length; i++) {
-        const x = sprites[i].x;
-        // x may be negative (off-screen left), handle &7 correctly for JS negatives
-        const xMod = ((x % 8) + 8) % 8;
-        if (i === 0 || x >= lastNonOverlapX + 8) {
-          const extra = Math.max(0, 5 - xMod);
-          penalty += 6 + extra;
-          lastNonOverlapX = x;
-        } else {
-          penalty += 6;
+    if (objEnable && spritesOnLine.length > 0) {
+      const seen = new Array(32).fill(false);
+      for (const s of spritesOnLine) {
+        const oamX = s.oamX;
+        if (oamX >= 168) continue; // off-screen right, no penalty
+        penalty += 6;
+        const left = (oamX - 8 + scx) & 0xff;
+        const tile = (left >> 3) & 0x1f;
+        if (!seen[tile]) {
+          seen[tile] = true;
+          const extra = 5 - (left & 0x07);
+          if (extra > 0) penalty += extra;
         }
       }
     }
@@ -1140,17 +1226,16 @@ export class PPU {
     const mode0Enable = (this.stat & STAT_MODE0_INT) !== 0;
 
     let lycCoincNow: boolean;
-    if (this.lcdOnLine1CoincidenceDelay) {
-      // LYC coincidence delayed until dot>=4 on scan1
-      if (this.cyclesInLine >= 4) lycCoincNow = this.lycEqLy;
-      else lycCoincNow = false;
-    } else if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+    if (!this.isLcdOn()) {
+      // LCD off: use frozen flag for Mooneye stat_lyc_onoff retention
+      lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.oamPulseDelay > 0) {
+      // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
     } else {
-      // No oamPulseDelay freeze for LYC — real HW updates LYC flag immediately at LY increment
-      // The pulse delay is for OAM bug, not LYC. Except when oamPulseDelay active, use frozen.
-      if (this.oamPulseDelay > 0) lycCoincNow = this.lycEqLyFrozen;
-      else lycCoincNow = this.lycEqLy;
+      // Normal: LYC flag updates immediately at LY increment or LYC write
+      // No freeze for firstLineAfterEnable – LCD on should update immediately per stat_lyc_onoff R1-R4
+      lycCoincNow = this.lycEqLy;
     }
 
     // Mode2 pulse: single-dot at dot 0 of visible lines, not level
