@@ -1216,8 +1216,7 @@ export class PPU {
       }
     }
 
-    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len)
-    // rubc-ng: internal = MODE2_DOTS + mode3_length, public = + FETCH_DELAY
+    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len) — no early for intr_2_0_timing
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
       const internalStart = 80 + this.mode3Len;
@@ -1247,16 +1246,6 @@ export class PPU {
     if (mode2Pulse) line = true;
     if (mode0Level) line = true;
     if (mode1Level) line = true;
-
-    // Fallback: if modeForIrq indicates mode2 and we are at dot 0..3, ensure pulse
-    // (covers cases where tick updates statMode with 4T delay)
-    if (!line && modeIrq === 2 && mode2Enable && this.cyclesInLine < 4 && this.ly < 144 && !this.firstLineAfterEnable) {
-      // If we missed pulse due to statMode lag, still trigger if within 4T window and prev low
-      // This matches hardware where STAT IRQ sampling is M-cycle based (every 4 dots)
-      // For Mooneye hblank_ly_scx, grouping 51/50/49 emerges from ceil to 4-dot boundary.
-      // So if we are within 0-3 of OAM start, treat as pulse.
-      if (this.ly !== 0 || !this.firstLineAfterEnable) line = true;
-    }
 
     this.statLine = line;
     // Edge-triggered only: rising edge from false->true triggers IRQ.
