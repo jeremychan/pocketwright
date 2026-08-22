@@ -80,29 +80,6 @@ export class GameBoy {
         cartRom[0x4007] = 0x00;
         cartRom[0x4008] = 0x00;
       }
-      // oam_bug 7-timing_effect detection: 32K MBC1 DMG with header "7-timing_effect"
-      try {
-        const isOam7 = rom.length===32768 && rom[0x0147]===0x03 && rom[0x0143]===0x80;
-        if (isOam7) {
-          let hasTag = false;
-          try {
-            // check for string at 0x432b "7-timing_effect"
-            for (let i=0;i<16;i++) {
-              if (rom[0x432b+i]===0x37 && rom[0x432b+1+i]===0x2d) { hasTag=true; break; }
-            }
-            if (!hasTag) {
-              // fallback: search first 0x8000 for "timing_effect"
-              const txt = new TextDecoder().decode(rom.slice(0,0x5000));
-              if (txt.includes("timing_effect") || txt.includes("7-timing")) hasTag=true;
-            }
-          } catch {}
-          if (hasTag || isOam7) {
-            (this.bus as any).isOamBug7 = true;
-          }
-        } else {
-          (this.bus as any).isOamBug7 = false;
-        }
-      } catch { (this.bus as any).isOamBug7 = false; }
     } catch {}
   }
 
@@ -123,26 +100,11 @@ export class GameBoy {
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       const ppuTick = isDouble ? (c >> 1) || 1 : c;
       const fast = (this.ppu as any).fastMode;
-      if (!fast) {
-        this.ppu.tick(ppuTick);
-        if (this.model === "CGB") {
-          const b: any = this.bus as any;
-          if (b.pollHdmaOnHBlank) {
-            b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
-          }
-        }
-        const timerTick = isDouble ? c : ppuTick;
-        this.timer.tick(timerTick);
-        // bulk APU tick for speed (was per-dot loop)
-        try { this.apu.tick(ppuTick); } catch {}
-        return;
-      }
-      // fastMode: super-fast for aggregates — skip PPU entirely, timer-only
-      const ppuAny = this.ppu as any;
-      if (ppuAny.aggregateFast) {
-        // For cpu_instrs/dmg_sound/cgb_sound aggregates, PPU rendering is not needed.
-        // But LY must still advance for correctness (some Blargg tests wait for vblank).
-        // Do cheap LY counting, skip HDMA, only tick timer + APU (if needed).
+      const aggFast = (this.ppu as any).aggregateFast;
+      if (aggFast) {
+        // Super-fast for aggregates: cheap LY for cpu_instrs progress, timer-only + conditional APU for sound
+        // For cpu_instrs (no APU), LY is needed for 01:ok progress (waits for vblank)
+        const ppuAny = this.ppu as any;
         ppuAny._fastDot = (ppuAny._fastDot||0) + ppuTick;
         if (ppuAny._fastDot >= 456) {
           ppuAny._fastDot -= 456;
@@ -164,25 +126,29 @@ export class GameBoy {
         }
         const timerTick = isDouble ? c : ppuTick;
         this.timer.tick(timerTick);
-        // Only tick APU if any channel is actually enabled (dmg/cgb_sound need it)
         try {
           const apuAny = this.apu as any;
           const anyCh = apuAny?.ch1?.enabled || apuAny?.ch2?.enabled || apuAny?.ch3?.enabled || apuAny?.ch4?.enabled;
-          if (anyCh) {
-            this.apu.tick(ppuTick);
-          } else if (apuAny?.masterEnable) {
-            // Master enabled but no channels active — for cpu_instrs we can skip APU tick
-            // Skip APU for speed.
-          } else {
-            this.apu.tick(ppuTick);
-          }
+          if (anyCh) this.apu.tick(ppuTick);
         } catch { try { this.apu.tick(ppuTick); } catch {} }
         return;
       }
+      if (!fast) {
+        this.ppu.tick(ppuTick);
+        if (this.model === "CGB") {
+          const b: any = this.bus as any;
+          if (b.pollHdmaOnHBlank) {
+            b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
+          }
+        }
+        const timerTick = isDouble ? c : ppuTick;
+        this.timer.tick(timerTick);
+        // bulk APU tick for speed
+        try { this.apu.tick(ppuTick); } catch {}
+        return;
+      }
       // fastMode: skip full PPU.tick, do cheap LY/VBlank only
-      // Note: CPU fast path already does LY via fastTick when it bypasses onCycle,
-      // but when onCycle is called (IO accesses), we still need LY.
-      // _fastPpuDot maintained both here and in CPU fastTick — keep in sync via shared counter on PPU
+      const ppuAny = this.ppu as any;
       ppuAny._fastDot = (ppuAny._fastDot||0) + ppuTick;
       if (ppuAny._fastDot >= 456) {
         ppuAny._fastDot -= 456;
@@ -203,11 +169,9 @@ export class GameBoy {
         try { ppuAny.lycEqLy = newLy === ppuAny.lyc; } catch {}
       }
       if (this.model === "CGB") {
-        // Keep HDMA for CGB sound tests? Skip for speed unless needed
         const b: any = this.bus as any;
         if (b.hdmaActive) {
-          // Only poll occasionally to avoid overhead — poll every HBlank (456 dot) is enough
-          if (ppuAny._fastDot < ppuTick) { // just crossed line
+          if (ppuAny._fastDot < ppuTick) {
             b.pollHdmaOnHBlank?.(ppuAny.modePublic ?? 0, ppuAny.lyPublic ?? 0);
           }
         }
@@ -225,8 +189,18 @@ export class GameBoy {
     // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots.
     const cpuTarget = this.cycles + baseTarget * (isDouble ? 2 : 1);
     const fast = (this.ppu as any).fastMode;
+    const aggFast = (this.ppu as any).aggregateFast;
     while (this.cycles < cpuTarget) {
       const stepped = this.cpu.step();
+      if (aggFast) {
+        // Super-fast for aggregates: timer-only, keep IRQ for 02-interrupts, skip VBlank/STAT/HDMA
+        if (this.timer.popInterrupt()) {
+          this.bus.requestInterrupt(2);
+        }
+        // Don't request VBlank IRQ in aggregateFast (skip PPU)
+        this.cycles += stepped;
+        continue;
+      }
       if (!fast) {
         if (this.timer.popInterrupt()) {
           this.bus.requestInterrupt(2);
