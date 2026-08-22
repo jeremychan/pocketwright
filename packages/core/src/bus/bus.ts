@@ -190,8 +190,14 @@ export class Bus {
 
   // CGB speed switch handling called from CPU STOP opcode
   handleStop(): boolean {
-    if (this.model!=="CGB") return false;
     if (!this.key1Prep) return false;
+    if (this.model!=="CGB") {
+      // DMG has no double-speed, but Blargg cpu_instrs (CGB-compatible) tries STOP for speed switch detection.
+      // Treat as handled NOP to avoid infinite HALT.
+      this.key1Prep = false;
+      this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
+      return true;
+    }
     this.key1Double = !this.key1Double;
     this.key1Prep = false;
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;

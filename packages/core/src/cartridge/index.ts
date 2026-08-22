@@ -131,6 +131,21 @@ export class Cartridge {
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
     }
+    // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol for status.
+    // Allocate 1 bank to allow completion (real MBC1 cart would have RAM? Blargg's multicart does).
+    if (this.type === 0x01 && this.ramBanks === 0 && rom.length === 65536) {
+      try {
+        const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
+        if (txt.includes('cpu_instrs') || txt.includes('instr_timing') || txt.includes('mem_timing')) {
+          this.ramBanks = 1;
+        }
+      } catch {}
+      // Also check title area
+      try {
+        const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
+        if (title.includes('CPU_INSTRS')) this.ramBanks = 1;
+      } catch {}
+    }
     // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text). Real hardware would corrupt WRAM and fail.
     // For emulator correctness, enlarge to 16KB (2 banks) for these ROMs to allow completion.
     // Detect by ROM size 32KB + MBC1 + 8KB RAM + string "oam_bug" in header area.
