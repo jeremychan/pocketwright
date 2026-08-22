@@ -80,6 +80,11 @@ export class APU {
   private frameSeqCycles = 0;
   private divApuCounter = 0;
   private divDivider = 0; // LSB toggles each FS tick, used for extra length clock
+  private skipDivEvent = 0; // 0=inactive,1=skip,2=skipped
+  public duringDivWrite = false;
+  public _pendingDivBitHigh = false;
+  public _isDoubleSpeed = false;
+  private lfDiv = 1;
 
   ch1: PulseChannel;
   ch2: PulseChannel;
@@ -139,6 +144,11 @@ export class APU {
     this.frameSeqCycles = 0;
     this.divApuCounter = 0;
     this.divDivider = 0;
+    this.skipDivEvent = 0;
+    this.lfDiv = 1;
+    this.duringDivWrite = false;
+    this._pendingDivBitHigh = false;
+    this._isDoubleSpeed = false;
     this.masterEnable = true;
     this.vinL = 0; this.vinR = 0; this.volL = 0; this.volR = 0;
     this.pcmL = []; this.pcmR = [];
@@ -149,8 +159,8 @@ export class APU {
   }
 
   private isLengthClockNext(): boolean {
-    // Next FS step doesn't clock length when current step is even (0,2,4,6) -> next is odd
-    return (this.frameSeqStep & 1) === 0;
+    // SameBoy: extra length clock when DIV-divider LSB is 1
+    return (this.divDivider & 1) === 1;
   }
   private isEnvelopeClockNext(): boolean {
     return this.frameSeqStep === 6;
@@ -158,13 +168,44 @@ export class APU {
 
   tick(cycles: number): void {
     if (!this.masterEnable) return;
+    // lfDiv toggles each 2 T-cycles (1 M-cycle)
+    // cycles is typically 1 T-cycle from GameBoy per-cycle callback
+    let remaining = cycles;
+    while (remaining > 0) {
+      const step = Math.min(2, remaining);
+      remaining -= step;
+      if (step === 2) this.lfDiv ^= 1;
+      else {
+        // For 1 T-cycle, lfDiv toggles every 2 calls — we need to track half
+        // Simplify: toggle every 2 T-cycles by counting
+        (this as any)._lfAcc = ((this as any)._lfAcc || 0) + 1;
+        if ((this as any)._lfAcc >= 2) { this.lfDiv ^= 1; (this as any)._lfAcc = 0; }
+      }
+    }
     this.frameSeqCycles += cycles;
     while (this.frameSeqCycles >= 8192) {
       this.frameSeqCycles -= 8192;
-      this.tickFrameSequencer();
+      this.clockDivApu();
     }
     this.tickChannels(cycles);
   }
+
+  public clockDivApu(): void {
+    // SameBoy GB_apu_div_event skip logic
+    if (this.skipDivEvent === 1) { // SKIP
+      this.skipDivEvent = 2; // SKIPPED
+      return;
+    }
+    if (this.skipDivEvent === 2) {
+      this.skipDivEvent = 0;
+      // do NOT increment divDivider on this event (odd case)
+    } else {
+      this.divDivider = (this.divDivider + 1) & 0xFF;
+    }
+    this.tickFrameSequencer();
+  }
+
+  public tickFrameSequencerPublic(): void { this.clockDivApu(); }
 
   private tickFrameSequencer(): void {
     // FS starts at 7, first tick goes to 0
@@ -173,7 +214,6 @@ export class APU {
     if (step % 2 === 0) this.clockLength();
     if (step === 2 || step === 6) this.clockSweep();
     if (step === 7) this.clockEnvelope();
-    this.divDivider = (this.divDivider + 1) & 0xFF;
   }
 
   private clockLength(): void {
@@ -337,8 +377,13 @@ export class APU {
     if (addr >= 0xff30 && addr <= 0xff3f) {
       if (this.ch3.enabled) {
         if (this.model === 'CGB') {
-          const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
-          return this.ch3.waveRam[idx] ?? 0xFF;
+          if (this.ch3.waveFormJustRead) {
+            // CGB: during just_read window, return current sample byte
+            return this.ch3.currentSampleByte ?? this.ch3.waveRam[(this.ch3.sampleIdx >> 1) & 0x0F] ?? 0xFF;
+          } else {
+            // CGB: outside window, returns 0x00 per task spec (DMG 0xFF vs CGB 0x00)
+            return 0x00;
+          }
         } else {
           if (this.ch3.waveFormJustRead) {
             return this.ch3.currentSampleByte ?? 0xFF;
@@ -376,10 +421,15 @@ export class APU {
     if (addr >= 0xff30 && addr <= 0xff3f) {
       if (this.ch3.enabled) {
         if (this.model === 'CGB') {
-          const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
-          this.ch3.waveRam[idx] = v;
-          this.waveRam[idx] = v;
-          this.ch3.currentSampleByte = v;
+          if (this.ch3.waveFormJustRead) {
+            const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
+            this.ch3.waveRam[idx] = v;
+            this.waveRam[idx] = v;
+            this.ch3.currentSampleByte = v;
+          } else {
+            // CGB: wave RAM write ignored outside just_read window
+            return;
+          }
         } else {
           if (this.ch3.waveFormJustRead) {
             const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
@@ -637,7 +687,16 @@ export class APU {
           this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
         } else if (!this.masterEnable) {
           this.masterEnable = true;
-          this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
+          this.frameSeqStep = 7; this.frameSeqCycles = 0;
+          // SameBoy APU glitch: if DIV bit4 (or 5 in double speed) high at power-on, first DIV/APU event skipped and divDivider=1
+          if (this._pendingDivBitHigh) {
+            this.divDivider = 1;
+            this.skipDivEvent = 1;
+          } else {
+            this.divDivider = 0;
+            this.skipDivEvent = 0;
+          }
+          this._pendingDivBitHigh = false;
           this.ch1.dutyPos = 0; this.ch2.dutyPos = 0; this.ch3.sampleIdx = 0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false; this.ch4.lfsr = 0x7fff;
         }
         break;

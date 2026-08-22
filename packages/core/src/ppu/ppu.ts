@@ -1694,6 +1694,10 @@ export class PPU {
       sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
     }
 
+    if (ly===68||ly===69) {
+      console.log(`[SPRITES] ly=${ly} count=${sprites.length} sprites=${JSON.stringify(sprites.slice(0,5))}`);
+    }
+
     // CGB-aware FIFO
     let fifo: number[] = [];
     let fifoPal: number[] = [];
