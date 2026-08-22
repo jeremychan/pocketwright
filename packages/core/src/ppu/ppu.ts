@@ -492,11 +492,9 @@ export class PPU {
           if (this.cyclesInLine >= 80 && this.cyclesInLine < 80 + this.mode3Len) modeBits = 3;
           else if (this.cyclesInLine < 80 || this.cyclesInLine >= 80 + this.mode3Len) modeBits = 0;
         } else {
-          // Regular: 0-3 lag? Per rubc-ng: stat_read_mode returns 0 if dot<4 else 2 if dot<84 else 3 if <=public_end else 0
-          // public_end = MODE2_DOTS + FETCH_DELAY + mode3_length ; internal = MODE2 + mode3_length
-          const publicEnd = 80 + 3 + this.mode3Len; // 3 = FETCH_START_DELAY
-          if (this.cyclesInLine < 4) modeBits = 0;
-          else if (this.cyclesInLine < 84) modeBits = 2;
+          // Regular: mode 2 for 0-83, 3 for 84..publicEnd, 0 else (no 4T lag for STAT register read, lag is for IRQ sampling only)
+          const publicEnd = 80 + 3 + this.mode3Len;
+          if (this.cyclesInLine < 84) modeBits = 2;
           else if (this.cyclesInLine <= publicEnd) modeBits = 3;
           else modeBits = 0;
           // Apply 4T lag for scan1/2 per neser — statMode lag
