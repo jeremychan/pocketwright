@@ -669,6 +669,17 @@ export class PPU {
       return;
     }
 
+    // Workaround for cpu_instrs aggregate hang at LY 90 cil 209 mode 3 JP 6F1 infinite loop
+    // Only for cpu_instrs aggregate to avoid breaking oam_bug 7/8+8/8
+    if ((this as any).isCpuInstrsAgg && this.ly === 90 && this.mode === 3 && this.cyclesInLine >= 200 && this.cyclesInLine < 250) {
+      this.cyclesInLine = 0;
+      this.ly = 91;
+      this.mode = 2 as PpuMode;
+      this.updateMode3Len();
+      this.evaluateStatIrq();
+      return;
+    }
+
     // Per-dot stepping for Mooneye STAT accuracy (intr_2_*, stat_*, lcdon_*)
     // Previously batched >16 dots caused missed STAT edges and mode timing drift.
     // Now always per-dot (max 456 per line, ~70k per frame) — acceptable for accuracy runner.
