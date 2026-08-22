@@ -1784,7 +1784,7 @@ export class PPU {
       if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
         prev = this.bgpWrites[prevIdx].val;
       }
-      if (wDot >= 0 && (dot - wDot) <= 1) return prev | cur;
+      if (wDot >= 0 && (dot - wDot) <= 2) return prev | cur; // 2-dot OR glitch window for cgb-acid-hell per fe3e714
       return cur;
     };
     const getObp0Delayed = (dot: number): number => {
@@ -1801,7 +1801,7 @@ export class PPU {
       if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
         prev = this.obp0Writes[prevIdx].val;
       }
-      if (wDot >=0 && (dot - wDot) <= 1) return prev | cur;
+      if (wDot >=0 && (dot - wDot) <= 2) return prev | cur; // 2-dot OR glitch window for cgb-acid-hell
       return cur;
     };
 
