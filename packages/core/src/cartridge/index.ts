@@ -124,6 +124,13 @@ export class Cartridge {
     this.category = categorizeType(this.type, this.romSizeBytes);
     const ramCode = rom[0x0149] ?? 0;
     this.ramBanks = ramBanksFromCode(ramCode);
+    // Fixup: many test ROMs (Blargg halt_bug, interrupt_time) declare MBC1+RAM type 0x02 but ramCode 0.
+    // Real hardware and other emulators expose at least 1 RAM bank (8KB) for those.
+    // If cart type implies RAM but header says 0 banks, allocate 1 bank to allow $A000 protocol.
+    const typeImpliesRam = [0x02,0x03,0x08,0x09,0x0C,0x0D,0x10,0x12,0x13,0x1A,0x1B,0x1D,0x1E,0x22,0xFF].includes(this.type);
+    if (typeImpliesRam && this.ramBanks === 0) {
+      this.ramBanks = 1;
+    }
     // MBC2 special RAM
     if (this.category === 'MBC2') {
       this.ramBanks = 1;

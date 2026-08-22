@@ -47,7 +47,9 @@ export const blarggRunner: SuiteRunner = {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 1200;
+    // Aggregates contain 11-12 subtests, need >1200 frames (e.g., cpu_instrs 11 tests ~ 5k frames)
+    const isAggregate = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
+    const maxFrames = isAggregate ? 2500 : 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
@@ -101,8 +103,9 @@ export const blarggRunner: SuiteRunner = {
       const sig2 = gb.bus.read8(0xA002);
       const sig3 = gb.bus.read8(0xA003);
       if (sig1 === 0xDE && sig2 === 0xB0 && sig3 === 0x61) {
+        const status = gb.bus.read8(0xA000) & 0xFF;
         const str = readMemoryString(gb);
-        if (str.includes("Passed")) return { passed: true, details: str.slice(-300), serial, frames: maxFrames };
+        if (status === 0x00 || str.includes("Passed")) return { passed: true, details: str.slice(-300), serial, frames: maxFrames };
         return { passed: false, reason: `no-serial-output but memory string: ${str.slice(-300)}`, details: `PC=0x${gb.cpu.pc.toString(16)} A=0x${gb.cpu.a.toString(16)}`, serial, frames: maxFrames };
       }
     } catch {}
