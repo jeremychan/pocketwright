@@ -282,6 +282,7 @@ export class CPU {
     if (regVal>=0xFE00 && regVal<0xFF00) {
       try {
         const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
+        if (ppu && (ppu as any).fastMode) return;
         if (ppu && typeof ppu.triggerOamBugFromReg === 'function') ppu.triggerOamBugFromReg(regVal);
         else if (ppu && typeof ppu.triggerOamBugWrite === 'function') ppu.triggerOamBugWrite();
       } catch {}
@@ -318,7 +319,8 @@ export class CPU {
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     if(this.sp>=0xFE00 && this.sp<0xFF00){
       try{
-        if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(this.sp);
+        if (ppu && (ppu as any).fastMode) {}
+        else if(ppu && typeof (ppu as any).triggerOamBugFromReg==='function') (ppu as any).triggerOamBugFromReg(this.sp);
         else if(ppu && typeof (ppu as any).triggerOamBugWrite==='function') (ppu as any).triggerOamBugWrite();
       }catch{}
     }
