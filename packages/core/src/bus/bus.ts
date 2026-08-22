@@ -297,7 +297,8 @@ export class Bus {
         if (oldBit12) {
           try {
             const apuAny = this.apu as any;
-            if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
+            if (typeof apuAny.divWriteGlitch === 'function') apuAny.divWriteGlitch();
+            else if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
             else if (typeof apuAny.tickFrameSequencer === 'function') apuAny.tickFrameSequencer();
           } catch {}
         }
@@ -391,7 +392,12 @@ export class Bus {
         break;
       }
       default: {
-        if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.write(addr, v); break; }
+        if (addr >= 0xff10 && addr <= 0xff3f) {
+          if (addr === 0xff26) {
+            try { const div = (this.timer as any).div ?? 0; (this.apu as any).setDivApuBit?.(div); } catch {}
+          }
+          this.apu.write(addr, v); break;
+        }
         if (addr >= 0xff40 && addr <= 0xff4b) { this.ppu.writeReg(addr, v); break; }
         this.io[addr - 0xff00] = v;
       }
