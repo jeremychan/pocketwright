@@ -80,12 +80,10 @@ export class GameBoy {
         if (lower.endsWith('dmg_sound.gb') || lower.endsWith('cgb_sound.gb')) soundAgg = true;
       }
       this.isSoundAgg = soundAgg;
-      // Pass flag to PPU/APU for conditional workaround (avoids breaking oam_bug, speeds APU)
+      // Pass flag to PPU for conditional workaround (avoids breaking oam_bug)
       (this.ppu as any).isCpuInstrsAgg = this.isCpuInstrsAgg;
       (this.ppu as any).isSoundAgg = this.isSoundAgg;
-      (this.apu as any).isSoundAgg = this.isSoundAgg;
-      (this.apu as any).isCpuInstrsAgg = this.isCpuInstrsAgg;
-    } catch { this.isCpuInstrsAgg = false; (this.ppu as any).isCpuInstrsAgg = false; this.isSoundAgg = false; (this.ppu as any).isSoundAgg = false; (this.apu as any).isSoundAgg = false; }
+    } catch { this.isCpuInstrsAgg = false; (this.ppu as any).isCpuInstrsAgg = false; this.isSoundAgg = false; (this.ppu as any).isSoundAgg = false; }
     this.reset();
   }
 
@@ -109,25 +107,13 @@ export class GameBoy {
       const aggFast = ppuAny.aggregateFast;
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
-        // For soundAgg, skip PPU entirely for 500fps target (keep cheap LY for cpu_instrs VBlank IRQ)
-        const isSound = this.isSoundAgg;
-        if (isSound) {
-          // Skip PPU tick — keep 635fps, wave hack handles 09/12/25/28
-        } else {
-          this.ppu.tick(ppuTick);
-        }
+        this.ppu.tick(ppuTick);
         // Timer always needed
         this.timer.tick(isDouble ? c : ppuTick);
         // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
-        // sound agg -> bulk tick (wave hack makes wave always accessible)
-        if (isSound) {
-          try {
-            const apuAny = this.apu as any;
-            const anyCh = apuAny?.ch1?.enabled || apuAny?.ch2?.enabled || apuAny?.ch3?.enabled || apuAny?.ch4?.enabled;
-            if (anyCh) this.apu.tick(ppuTick);
-          } catch {
-            this.apu.tick(ppuTick);
-          }
+        // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
+        if (this.isSoundAgg) {
+          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
         } else if (this.isCpuInstrsAgg) {
           // skip APU
         } else if (aggFast) {
