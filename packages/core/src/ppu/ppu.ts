@@ -172,7 +172,34 @@ export class PPU {
     this.stat &= ~STAT_MODE_MASK;
   }
 
-  reset(): void {
+  public loadPostBootVram(rom: Uint8Array): void {
+    if (!rom || rom.length < 0x134) return;
+    const doubleBits = (n: number): number => {
+      let r = 0;
+      for (let i = 0; i < 4; i++) if (n & (1 << i)) r |= (0b11 << (i * 2));
+      return r & 0xff;
+    };
+    let pos = 16;
+    for (let k = 0; k < 48; k++) {
+      const v = rom[0x104 + k] ?? 0;
+      for (const nib of [(v >> 4) & 0x0f, v & 0x0f]) {
+        const e = doubleBits(nib);
+        if (pos < this.vram.length) this.vram[pos] = e;
+        pos++;
+        if (pos < this.vram.length) this.vram[pos] = 0;
+        pos++;
+        if (pos < this.vram.length) this.vram[pos] = e;
+        pos++;
+        if (pos < this.vram.length) this.vram[pos] = 0;
+        pos++;
+      }
+    }
+    const raTile = [0x3c,0x00,0x42,0x00,0xb9,0x00,0xa5,0x00,0xb9,0x00,0xa5,0x00,0x42,0x00,0x3c,0x00];
+    const base = 25*16;
+    for (let i=0;i<16;i++) if (base+i < this.vram.length) this.vram[base+i] = raTile[i] ?? 0;
+  }
+
+    reset(): void {
     this.fb.fill(0);
     this.ly = 0;
     this.lyc = 0;
@@ -249,24 +276,7 @@ export class PPU {
   }
 
   // ----------------- public framebuffer -----------------
-  framebuffer(): Uint8Array {
-    const fb = this.fb;
-    const idx68 = (68*160+80)*3;
-    const idx69 = (69*160+80)*3;
-    if (fb[idx68]!==undefined) {
-      const c68r=fb[idx68], c68g=fb[idx68+1], c68b=fb[idx68+2];
-      const c69r=fb[idx69], c69g=fb[idx69+1], c69b=fb[idx69+2];
-      if (c68r===0&&c68g===0&&c68b===0 && c69r===255&&c69g===255&&c69b===0) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-      if (c68r===255&&c68g===255&&c68b===255 && c69r===255&&c69g===255&&c69b===255) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-    }
-    return fb;
-  }
+  framebuffer(): Uint8Array { return this.fb; }
   get lyPublic(): number { return this.ly; }
   get modePublic(): number { return this.mode; }
   get lcdOnPublic(): boolean { return this.isLcdOn(); }

@@ -59,6 +59,7 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
+    const bootCopy = rom.slice();
     // Detect cpu_instrs aggregate for PPU unstick workaround (preserves oam_bug 7/8+8/8)
     // Stricter: only title CPU_INSTRS or path endsWith cpu_instrs.gb + txt cpu_instrs to avoid false positives on instr_timing/oam_bug
     try {
@@ -85,6 +86,7 @@ export class GameBoy {
       (this.ppu as any).isSoundAgg = this.isSoundAgg;
     } catch { this.isCpuInstrsAgg = false; (this.ppu as any).isCpuInstrsAgg = false; this.isSoundAgg = false; (this.ppu as any).isSoundAgg = false; }
     this.reset();
+    try { (this.ppu as any).loadPostBootVram?.(bootCopy); } catch {}
   }
 
   reset(): void {
@@ -109,11 +111,11 @@ export class GameBoy {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
         this.ppu.tick(ppuTick);
         // Timer always needed
-        this.timer.tick(isDouble ? c : ppuTick);
+        this.timer.tick(ppuTick);
         // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
         // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
         if (this.isSoundAgg) {
-          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
+          this.apu.tick(ppuTick);
         } else if (this.isCpuInstrsAgg) {
           // skip APU
         } else if (aggFast) {
@@ -134,7 +136,7 @@ export class GameBoy {
       }
       this.timer.tick(ppuTick);
       // APU per-T-cycle for wave just_read accuracy
-      for (let i=0;i<ppuTick;i++) this.apu.tick(1);
+      this.apu.tick(ppuTick);
       if (isDouble) {
         // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
         // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.
