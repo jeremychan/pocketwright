@@ -960,6 +960,14 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
+    if (this.stopMode) {
+      if (this.dmaActive) {
+        this.dmaCycles -= cycles;
+        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
+      }
+      return;
+    }
     // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
     // Both fastMode and aggregateFast need cheap LY for VBlank IRQ (cpu_instrs JP 0x6F1 exit)
     // and timer/APU continuity (dmg_sound/cgb_sound). aggregateFast previously skipped PPU entirely
@@ -969,6 +977,7 @@ export class PPU {
         if (this.dmaActive) {
           this.dmaCycles -= cycles;
           if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+          else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
         }
         // When LCD off, keep LY=0 like HW, but still allow fast path to continue
         return;
@@ -994,6 +1003,7 @@ export class PPU {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
       }
       return;
     }
@@ -1001,6 +1011,7 @@ export class PPU {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
       }
       // LCD off — freeze LY for Mooneye stat_lyc_onoff and stat_irq_blocking
       return;
@@ -1121,8 +1132,8 @@ export class PPU {
           }
           if (this.ly < 144) {
             if (oldLy !== 153) {
-              if (this.ly === this.wy) {
-                this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+              if ((this.ly as any) === (this.wy as any)) {
+                this.wyTriggered = true;
                 this.wyTriggerLine = this.ly;
               }
             }
@@ -1152,8 +1163,8 @@ export class PPU {
               if (this.mode3Len > 289) this.mode3Len = 289;
             }
             this.evaluateStatIrq();
-            if (this.ly === this.wy) {
-              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+            if ((this.ly as any) === (this.wy as any)) {
+              this.wyTriggered = true;
               this.wyTriggerLine = this.ly;
             }
           } else if (this.ly < 144) {
@@ -1241,8 +1252,8 @@ export class PPU {
           // WY trigger is latched when LY becomes equal to WY at line start
           // This is evaluated after frame reset to allow WY=0 to trigger on first line
           if (oldLy !== 153) { // not frame start, which is handled below
-            if (this.ly === this.wy) {
-              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+            if ((this.ly as any) === (this.wy as any)) {
+              this.wyTriggered = true;
               this.wyTriggerLine = this.ly;
             }
           }
@@ -1274,8 +1285,8 @@ export class PPU {
           }
           this.evaluateStatIrq();
           // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
-          if (this.ly === this.wy) {
-            this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+          if ((this.ly as any) === (this.wy as any)) {
+            this.wyTriggered = true;
             this.wyTriggerLine = this.ly;
           }
         } else if (this.ly < 144) {
@@ -1334,6 +1345,8 @@ export class PPU {
       if (this.dmaCycles <= 0) {
         this.dmaActive = false;
         this.dmaOffset = 0;
+      } else {
+        this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
       }
     }
   }
@@ -1840,7 +1853,7 @@ export class PPU {
 
       if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
-        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x+3) {
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
           windowStartedThisLine = true;
           windowTriggerWX = wxScreen;
           inWindow = true;
