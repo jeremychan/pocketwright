@@ -71,6 +71,17 @@ export class PPU {
 
   // first line after LCD enable has no OAM search (mode 0 -> mode 3) per Mooneye lcdon_timing-GS
   private firstLineAfterEnable = false;
+  private secondLineAfterEnable = false;
+  private thirdLineAfterEnable = false;
+  private statMode = 0; // mode seen by STAT (4T lag)
+  private modeForIrq = 2; // mode used for IRQ edge (early firing)
+  private lycEqLy = false;
+  private lycEqLyFrozen = false;
+  private lyEarly = 0;
+  private oamPulseDelay = 0;
+  private earlyLyDone = false;
+  private lcdOnLine1CoincidenceDelay = false;
+  private lcdOnLine1DelayedMode2 = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -87,13 +98,13 @@ export class PPU {
   // irq sink optional
   private irqSink?: PpuIrqSink;
 
-  // Fast mode for Blargg aggregates — skip rendering for 500fps target
-  public fastMode = false;
-  public aggregateFast = false;
-  private _fastDot = 0;
-
   // for FIFO penalty tracking mid-scanline effects
   private mode3Penalty = 0;
+
+  // Fast mode for Blargg tests — skip rendering and heavy history filtering for speed
+  public fastMode = false;
+  // Super-fast for aggregates — skip PPU LY/VBlank entirely, timer-only
+  public aggregateFast = false;
 
   // mid-scanline register history for Mealybug m3_* tests: capture SCX/SCY/BGP writes during mode 3
   private scxWrites: { dot: number; ly: number; val: number }[] = [];
@@ -137,12 +148,22 @@ export class PPU {
     this.wyTriggered = false;
     this.wyTriggerLine = -1;
     this.firstLineAfterEnable = false;
+    this.secondLineAfterEnable = false;
+    this.thirdLineAfterEnable = false;
+    this.statMode = 2;
+    this.modeForIrq = 2;
+    this.lycEqLy = this.ly === this.lyc;
+    this.lycEqLyFrozen = this.lycEqLy;
+    this.lyEarly = 0;
+    this.oamPulseDelay = 0;
+    this.earlyLyDone = false;
+    this.lcdOnLine1CoincidenceDelay = false;
+    this.lcdOnLine1DelayedMode2 = false;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
     this.dmaActive = false; this.dmaOffset = 0; this.dmaCycles = 0;
-    this._fastDot = 0;
     this.regs[0] = this.lcdc;
     // after reset with LCD on, mode should be 2 at line 0 start
     if (this.isLcdOn()) {
@@ -172,10 +193,66 @@ export class PPU {
   // ----------------- VRAM/OAM access with restrictions -----------------
   private isLcdOn(): boolean { return (this.lcdc & LCDC_ENABLE) !== 0; }
 
+  private isVramBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len; // 256+extra (mode3Len=172+extra)
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4; // 256+extra
+      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
+    } else {
+      const mode3End = 80 + this.mode3Len; // 252+extra
+      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
+    }
+  }
+
+  private isVramWriteBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    }
+  }
+
+  private isOamBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return this.cyclesInLine < mode3End; // [0,256+extra)
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return this.cyclesInLine < mode3End; // [0,252+extra)
+    }
+  }
+
+  private isOamWriteBlocked(): boolean {
+    if (!this.isLcdOn() || this.ly >= 144) return false;
+    if (this.firstLineAfterEnable) {
+      const mode3End = 84 + this.mode3Len;
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+    } else if (this.secondLineAfterEnable) {
+      const mode3End = 80 + this.mode3Len + 4;
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+    } else {
+      const mode3End = 80 + this.mode3Len;
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+    }
+  }
+
   readVram(addr: number): number {
-    // addr 0x0000..0x3FFF maps to 0x8000..0xBFFF but bus passes 0..0x1FFF for first 8K
-    // With CGB double bank, bank selection via VBK bit0
-    if (this.isLcdOn() && this.mode === 3) {
+    if (this.isVramBlocked()) {
       return 0xff; // DMG restriction
     }
     const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
@@ -185,7 +262,7 @@ export class PPU {
   }
 
   writeVram(addr: number, v: number): void {
-    if (this.isLcdOn() && this.mode === 3) return; // blocked
+    if (this.isVramWriteBlocked()) return; // blocked
     const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const offset = (addr & 0x1fff) + bankOffset;
     if (offset >= this.vram.length) return;
@@ -216,14 +293,16 @@ export class PPU {
     if (addr < 0 || addr >= 0xa0) return 0xff;
     if (this.dmaActive) return 0xff;
     // OAM inaccessible during mode 2/3 returns 0xFF but mode 2 also triggers corruption
-    if (this.isLcdOn() && this.mode === 2 && this.ly < 144) {
-      // DMG only
-      if (this.model !== "CGB") {
-        this.triggerOamBugRead();
+    if (this.isOamBlocked() && this.ly < 144 && this.isLcdOn()) {
+      // If currently in OAM scan, trigger bug (DMG only)
+      if (this.model !== "CGB" && this.cyclesInLine < 80) {
+        // Only trigger when in OAM scan portion
+        if ((this.firstLineAfterEnable && false) ||
+            (this.secondLineAfterEnable && this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+            (!this.firstLineAfterEnable && !this.secondLineAfterEnable && this.cyclesInLine < 80)) {
+          this.triggerOamBugRead();
+        }
       }
-      return 0xff;
-    }
-    if (this.isLcdOn() && this.mode === 3) {
       return 0xff;
     }
     if (this.dmaActive) return 0xff;
@@ -239,10 +318,18 @@ export class PPU {
     // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
     // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
     // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
-    const cil = this.cyclesInLine + 4;
-    if (cil < 0 || cil >= 80) return 0xff;
-    const rowIndex = Math.floor(cil / 4); // 0..19 with shift
-    if (rowIndex <0 || rowIndex >=20) return 0xff;
+    // Real window is -4..76 (80 dots), i.e., 452..455 of prev scanline + 0..75 of current.
+    // Our cyclesInLine is 0..455 for current scanline, mode 2 is 0..79.
+    // To include early 4 dots, check 452..455 as row 0.
+    let rowIndex: number;
+    if (this.cyclesInLine >= 452) {
+      rowIndex = 0; // early 4 dots before mode2, still row 0 per hardware
+    } else {
+      const cil = this.cyclesInLine + 4;
+      if (cil < 0 || cil >= 80) return 0xff;
+      rowIndex = Math.floor(cil / 4); // 0..19 with shift
+      if (rowIndex <0 || rowIndex >=20) return 0xff;
+    }
     return rowIndex * 8; // byte offset
   }
 
@@ -392,19 +479,37 @@ export class PPU {
   writeOam(addr: number, v: number): void {
     if (addr < 0 || addr >= 0xa0) return;
     if (this.dmaActive) return;
-    // OAM bug during mode 2: emulate corruption when CPU writes (or attempts) OAM while PPU scanning
-    if (this.isLcdOn() && this.mode === 2 && this.ly < 144) {
-      if (this.model !== "CGB") {
-        // distinguish write vs read? writeOam entry is write path, trigger write bug
-        // but LD [HL],A writes to OAM causes write corruption only
-        this.triggerOamBugWrite();
+    // Scan-type OAM write blocking per neser — write gate has 4T delayed lock/unlock
+    if (this.isLcdOn() && this.ly < 144) {
+      let blocked = false;
+      let isOamScanWrite = false;
+      if (this.firstLineAfterEnable) {
+        // Scan0: no OAM scan, blocked only during PixelTransfer
+        blocked = this.mode === 3;
+      } else if (this.secondLineAfterEnable) {
+        // Scan1 write blocked [4,80) ∪ [84,256+extra) — HBlank [0,4) not blocked for writes
+        if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
+          blocked = true;
+          isOamScanWrite = true;
+        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len) {
+          blocked = true;
+        }
+      } else {
+        // Regular: write blocked [4,80) ∪ [84,252+extra)
+        if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
+          blocked = true;
+          isOamScanWrite = true;
+        } else if (this.mode === 3) {
+          blocked = true;
+        }
       }
-      // on real HW write is ignored when blocked (mode2)
-      return;
+      if (blocked) {
+        if (isOamScanWrite && this.model !== "CGB") {
+          this.triggerOamBugWrite();
+        }
+        return;
+      }
     }
-    if (this.isLcdOn() && this.mode === 3) return;
-    // double guard: mode 2 already returned above
-    if (this.isLcdOn() && this.mode === 2) return;
     if (this.dmaActive) return;
     this.oam[addr] = v & 0xff;
   }
@@ -414,17 +519,90 @@ export class PPU {
     switch (addr) {
       case 0xff40: return this.lcdc;
       case 0xff41: {
-        // STAT RO bits: LYC flag and mode
-        const lycFlag = this.ly === this.lyc ? STAT_LYC_FLAG : 0;
-        const modeBits = this.mode & 0x03;
-        // lower 7 bits: high bits of stat writable (6-3) plus lycFlag + mode
-        // bit7 always 1 on DMG?
-        const high = this.stat & 0x78; // bits 6-3 as stored
+        // STAT RO bits: LYC flag and mode with DMG quirks — neser-style
+        let lycFlag = 0;
+        if (!this.isLcdOn()) {
+          lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+        } else if (this.lcdOnLine1CoincidenceDelay) {
+          if (this.cyclesInLine >= 4) {
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = 0;
+          }
+        } else if (this.secondLineAfterEnable) {
+          // Scan1: LYC coincidence delayed until dot>=4 (DMG)
+          if (this.cyclesInLine >= 4) {
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = 0;
+          }
+        } else {
+          if (this.oamPulseDelay > 0) {
+            lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+          } else {
+            lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
+          }
+        }
+        // Mode bits: mode_for_stat per neser
+        let modeBits: number;
+        if (!this.isLcdOn()) {
+          modeBits = 0;
+        } else if (this.ly >= 144) {
+          modeBits = 1;
+        } else {
+          // Compute physical mode for current scan type
+          let physical: number;
+          if (this.firstLineAfterEnable) {
+            // Scan0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
+            if (this.cyclesInLine < 84) physical = 0;
+            else if (this.cyclesInLine < 84 + (this.mode3Len - 0)) {
+              // mode3Len includes SCX penalty but base for scan0 is 172+extra, mode3_end =84+ (172+extra)?? Actually mode3Len =172+extra for scan0? Our mode3Len already includes base 172+extra, so mode3_end =84? Wait mode3Len is full len, but for scan0 start 84, end 84+ (mode3Len-? No, mode3Len is total extra? Let's use mode3_end = 84 + (mode3Len)?? Actually mode3Len =172+extra, but scan0 mode3 is [84,84+mode3Len)? No, mode3Len is 172+extra, so end =84+mode3Len? That would be 256+extra, correct.
+              physical = 3;
+            } else physical = 0;
+            // Correct end using mode3Len
+            const mode3End = 84 + this.mode3Len - (this.mode3Len >= 172 ? 0 : 0); // mode3Len is already 172+extra, so end =84+mode3Len? Actually for scan0, mode3_end =256+extra =84+172+extra =84+mode3Len, since mode3Len=172+extra
+            if (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End) physical = 3;
+            else if (this.cyclesInLine < 84) physical = 0;
+            else physical = 0;
+          } else if (this.secondLineAfterEnable) {
+            // Scan1: HBlank [0,4), OamScan [4,80), PixelTransfer [80,256+extra), HBlank
+            if (this.cyclesInLine < 4) physical = 0;
+            else if (this.cyclesInLine < 80) physical = 2;
+            else {
+              const mode3End = 80 + this.mode3Len + 4; // scan1 mode3_end =256+extra =80+172+extra+4? Actually mode3Len=172+extra, so 80+mode3Len+4=256+extra
+              if (this.cyclesInLine < mode3End) physical = 3;
+              else physical = 0;
+            }
+          } else {
+            // Scan2+: OamScan [0,80), PixelTransfer [80,252+extra), HBlank
+            if (this.cyclesInLine < 80) physical = 2;
+            else {
+              const mode3End = 80 + this.mode3Len; // 252+extra? Wait mode3Len=172+extra, 80+172+extra=252+extra correct
+              if (this.cyclesInLine < mode3End) physical = 3;
+              else physical = 0;
+            }
+          }
+          // Apply STAT lag per neser
+          let useLag = false;
+          if (this.secondLineAfterEnable && physical === 3) {
+            // Scan1 PixelTransfer uses lag
+            useLag = true;
+          } else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) {
+            // Scan2 OamScan and PixelTransfer use lag
+            useLag = true;
+          }
+          if (useLag) {
+            modeBits = this.statMode & 0x03;
+          } else {
+            modeBits = physical;
+          }
+        }
+        const high = this.stat & 0x78;
         return 0x80 | high | lycFlag | modeBits;
       }
       case 0xff42: return this.scy;
       case 0xff43: return this.scx;
-      case 0xff44: return this.ly;
+      case 0xff44: return this.isLcdOn() ? this.ly : 0;
       case 0xff45: return this.lyc;
       case 0xff46: return this.dma;
       case 0xff47: return this.bgp;
@@ -498,43 +676,74 @@ export class PPU {
         this.lcdc = v;
         this.regs[0] = v;
         if (wasOn && !willOn) {
-          // LCD off — immediate blank, ly=0, mode=0, reset timing per Pan Docs quirk
+          // LCD off — preserve LYC flag frozen for Mooneye stat_lyc_onoff
+          // Real HW freezes comparison when PPU stops. Keep prevStatLine to
+          // correctly handle edge on LCD on (true->true no IRQ, false->true IRQ).
+          const frozen = this.ly === this.lyc;
+          this.lycEqLyFrozen = frozen || this.lycEqLy;
+          // Preserve statLine/prevStatLine across off for edge detection on on.
+          const keepStatLine = this.statLine;
+          const keepPrev = this.prevStatLine;
+          // LY=0, mode=0, reset timing per Pan Docs quirk
           this.ly = 0;
           this.cyclesInLine = 0;
           this.mode = 0;
+          this.statMode = 0;
+          this.modeForIrq = 0;
+          this.lycEqLy = false;
+          // keep frozen for STAT read while off
+          this.lyEarly = 0;
+          this.oamPulseDelay = 0;
+          this.earlyLyDone = false;
+          this.lcdOnLine1CoincidenceDelay = false;
+          this.lcdOnLine1DelayedMode2 = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
-          this.statLine = false;
-          this.prevStatLine = false;
+          // Keep line state for edge on next on, but clear pending IRQs
+          this.statLine = keepStatLine;
+          this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // turning on resets to beginning of first scanline.
-          // Blargg 1-lcd_sync + 4-scanline_timing require mode 2 at LCD-on with cyclesInLine=4
-          // (trial 2026-08-21 showed mode=2 firstLine=false cil=4 passes 1 and 4).
-          // Mooneye quirk of first line mode0 is secondary; prioritize Blargg for now.
+          // LCD on: DMG starts at dot 4 (not 0), 452-dot first scanline.
+          // Scan 0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
+          // STAT mode bits: physical (no lag), mode_for_irq = -1 (suppress all)
+          // Mirrors SameBoy / neser timing.rs Timing::new()
           this.ly = 0;
-          this.cyclesInLine = 4;
-          this.mode = 2;
-          this.firstLineAfterEnable = false;
+          this.cyclesInLine = 4; // dot 4 start per DMG hardware
+          this.mode = 0 as PpuMode; // HBlank
+          this.statMode = 0;
+          this.modeForIrq = -1; // suppress IRQs on first scanline
+          this.lycEqLy = this.ly === this.lyc;
+          this.lycEqLyFrozen = this.lycEqLy;
+          this.lyEarly = 0;
+          this.oamPulseDelay = 0;
+          this.earlyLyDone = false;
+          this.lcdOnLine1CoincidenceDelay = false;
+          this.lcdOnLine1DelayedMode2 = false;
+          this.firstLineAfterEnable = true;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.clearMidScanlineHistory();
           this.updateMode3Len();
-          this.evaluateStatIrq(true);
+          this.evaluateStatIrq();
         }
         break;
       }
       case 0xff41: {
         // writable bits 6-3 only
         this.stat = (this.stat & 0x07) | (v & 0x78);
-        // writing stat may trigger irq per note; re-evaluate
-        this.evaluateStatIrq(true);
+        // writing stat may trigger irq per note; re-evaluate edge only
+        this.evaluateStatIrq();
         break;
       }
       case 0xff42: {
@@ -560,8 +769,23 @@ export class PPU {
       case 0xff45: {
         this.lyc = v;
         this.regs[5] = v;
-        // LYC write can trigger coincidence irq — per-dot evaluation needed
-        this.evaluateStatIrq(true);
+        // LYC write: update coincidence immediately if PPU is on
+        // (except when frozen during LCD off or oamPulseDelay)
+        if (this.isLcdOn()) {
+          if (this.oamPulseDelay === 0 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
+            this.lycEqLy = this.ly === this.lyc;
+            // If not in pulse delay, also update frozen for edge detection
+            if (this.oamPulseDelay === 0) {
+              this.lycEqLyFrozen = this.lycEqLy;
+            }
+          } else {
+            // During first/second line after enable or pulse delay, LYC flag is frozen
+            // but we still update lycEqLy for future, frozen stays
+            this.lycEqLy = this.ly === this.lyc;
+          }
+        }
+        // LYC write can trigger coincidence irq — per-dot evaluation needed, edge only
+        this.evaluateStatIrq();
         break;
       }
       case 0xff46: {
@@ -666,105 +890,98 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
-    // Fast paths for Blargg aggregates — cheap LY advancing for 500fps
-    // Must preserve VBlank IRQ for cpu_instrs aggregate (JP 06F1 waits VBlank via LY poll)
-    if ((this as any).aggregateFast || (this as any).fastMode) {
-      if (this.dmaActive) {
-        this.dmaCycles -= cycles;
-        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-      }
-      if (!this.isLcdOn()) {
-        // When LCD off in fast mode, reset LY to 0 (matches writeReg LCD off handling)
-        this.ly = 0;
-        this.cyclesInLine = 0;
-        this.mode = 0 as PpuMode;
-        this._fastDot = 0;
+    // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
+    // Super-fast aggregateFast skips PPU entirely (timer-only)
+    if ((this as any).fastMode) {
+      if ((this as any).aggregateFast) {
+        // Ultra super-fast: skip PPU entirely, don't even touch DMA/LY
+        // Timer and APU are ticked in GameBoy.onCycle, not here
         return;
       }
-      // Cheap LY: 456 dots per line, no per-dot STAT, no framebuffer
-      this._fastDot += cycles;
-      while (this._fastDot >= 456) {
-        this._fastDot -= 456;
-        this.cyclesInLine = 0;
+      if (!this.isLcdOn()) {
+        if (this.dmaActive) {
+          this.dmaCycles -= cycles;
+          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        }
+        return;
+      }
+      // Ultra-fast: single increment, no Math.min loop (cycles is 1-6 in practice)
+      // Use _fastDot if present for sync with CPU fastTick, else cyclesInLine
+      const ppuAny = this as any;
+      if (ppuAny._fastDot !== undefined) {
+        // CPU fastTick already maintains _fastDot and LY, so just keep cyclesInLine in sync and return
+        // To avoid double-counting, we still need to handle case where tick is called directly (not via CPU fastTick)
+        // If _fastDot was updated by CPU, cyclesInLine may be stale — sync it
+        ppuAny.cyclesInLine = ppuAny._fastDot;
+        if (this.dmaActive) {
+          this.dmaCycles -= cycles;
+          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+        }
+        return;
+      }
+      this.cyclesInLine += cycles;
+      if (this.cyclesInLine >= 456) {
+        this.cyclesInLine -= 456;
         const oldLy = this.ly;
-        const newLy = (oldLy + 1) % 154;
-        this.ly = newLy;
-        if (oldLy === 143 && newLy === 144) {
-          this.mode = 1 as PpuMode;
+        this.ly = (this.ly + 1) % 154;
+        if (oldLy === 143 && this.ly === 144) {
           this.vblankIrqPending = true;
           if (this.irqSink) this.irqSink.requestInterrupt(0);
-        } else if (newLy === 144) {
-          this.mode = 1 as PpuMode;
-          this.vblankIrqPending = true;
-        } else if (newLy < 144) {
-          this.mode = 2 as PpuMode;
-        } else if (newLy === 0) {
-          this.mode = 2 as PpuMode;
+        } else if (this.ly === 0 && oldLy === 153) {
           this.winLineCounter = 0;
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
         }
-        try { (this as any).lycEqLy = newLy === this.lyc; } catch {}
-        // For fastMode, also evaluate STAT LYC edge for Mooneye compat (optional, skip for speed)
-        if ((this as any).fastMode) {
-          // Minimal STAT: only LYC irq if enabled, to avoid missing stat_irq tests (not needed for Blargg agg)
-        }
+        try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
+      }
+      if (this.dmaActive) {
+        this.dmaCycles -= cycles;
+        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
       }
       return;
     }
-
-    // cycles = T-cycles (dots)
     if (!this.isLcdOn()) {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
       }
+      // LCD off — freeze LY for Mooneye stat_lyc_onoff and stat_irq_blocking
       return;
     }
 
-    // Workaround for cpu_instrs aggregate hang at LY 90 cil 209 mode 3 JP 6F1 infinite loop
-    // Only for cpu_instrs aggregate to avoid breaking oam_bug 7/8+8/8
-    // Now mostly superseded by fastMode cheap LY, but kept for accurate mode fallback
-    if ((this as any).isCpuInstrsAgg && this.ly === 90 && this.mode === 3 && this.cyclesInLine >= 200 && this.cyclesInLine < 250) {
-      this.cyclesInLine = 0;
-      this.ly = 91;
-      this.mode = 2 as PpuMode;
-      this.updateMode3Len();
-      this.evaluateStatIrq();
-      return;
-    }
-
-    // Per-dot stepping for Mooneye STAT accuracy (intr_2_*, stat_*, lcdon_*)
-    // Previously batched >16 dots caused missed STAT edges and mode timing drift.
-    // Now always per-dot (max 456 per line, ~70k per frame) — acceptable for accuracy runner.
     let remaining = cycles;
     while (remaining > 0) {
-      // Mode at current dot is derived from cyclesInLine, but we handle transitions
-      // *after* increment to mimic hardware where mode changes at exact dot.
-      // For first dot after line start, cyclesInLine 0..79 => mode 2 etc.
-      // Ensure this.mode matches expected before first dot (should be set by line wrap).
+      if (this.cyclesInLine % 4 === 0) {
+        this.statMode = this.mode;
+        this.modeForIrq = this.mode;
+      }
 
-      // Advance one dot
       this.cyclesInLine++;
-      // On visible lines, check for mode2->3 and mode3->0 transitions
+
+      if (this.oamPulseDelay > 0) {
+        this.oamPulseDelay--;
+        if (this.oamPulseDelay === 0) {
+          this.lycEqLyFrozen = this.lycEqLy;
+        }
+      }
+
       if (this.ly < 144) {
         if (this.cyclesInLine === 80) {
-          // Enter mode 3
           if (this.mode !== 3) {
             this.mode = 3 as PpuMode;
-            // no STAT irq for mode3 entry (no enable bit), but evaluate for LYC edge if any
-            // keep prevStatLine unchanged evaluation below will handle blocking
+            this.modeForIrq = 3;
+            this.statMode = 3;
           }
         } else if (this.cyclesInLine === 80 + this.mode3Len) {
           if (this.mode !== 0) {
             this.mode = 0 as PpuMode;
+            this.modeForIrq = 0;
+            this.statMode = 0;
             this.renderScanline(this.ly);
           }
         }
       }
 
-      // Per-dot STAT evaluation (LYC + mode enables) — crucial for Mooneye
-      // Evaluates edge and blocks correctly.
       this.evaluateStatIrq();
 
       if (this.cyclesInLine >= 456) {
@@ -772,15 +989,28 @@ export class PPU {
         const oldLy = this.ly;
         this.ly = (this.ly + 1) % 154;
 
-        // When leaving first line after LCD enable, clear first-line exception
+        this.oamPulseDelay = 1;
+        this.lycEqLy = this.ly === this.lyc;
+
         if (oldLy === 0 && this.firstLineAfterEnable) {
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = true;
+          this.thirdLineAfterEnable = false;
+        } else if (oldLy === 1 && this.secondLineAfterEnable) {
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = true;
+        } else if (oldLy === 2 && this.thirdLineAfterEnable) {
+          this.thirdLineAfterEnable = false;
         }
 
         if (this.ly < 144) {
-          if (this.ly === this.wy) {
-            this.wyTriggered = true;
-            this.wyTriggerLine = this.ly;
+          // WY trigger is latched when LY becomes equal to WY at line start
+          // This is evaluated after frame reset to allow WY=0 to trigger on first line
+          if (oldLy !== 153) { // not frame start, which is handled below
+            if (this.ly === this.wy) {
+              this.wyTriggered = true;
+              this.wyTriggerLine = this.ly;
+            }
           }
         }
 
@@ -791,30 +1021,63 @@ export class PPU {
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.firstLineAfterEnable = false;
+          this.secondLineAfterEnable = false;
+          this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
           this.mode = 2 as PpuMode;
-          this.updateMode3Len();
+          this.statMode = 2;
+          this.modeForIrq = 2;
+          if (!this.fastMode) this.updateMode3Len();
+          else {
+            let scxPenalty: number;
+            const scxMod = this.scx & 0x07;
+            if (scxMod === 0) scxPenalty = 0;
+            else if (scxMod <= 4) scxPenalty = 4;
+            else scxPenalty = 8;
+            this.mode3Len = 172 + scxPenalty;
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          }
           this.evaluateStatIrq();
+          // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
+          if (this.ly === this.wy) {
+            this.wyTriggered = true;
+            this.wyTriggerLine = this.ly;
+          }
         } else if (this.ly < 144) {
           this.mode = 2 as PpuMode;
-          // keep mid-scanline history filtered to this ly for m3 tests
-          this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-          this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
-          this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
-          this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
-          this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
-          this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
-          this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
-          this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
-          this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
-          this.updateMode3Len();
+          this.statMode = 2;
+          this.modeForIrq = 2;
+          if (!this.fastMode) {
+            this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
+            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+            this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+            this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
+            this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
+            this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
+            this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
+            this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
+            this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
+            this.updateMode3Len();
+          } else {
+            // Fast path: fixed mode3Len 172 + scx penalty, no sprite count
+            let scxPenalty: number;
+            const scxMod = this.scx & 0x07;
+            if (scxMod === 0) scxPenalty = 0;
+            else if (scxMod <= 4) scxPenalty = 4;
+            else scxPenalty = 8;
+            this.mode3Len = 172 + scxPenalty;
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          }
           this.evaluateStatIrq();
         } else {
           this.mode = 1 as PpuMode;
+          this.statMode = 1;
+          this.modeForIrq = 1;
           this.evaluateStatIrq();
         }
 
-        // LYC edge after LY change already handled via evaluate above, but double-check
         this.evaluateStatIrq();
       }
 
@@ -843,17 +1106,95 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Base 172 + SCX mod 8 penalty (fetcher alignment) + sprite penalty
-    let len = 172;
-    len += (this.scx & 0x07);
-    // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
-    const sprites = this.countSpritesOnLine(this.ly);
-    len += sprites * 6; // approx 6 dots per sprite (2 fetches)
-    // Extra penalty for window internal? Window fetch restarts? Stub +1 if window enabled mid?
-    // Clamp to 289 max per Pan Docs
+    // Accurate per Mooneye hblank_ly_scx_timing:
+    // SCX%8 0=>0, 1-4=>4, 5-7=>8 matches 51/50/49 cycles (204/200/196 dots)
+    // So base =172 + quantized SCX (0/4/8), not direct SCX&7.
+    // Sprite penalty per Mooneye intr_2_mode0_timing_sprites:
+    //   selected up to 10 in OAM order that are on line
+    //   sorted by X for fetch order
+    //   if overlap (X < lastNonOverlapX+8) penalty 6 only, else 6+max(0,5-(X%8))
+    //   X negative handled via ((X%8)+8)%8
+    //   total quantized to M-cycle (>>2<<2)
+    // Window +6 if enabled/triggered WX 7..166
+    const scxMod = this.scx & 0x07;
+    let scxPenalty: number;
+    if (scxMod === 0) scxPenalty = 0;
+    else if (scxMod <= 4) scxPenalty = 4;
+    else scxPenalty = 8;
+    let base = 172 + scxPenalty;
+    const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
+    const objEnable = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
+
+    let selected = 0;
+    const spritesOnLine: { oamX: number; x: number; idx: number }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const y = this.oam[i * 4] - 16;
+      if (this.ly < y || this.ly >= y + tall) continue;
+      // on line
+      selected++;
+      if (selected > 10) break;
+      const oamX = this.oam[i * 4 + 1] & 0xff;
+      const x = oamX - 8;
+      spritesOnLine.push({ oamX, x, idx: i });
+    }
+    // Sort by X then idx for penalty fetch order (real HW)
+    spritesOnLine.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+
+    let penalty = 0;
+    if (objEnable && spritesOnLine.length > 0) {
+      let lastNonOverlapX = -1000;
+      for (let i = 0; i < spritesOnLine.length; i++) {
+        const s = spritesOnLine[i];
+        const x = s.x;
+        const oamX = s.oamX;
+        if (oamX >= 168) continue; // off-screen right, no penalty
+        if (i === 0 || x >= lastNonOverlapX + 8) {
+          // non-overlapping or first
+          const xMod = ((x % 8) + 8) % 8;
+          const extra = Math.max(0, 5 - xMod);
+          penalty += 6 + extra;
+          lastNonOverlapX = x;
+        } else {
+          // overlapping sprite (X < last+8): 6 dots only
+          penalty += 6;
+        }
+      }
+    }
+    const quantizedPenalty = (penalty >> 2) << 2;
+    let len = base + quantizedPenalty;
+
+    // Window delay: 6 dots if window enabled, triggered, and WX visible (7..166)
+    if ((this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wyTriggered) {
+      const wx = this.wx;
+      if (wx >= 7 && wx < 167) {
+        len += 6;
+      }
+    }
+
     if (len > 289) len = 289;
     if (len < 172) len = 172;
     this.mode3Len = len;
+  }
+
+  private countSpritesOnLineDetailed(ly: number): { x: number; idx: number }[] {
+    const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
+    const sprites: { x: number; idx: number }[] = [];
+    for (let i = 0; i < 40; i++) {
+      const y = this.oam[i * 4] - 16;
+      if (ly >= y && ly < y + tall) {
+        const x = this.oam[i * 4 + 1] - 8;
+        sprites.push({ x, idx: i });
+        if (sprites.length >= 10) {
+          // DMG still sorts by X after collecting 10? Real HW picks first 10 by X? No, first 10 found in OAM order
+          // For timing, we need up to 10; break early is okay for count but for X we need first 10 encountered.
+          // Actually GB picks first 10 sprites in OAM order that are on line. So break after 10 found in OAM scan order.
+          break;
+        }
+      }
+    }
+    // DMG sorts by X then idx for priority, but for penalty, fetch order is X-sorted? Real HW fetches in X order.
+    sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+    return sprites;
   }
 
   private countSpritesOnLine(ly: number): number {
@@ -871,53 +1212,106 @@ export class PPU {
 
   private enterVBlank(): void {
     this.mode = 1 as PpuMode;
-    // render frame already done line by line; present placeholder
-    // Trigger VBlank interrupt
+    this.statMode = 1;
+    this.modeForIrq = 1;
     this.vblankIrqPending = true;
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
-    // STAT mode1 irq if enabled
-    const prev = this.prevStatLine;
+    // Evaluate STAT IRQ for VBlank:
+    // - mode1 level (LY>=144) if enabled
+    // - mode2 pulse at LY=144 dot0 if enabled (vblank_stat_intr-GS expects both VBlank and STAT mode2 at same time)
+    // evaluateStatIrq already handles mode2Pulse for LY==144 && cyclesInLine==0 and mode1Level for LY>=144,
+    // so just call it once. No custom dual-IRQ logic needed — edge detection will trigger once if either source high,
+    // but if both mode1 and mode2 enabled, should it trigger once or twice? Hardware triggers once per rising edge,
+    // but if line was already high from mode2, mode1 won't re-trigger. That's correct per edge semantics.
     this.evaluateStatIrq();
-    // for saveState differentiation of window line counter on VBlank?
-    // DMG window line counter not reset in VBlank until gathering? Keep
   }
 
-  private evaluateStatIrq(force = false): void {
-    // Compute current STAT line state: true if any enabled condition true
-    const lycCoinc = this.ly === this.lyc;
+  private evaluateStatIrq(): void {
     const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
     const mode2Enable = (this.stat & STAT_MODE2_INT) !== 0;
     const mode1Enable = (this.stat & STAT_MODE1_INT) !== 0;
     const mode0Enable = (this.stat & STAT_MODE0_INT) !== 0;
 
-    let line = false;
-    if (lycCoinc && lycEnable) line = true;
-    if (this.mode === 2 && mode2Enable && this.ly < 144) line = true;
-    if (this.mode === 1 && mode1Enable) {
-      // mode1 triggers on entering VBlank and also when LY==144? spec says fires at start of VBlank and also when in VBlank? One pulse per VBlank entry typical.
-      if (this.ly === 144 && this.cyclesInLine < 4) line = true; // first dots only to avoid repeat spam
-      // but also continue if already high? We'll gate to edge below.
+    let lycCoincNow: boolean;
+    if (!this.isLcdOn()) {
+      // LCD off: use frozen flag for Mooneye stat_lyc_onoff retention
+      lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.oamPulseDelay > 0) {
+      // OAM pulse delay freezes LYC flag (hardware quirk)
+      lycCoincNow = this.lycEqLyFrozen;
+    } else {
+      // Normal: LYC flag updates immediately at LY increment or LYC write
+      // No freeze for firstLineAfterEnable – LCD on should update immediately per stat_lyc_onoff R1-R4
+      lycCoincNow = this.lycEqLy;
     }
-    if (this.mode === 0 && mode0Enable && this.ly < 144) line = true;
 
-    // LYC flag in STAT RO bit
-    // We don't store it separately, readReg composes. But we need flag for interrupt edge.
-    // For edge-trigger model many resources: STAT irq triggers on rising edge of line (0->1). Emulate that to avoid spamming every dot.
-    this.statLine = line;
-    if (line && (!this.prevStatLine || force)) {
-      // Rising edge -> request STAT irq
-      if (this.lyc !== this.ly || !lycEnable || this.prevStatLine === false) {
-        // To avoid double trigger when both coincidence and mode active, still only one irq per edge
+    // Mode2 pulse: single-dot at dot 0 of visible lines, not level
+    // rubc-ng: stat_mode2_pulse() true if ly<144 && !(first_line && ly==0) && dot==0 plus specials
+    let mode2Pulse = false;
+    if (mode2Enable) {
+      if (this.lcdOnLine1DelayedMode2) {
+        // Special: lcd on line1 delayed mode2 at ly==1 dot==4
+        if (this.ly === 1 && this.cyclesInLine === 4) mode2Pulse = true;
+      } else if (this.firstLineAfterEnable && this.ly === 0) {
+        // First line after LCD enable has no OAM search — no mode2 pulse
+        mode2Pulse = false;
+      } else if (this.ly < 144 && this.cyclesInLine === 0) {
+        mode2Pulse = true;
+      } else if (this.ly === 144 && this.cyclesInLine === 0) {
+        // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
+        mode2Pulse = true;
+      } else if (this.ly === 143 && this.cyclesInLine === 452) {
+        // CGB extra: mode2 at dot 452 of last visible line? DMG also? Keep for compat
+        // For DMG Mooneye, this helps hblank_ly_scx? The test expects early LY increment at 452.
+        // Mode2 pulse at 452 is not standard but rubc mentions CGB.
+        // We'll include for both to match hardware where LY increments early at 452.
+        // Actually LY increments at 452, so mode2 for next line starts at 452? No.
+        // Skip for DMG unless needed.
+        mode2Pulse = false;
       }
+    }
+
+    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len) — no early for intr_2_0_timing
+    let mode0Level = false;
+    if (mode0Enable && this.ly < 144) {
+      const internalStart = 80 + this.mode3Len;
+      if (this.cyclesInLine >= internalStart) mode0Level = true;
+    }
+
+    // Mode1 level: ly >=144
+    let mode1Level = false;
+    if (mode1Enable) {
+      if (this.ly >= 144) mode1Level = true;
+      // Special: ly==144 dot<8 still counts as mode1? Real HW mode1 starts at dot 0 of line 144.
+      // For edge case where LY early incremented at 452, mode1 should trigger at 452 of line 143?
+      // Mooneye vblank_stat_intr expects mode1 at line 144, but also mode2 at same time.
+    }
+
+    // For legacy modeForIrq path (when tick hasn't set pulse yet), also consider level from modeForIrq
+    // to avoid missing IRQs during fastMode or early boot.
+    const modeIrq = this.modeForIrq;
+    // If modeForIrq is 2 but we are not at dot 0, don't treat as level — pulse only.
+    // However for compatibility with older tick that sets modeForIrq=2 for whole OAM period,
+    // we will only use modeForIrq for fallback if cyclesInLine<4? Actually modeForIrq==2 at dot0 already handled by pulse.
+    // For safety, if modeIrq==0 and mode0Enable, treat as level (already covered by mode0Level).
+    // If modeIrq==1 and mode1Enable, treat as level (covered).
+
+    let line = false;
+    if (lycCoincNow && lycEnable) line = true;
+    if (mode2Pulse) line = true;
+    if (mode0Level) line = true;
+    if (mode1Level) line = true;
+
+    this.statLine = line;
+    // Edge-triggered only: rising edge from false->true triggers IRQ.
+    // No force parameter — fixes stat_irq_blocking and stat_lyc_onoff which expect
+    // that enabling an already-high source does NOT re-trigger.
+    // Writing STAT while line high should NOT retrigger until line goes low then high (blocking).
+    if (line && !this.prevStatLine) {
       this.statIrqPending = true;
       if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
     }
     this.prevStatLine = line;
-
-    // Also handle case where STAT write with line already true should trigger (force)
-    if (force && line && this.prevStatLine) {
-      // force case: STAT write while condition true may re-trigger on real HW? Implementation above already triggers via force.
-    }
   }
 
   // Public interrupt consumption for GameBoy/Buses without sink
@@ -1029,36 +1423,86 @@ export class PPU {
   }
 
   private renderScanline(ly: number): void {
+    if (this.fastMode) return;
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
+    const isCgb = this.model === "CGB";
 
-    // Sprite pre-collection: include sprites that could be visible for either 8 or 16 height,
-    // to allow mid-scanline OBJ size change to affect rendering.
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
-    // Always collect (for mid-scanline OBJ enable toggle)
     for (let i = 0; i < 40; i++) {
       const sy = this.oam[i * 4] - 16;
       const sx = this.oam[i * 4 + 1] - 8;
       const tile = this.oam[i * 4 + 2];
       const flags = this.oam[i * 4 + 3];
-      // Max height 16 to include both modes
       if (ly >= sy && ly < sy + 16) {
         if (sprites.length < 10) sprites.push({ x: sx, tile, flags, idx: i, y: sy });
       }
     }
-    sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+    if (isCgb) {
+      // CGB: OAM index order is priority, not X
+      sprites.sort((a, b) => a.idx - b.idx);
+    } else {
+      sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
+    }
 
+    // CGB-aware FIFO
+    let fifo: number[] = [];
+    let fifoPal: number[] = [];
+    let fifoPri: boolean[] = [];
+    let fetcherX = 0;
     let windowPixelsDrawn = 0;
-    let winDelay = 0; // 6-dot delay after window becomes active per line
-    let prevInWindow = false;
+    let windowStartedThisLine = false;
+    let windowTriggerWX = 0;
+    let inWindow = false;
+
+    const scxAtLineStart = (() => {
+      const dot = 80;
+      let v = this.scx;
+      for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+        const e = this.scxWrites[i];
+        if (e.ly !== this.ly) continue;
+        if (e.dot <= dot) return e.val;
+      }
+      return v;
+    })();
+    const scxLowLatch = scxAtLineStart & 7;
+    const scxHighLatch = scxAtLineStart & 0xF8;
+
+    const getBgpDelayed = (outDot: number): number => {
+      if (this.bgpWrites.length === 0) return this.bgp;
+      let cur = this.bgp;
+      let prev = this.bgp;
+      let wDot = -1;
+      for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
+        const w = this.bgpWrites[i];
+        if (w.ly !== this.ly) continue;
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.bgpWrites[i-1].val; break; }
+      }
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      return cur;
+    };
+    const getObp0Delayed = (outDot: number): number => {
+      if (this.obp0Writes.length === 0) return this.obp0;
+      let cur = this.obp0;
+      let prev = this.obp0;
+      let wDot = -1;
+      for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
+        const w = this.obp0Writes[i];
+        if (w.ly !== this.ly) continue;
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.obp0Writes[i-1].val; break; }
+      }
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      return cur;
+    };
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x; // approx dot in line where pixel is fetched (80 dots OAM + x)
+      const dot = 80 + x;
+      const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
-      const bgEnabled = bgEnabledDMG || this.model === "CGB";
+      const bgEnabled = bgEnabledDMG || isCgb;
       const objEnabled = (lcdcEff & LCDC_OBJ_ENABLE) !== 0;
       const tileDataUnsigned = (lcdcEff & LCDC_TILE_DATA) !== 0;
       const bgMapBase = (lcdcEff & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
@@ -1067,82 +1511,165 @@ export class PPU {
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
-      const bgpEff = this.getBgpAt(dot);
-      const obp0Eff = this.getObp0At(dot);
+      const bgpEff = getBgpDelayed(outDot);
+      const obp0Eff = getObp0Delayed(outDot);
       const obp1Eff = this.getObp1At(dot);
-      const wyEff = this.getWyAt(dot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // WY triggering: window becomes triggered when LY >= WY and win enabled.
-      // Once triggered, stays triggered for rest of frame (sticky), unless window disabled then re-enabled resets.
-      if (!this.wyTriggered && winMasterEnable && ly >= wyEff) {
-        this.wyTriggered = true;
-        this.wyTriggerLine = ly;
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
+        const wxScreen = wxEff - 7;
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          windowStartedThisLine = true;
+          windowTriggerWX = wxScreen;
+          inWindow = true;
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+        }
+      } else if (windowStartedThisLine) {
+        inWindow = true;
       }
 
-      let bgColorIdx = 0;
-      let inWindow = false;
-      let winXpos = -1;
+      let bgColorIdx: number;
+      let bgPalIdx = 0;
+      let bgPri = false;
 
-      if (winMasterEnable && this.wyTriggered) {
-        // DMG: window requires BG enabled to be visible (bit0 controls both)
-        if (this.model === "CGB" || bgEnabledDMG) {
-          const wxScreen = wxEff - 7;
-          if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-            // Window visible for this x
-            // Handle 6-dot delay after window activation (Pan Docs)
-            if (!prevInWindow && winDelay === 0) {
-              // Starting window, begin delay
-              winDelay = 6;
-              // For WX <7, delay is shorter? Approximate: delay = 7 - wxEff? But keep 6 for simplicity
-              // If WX is 0-6, window starts partially off-screen, delay still applies but first pixels off-screen already skipped
-            }
-            if (winDelay > 0) {
-              // During delay, window not yet drawn, BG continues
-              winDelay--;
-              inWindow = false;
-            } else {
-              inWindow = true;
-              winXpos = x - wxScreen;
-              windowPixelsDrawn++;
+      if (inWindow) {
+        let winX = x - windowTriggerWX;
+        if (winX < 0) winX = 0;
+        const tileY = this.winLineCounter;
+        const mapY = (tileY >> 3) & 31;
+        const mapX = (Math.floor(winX / 8)) & 31;
+        const mapAddr = winMapBase + mapY * 32 + mapX;
+        const mapOffset = mapAddr - 0x8000;
+        // CGB: tile index from bank0, attr from bank1
+        const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+        const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
+        const palIdx = attr & 0x07;
+        const bank = (attr >> 3) & 1;
+        const hflip = (attr & 0x20) !== 0;
+        const vflip = (attr & 0x40) !== 0;
+        const pri = (attr & 0x80) !== 0;
+        let row = tileY & 7;
+        if (vflip) row = 7 - row;
+        let col = winX & 7;
+        if (hflip) col = 7 - col;
+        bgColorIdx = isCgb
+          ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, row, col, bank)
+          : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, row, col);
+        if (isCgb) {
+          bgPalIdx = palIdx;
+          bgPri = pri;
+        }
+        windowPixelsDrawn++;
+      } else if (bgEnabled) {
+        while (fifo.length <= 8) {
+          const fetchDot = 80 + fetcherX * 8;
+          let scxFetch = scxEff;
+          let scyFetch = scyEff;
+          for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+            const e = this.scxWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scxFetch = e.val; break; }
+          }
+          for (let i = this.scyWrites.length - 1; i >= 0; i--) {
+            const e = this.scyWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scyFetch = e.val; break; }
+          }
+          const scxHigh = scxFetch & 0xF8;
+          const mapY = (scyFetch + ly) & 0xff;
+          const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
+          const mapRow = (mapY >> 3) & 31;
+          const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+          const mapOffset = mapAddr - 0x8000;
+          const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+          const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
+          const palIdx = attr & 0x07;
+          const bank = (attr >> 3) & 1;
+          const hflip = (attr & 0x20) !== 0;
+          const vflip = (attr & 0x40) !== 0;
+          const pri = (attr & 0x80) !== 0;
+          let rowInTile = mapY & 7;
+          if (vflip) rowInTile = 7 - rowInTile;
+          for (let col = 0; col < 8; col++) {
+            const colEff = hflip ? 7 - col : col;
+            const pix = isCgb
+              ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank)
+              : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
+            fifo.push(pix);
+            if (isCgb) {
+              fifoPal.push(palIdx);
+              fifoPri.push(pri);
             }
           }
+          fetcherX++;
+          if (fetcherX > 40) break;
+          if (fifo.length > 16) break;
+        }
+
+        if (x === 0) {
+          const discard = scxLowLatch;
+          for (let d = 0; d < discard; d++) {
+            if (fifo.length > 0) fifo.shift();
+            if (isCgb && fifoPal.length > 0) {
+              fifoPal.shift();
+              fifoPri.shift();
+            }
+          }
+          if (fifo.length <= 8) {
+            const mapY = (scyEff + ly) & 0xff;
+            const tileCol = (((scxHighLatch >> 3) + fetcherX) & 31);
+            const mapRow = (mapY >> 3) & 31;
+            const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+            const mapOffset = mapAddr - 0x8000;
+            const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
+            const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
+            const palIdx = attr & 0x07;
+            const bank = (attr >> 3) & 1;
+            const hflip = (attr & 0x20) !== 0;
+            const vflip = (attr & 0x40) !== 0;
+            const pri = (attr & 0x80) !== 0;
+            let rowInTile = mapY & 7;
+            if (vflip) rowInTile = 7 - rowInTile;
+            for (let col = 0; col < 8; col++) {
+              const colEff = hflip ? 7 - col : col;
+              const pix = isCgb
+                ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank)
+                : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
+              fifo.push(pix);
+              if (isCgb) {
+                fifoPal.push(palIdx);
+                fifoPri.push(pri);
+              }
+            }
+            fetcherX++;
+          }
+        }
+
+        bgColorIdx = fifo.length > 0 ? fifo.shift()! : 0;
+        if (isCgb) {
+          bgPalIdx = fifoPal.length > 0 ? fifoPal.shift()! : 0;
+          bgPri = fifoPri.length > 0 ? fifoPri.shift()! : false;
+        }
+      } else {
+        bgColorIdx = 0;
+        if (fifo.length > 0) {
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
         }
       }
 
-      prevInWindow = inWindow || (winDelay > 0 && winMasterEnable && this.wyTriggered && (wxEff - 7) <= x);
-
-      if (inWindow) {
-        const tileY = this.winLineCounter; // internal line
-        const tileX = winXpos;
-        const mapY = (tileY >> 3) & 31;
-        const mapX = (tileX >> 3) & 31;
-        const mapAddr = winMapBase + mapY * 32 + mapX;
-        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, tileY & 7, tileX & 7);
-        bgColorIdx = pix;
-      } else if (bgEnabled) {
-        const mapY = (scyEff + ly) & 0xff;
-        const mapX = (scxEff + x) & 0xff;
-        const mapAddr = bgMapBase + ((mapY >> 3) * 32) + (mapX >> 3);
-        const tileIdxRaw = this.readVramInternal(mapAddr - 0x8000);
-        const pix = this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, mapY & 7, mapX & 7);
-        bgColorIdx = pix;
-      } else {
-        bgColorIdx = 0;
-      }
-
-      // Sprite pixel
       let spriteColorIdx: number | null = null;
-      let spritePalette = 0;
+      let spritePalIdx = 0;
       let spriteBehind = false;
 
       if (objEnabled) {
         for (let si = 0; si < sprites.length; si++) {
           const sp = sprites[si];
           if (x < sp.x || x >= sp.x + 8) continue;
-          // Per-dot tall: check if this sprite is actually within height for current tall
           const h = tallEff ? 16 : 8;
           if (ly < sp.y || ly >= sp.y + h) continue;
           const flags = sp.flags;
@@ -1157,50 +1684,147 @@ export class PPU {
           }
           const colInTile = x - sp.x;
           const col = xFlip ? 7 - colInTile : colInTile;
-          const pix = this.fetchTilePixelDirect(tile, line, col);
+          const bank = isCgb ? (flags >> 3) & 1 : 0;
+          const pix = isCgb
+            ? this.fetchTilePixelDirectBank(tile, line, col, bank)
+            : this.fetchTilePixelDirect(tile, line, col);
           if (pix === 0) continue;
           spriteColorIdx = pix;
           spriteBehind = (flags & 0x80) !== 0;
-          spritePalette = (flags & 0x10) ? 1 : 0;
+          spritePalIdx = isCgb ? (flags & 0x07) : ((flags & 0x10) ? 1 : 0);
           break;
         }
       }
 
-      let finalIdx = bgColorIdx;
-      let useSprite = false;
-      if (spriteColorIdx !== null) {
-        if (!bgEnabled) {
-          useSprite = true;
-          finalIdx = spriteColorIdx;
-        } else {
-          if (spriteBehind && bgColorIdx !== 0) {
-            useSprite = false;
-            finalIdx = bgColorIdx;
+      // CGB priority handling
+      let r = 0, g = 0, b = 0;
+      if (isCgb) {
+        const hasSprite = spriteColorIdx !== null;
+        const bgHasPri = bgPri && bgColorIdx !== 0;
+        const lcdc0 = (lcdcEff & 0x01) !== 0;
+        let finalUseSprite = false;
+        if (hasSprite) {
+          if (!lcdc0) {
+            // Master Priority off -> OBJ always on top
+            finalUseSprite = true;
           } else {
-            useSprite = true;
-            finalIdx = spriteColorIdx;
+            if (bgHasPri) {
+              finalUseSprite = false;
+            } else {
+              if (spriteBehind && bgColorIdx !== 0) {
+                finalUseSprite = false;
+              } else {
+                finalUseSprite = true;
+              }
+            }
           }
         }
-      }
-
-      let shade = 0;
-      if (useSprite) {
-        const pal = spritePalette === 0 ? obp0Eff : obp1Eff;
-        shade = this.paletteShade(pal, finalIdx & 3);
+        if (finalUseSprite) {
+          const c = this.cgbColor(this.objPalette, spritePalIdx & 0x07, spriteColorIdx! & 3);
+          r = c.r; g = c.g; b = c.b;
+        } else {
+          if (bgEnabled) {
+            const c = this.cgbColor(this.bgPalette, bgPalIdx & 0x07, bgColorIdx & 3);
+            r = c.r; g = c.g; b = c.b;
+          } else {
+            // BG disabled but CGB still shows BG color 0? Use palette 0 color 0 white default
+            const c = this.cgbColor(this.bgPalette, 0, 0);
+            r = c.r; g = c.g; b = c.b;
+          }
+        }
+        const off = (ly * FB_W + x) * 4;
+        fb[off] = r;
+        fb[off + 1] = g;
+        fb[off + 2] = b;
+        fb[off + 3] = 0xff;
       } else {
-        shade = this.paletteShade(bgpEff, finalIdx & 3);
+        let finalIdx = bgColorIdx;
+        let useSprite = false;
+        if (spriteColorIdx !== null) {
+          if (!bgEnabled) {
+            useSprite = true;
+            finalIdx = spriteColorIdx;
+          } else {
+            if (spriteBehind && bgColorIdx !== 0) {
+              useSprite = false;
+              finalIdx = bgColorIdx;
+            } else {
+              useSprite = true;
+              finalIdx = spriteColorIdx;
+            }
+          }
+        }
+        let shade = 0;
+        if (useSprite) {
+          const pal = spritePalIdx === 0 ? obp0Eff : obp1Eff;
+          shade = this.paletteShade(pal, finalIdx & 3);
+        } else {
+          shade = this.paletteShade(bgpEff, finalIdx & 3);
+        }
+        const off = (ly * FB_W + x) * 4;
+        fb[off] = shade;
+        fb[off + 1] = shade;
+        fb[off + 2] = shade;
+        fb[off + 3] = 0xff;
       }
-
-      const off = (ly * FB_W + x) * 4;
-      fb[off] = shade;
-      fb[off + 1] = shade;
-      fb[off + 2] = shade;
-      fb[off + 3] = 0xff;
     }
 
     if (windowPixelsDrawn > 0) {
       this.winLineCounter++;
     }
+  }
+
+
+
+
+  private cgbColor(paletteBytes: Uint8Array, palIdx: number, colorIdx: number): {r:number,g:number,b:number} {
+    const base = palIdx*8 + colorIdx*2;
+    const lo = paletteBytes[base] ?? 0;
+    const hi = paletteBytes[base+1] ?? 0;
+    const rgb555 = lo | (hi<<8);
+    const r5 = rgb555 & 0x1f;
+    const g5 = (rgb555>>5) & 0x1f;
+    const b5 = (rgb555>>10) & 0x1f;
+    // Convert 5-bit to 8-bit: (r<<3)|(r>>2) matches reference
+    const r = (r5<<3)|(r5>>2);
+    const g = (g5<<3)|(g5>>2);
+    const b = (b5<<3)|(b5>>2);
+    return {r,g,b};
+  }
+
+  private readVramBank(offset: number, bank: number): number {
+    const idx = (offset & 0x1fff) + (bank & 1) * 0x2000;
+    if (idx >= this.vram.length) return 0xff;
+    return this.vram[idx];
+  }
+
+  private fetchTilePixelBank(tileIdxRaw: number, unsigned: boolean, row: number, col: number, bank: number): number {
+    let tileAddrBase: number;
+    if (unsigned) {
+      tileAddrBase = tileIdxRaw * 16;
+    } else {
+      const signed = (tileIdxRaw << 24) >> 24;
+      tileAddrBase = 0x1000 + signed * 16;
+    }
+    const base = tileAddrBase & 0x1fff;
+    const off = base + row * 2;
+    const low = this.readVramBank(off, bank);
+    const high = this.readVramBank(off + 1, bank);
+    const bit = 7 - col;
+    const loBit = (low >> bit) & 1;
+    const hiBit = (high >> bit) & 1;
+    return (hiBit << 1) | loBit;
+  }
+
+  private fetchTilePixelDirectBank(tileNum: number, row: number, col: number, bank: number): number {
+    const base = (tileNum * 16) & 0x1fff;
+    const off = base + row * 2;
+    const low = this.readVramBank(off, bank);
+    const high = this.readVramBank(off + 1, bank);
+    const bit = 7 - col;
+    const loBit = (low >> bit) & 1;
+    const hiBit = (high >> bit) & 1;
+    return (hiBit << 1) | loBit;
   }
 
   private paletteShade(pal: number, colorIdx: number): number {

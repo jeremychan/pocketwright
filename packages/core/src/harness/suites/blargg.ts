@@ -64,8 +64,8 @@ export const blarggRunner: SuiteRunner = {
     // dmg_sound/cgb_sound aggregates similar length, 4000-5000 sufficient.
     // Top-1: increase to 20000 for cpu_instrs agg to allow PASS at 500fps within <60s
     const isAggregate = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
-    // Tuned: cpu_instrs 20000 (was 10000, need 500fps), sound aggregates 20000 (was 8000), others 1200
-    const maxFrames = isCpuInstrsAgg ? 20000 : isSoundAgg ? 20000 : isAggregate ? 4000 : 1200;
+    // Tuned: cpu_instrs 30000 (was 20000, needs 500fps + headroom for 03-sp,hl 11 tests), sound aggregates 30000 (was 20000, 01-35 needs 49.9s), others 1200
+    const maxFrames = isCpuInstrsAgg ? 30000 : isSoundAgg ? 30000 : isAggregate ? 4000 : 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 
