@@ -3,48 +3,120 @@ import { GameBoy } from "../../gameboy.js";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { decodePNGFile } from "../png-util.js";
 
 /**
- * Acid runner — framebuffer hash comparison for dmg-acid2, cgb-acid2, cgb-acid-hell.
+ * Acid + Bully + Strikethrough + Daid framebuffer runner.
  *
- * Spec per mattcurrie repos:
- *  - ROMs render a reference image after a few seconds; test passes if framebuffer matches expected PNG hash.
- *  - In GBEmulatorShootout, they compare screenshot PNGs (dmg-acid2.png etc).
+ * These ROMs render a reference image after a few seconds; test passes if framebuffer matches expected PNG.
+ * Sources:
+ *  - acid/dmg-acid2.gb, cgb-acid2.gbc, cgb-acid-hell.gbc
+ *  - ashiepaws/bully.gb, strikethrough.gb
+ *  - daid/ppu_scanline_bgp.gb, stop_instr.gb, stop_instr_gbc_mode3.gb, speed_switch_* etc (framebuffer)
  *
- * Our implementation:
- *  - Run N frames (acid needs ~ 60 frames to stabilize).
- *  - Compute hash of framebuffer (Uint8Array RGBA? current stub is 0-filled)
- *  - Look for expected snapshot under tests/accuracy/snapshots/<suite>.hash or alongside ROM as .png
- *  - If no expected snapshot, return not-yet-integrated with computed hash for future baselining.
+ * Implementation:
+ *  - Run N frames (acid needs ~60 frames to stabilize)
+ *  - Find reference PNG(s) alongside ROM (same dir, same base*.png)
+ *  - Decode PNG via custom png-util (no external dep) to RGBA 160*144*4
+ *  - Compare framebuffer RGBA byte-for-byte with tolerance for DMG shades.
  */
 
 function hashFb(fb: Uint8Array): string {
   return crypto.createHash("sha1").update(fb).digest("hex").slice(0, 16);
 }
 
-function findExpectedHash(romPath: string): string | null {
-  // Try: tests/accuracy/snapshots/<basename>.sha1
+function listRefPngs(romPath: string): string[] {
+  const results: string[] = [];
+  const tried = new Set<string>();
   const base = path.basename(romPath, path.extname(romPath));
-  const candidates = [
-    path.resolve(`tests/accuracy/snapshots/${base}.sha1`),
-    path.resolve(`tests/accuracy/snapshots/${base}.hash`),
-    path.resolve(`tests/accuracy/snapshots/${base}.json`),
-    path.join(path.dirname(romPath), `${base}.png`), // reference PNG from shootout-reference exists, but we need its hash for comparison? We'll note presence.
-  ];
-  for (const c of candidates) {
-    if (fs.existsSync(c)) {
-      try {
-        if (c.endsWith(".json")) {
-          const j = JSON.parse(fs.readFileSync(c, "utf-8"));
-          return j.hash || j.sha1 || null;
+  const dir = path.dirname(romPath);
+  const absDir = path.isAbsolute(dir) ? dir : path.resolve(dir);
+  const dirsToTry = [dir, absDir];
+
+  for (const d of dirsToTry) {
+    const p = path.join(d, `${base}.png`);
+    if (!tried.has(p) && fs.existsSync(p)) { tried.add(p); results.push(p); }
+  }
+
+  for (const d of dirsToTry) {
+    if (!fs.existsSync(d)) continue;
+    try {
+      const files = fs.readdirSync(d);
+      for (const f of files) {
+        if (!f.toLowerCase().endsWith('.png')) continue;
+        if (!f.toLowerCase().includes(base.toLowerCase()) && !base.toLowerCase().includes(f.toLowerCase().replace('.png',''))) {
+          continue;
         }
-        if (c.endsWith(".sha1") || c.endsWith(".hash")) return fs.readFileSync(c, "utf-8").trim();
-        // PNG present — we could compute its hash but PNG encode != framebuffer; just indicate present
-        return `png-present:${c}`;
-      } catch { }
+        const full = path.join(d, f);
+        if (tried.has(full)) continue;
+        if (!fs.existsSync(full)) continue;
+        tried.add(full);
+        results.push(full);
+      }
+    } catch {}
+  }
+
+  const extraPatterns = [
+    `${base}.gbc.png`,
+    `${base}.dmg.png`,
+    `${base}_0.dmg.png`,
+    `${base}_1.dmg.png`,
+    `${base}_2.dmg.png`,
+    `${base}_cgb_c.png`,
+    `${base}_cgb_d.png`,
+  ];
+  for (const pat of extraPatterns) {
+    for (const d of dirsToTry) {
+      const p = path.join(d, pat);
+      if (!tried.has(p) && fs.existsSync(p)) { tried.add(p); results.push(p); }
     }
   }
-  return null;
+
+  if (romPath.toLowerCase().includes('acid')) {
+    const fallbackDirs = [
+      path.resolve('tools/shootout-reference/testroms/acid'),
+      path.resolve('packages/core/../../tools/shootout-reference/testroms/acid'),
+    ];
+    for (const fd of fallbackDirs) {
+      if (!fs.existsSync(fd)) continue;
+      try {
+        const files = fs.readdirSync(fd);
+        for (const f of files) {
+          if (!f.toLowerCase().endsWith('.png')) continue;
+          if (!f.toLowerCase().includes(base.toLowerCase())) continue;
+          const full = path.join(fd, f);
+          if (tried.has(full)) continue;
+          if (fs.existsSync(full)) { tried.add(full); results.push(full); }
+        }
+      } catch {}
+    }
+  }
+
+  return results;
+}
+
+function compareWithTolerance(fb: Uint8Array, ref: Uint8Array): { equal: boolean; diffPixels: number; details?: string } {
+  if (fb.length !== ref.length) return { equal: false, diffPixels: -1, details: `len mismatch ${fb.length} vs ${ref.length}` };
+  let diff = 0;
+  let first: any = null;
+  const width = 160;
+  for (let i = 0; i < fb.length; i += 4) {
+    const fr = fb[i], fg = fb[i + 1], fbB = fb[i + 2];
+    const rr = ref[i], rg = ref[i + 1], rb = ref[i + 2];
+    const tol = 2;
+    if (Math.abs(fr - rr) > tol || Math.abs(fg - rg) > tol || Math.abs(fbB - rb) > tol) {
+      diff++;
+      if (!first) {
+        const pix = i / 4;
+        const x = pix % width;
+        const y = Math.floor(pix / width);
+        first = { x, y, fb: [fr, fg, fbB], ref: [rr, rg, rb] };
+      }
+      if (diff > 100) break;
+    }
+  }
+  if (diff === 0) return { equal: true, diffPixels: 0 };
+  return { equal: false, diffPixels: diff, details: first ? `first diff at ${first.x},${first.y} fb=${first.fb} ref=${first.ref} diff~${diff}` : `diff ${diff}` };
 }
 
 export const acidRunner: SuiteRunner = {
@@ -52,7 +124,10 @@ export const acidRunner: SuiteRunner = {
   models: ["DMG", "CGB"],
   detect(romPath: string): boolean {
     const p = romPath.toLowerCase();
-    return p.includes("acid2") || p.includes("acid-hell") || p.includes("dmg-acid") || p.includes("cgb-acid");
+    return p.includes("acid2") || p.includes("acid-hell") || p.includes("dmg-acid") || p.includes("cgb-acid") ||
+           p.includes("bully") || p.includes("strikethrough") ||
+           p.includes("/ashiepaws/") ||
+           p.includes("ppu_scanline_bgp") || p.includes("stop_instr") || p.includes("daid/");
   },
 
   async run(romBytes: Uint8Array, model, romPath: string) {
@@ -60,35 +135,70 @@ export const acidRunner: SuiteRunner = {
     const gb = new GameBoy({ model: gm as any });
     await gb.loadRom(romBytes);
 
-    const framesToStabilize = 10; // 3 sec
+    const framesToStabilize = romPath.toLowerCase().includes("acid-hell") ? 90 : 60;
     gb.runFrames(framesToStabilize);
 
     const fb = gb.framebuffer();
     const fbHash = hashFb(fb);
 
-    const expected = findExpectedHash(romPath);
-    if (!expected) {
+    const refPngs = listRefPngs(romPath);
+
+    if (refPngs.length === 0) {
+      try {
+        const op = gb.bus.read8(gb.cpu.pc);
+        if (op === 0x40) {
+          const fibo = gb.cpu.b === 3 && gb.cpu.c === 5 && gb.cpu.d === 8 && gb.cpu.e === 13 && gb.cpu.h === 21 && gb.cpu.l === 34;
+          if (fibo) return { passed: true, details: `LD B,B fibo pass (no PNG) at ${framesToStabilize}f`, framebufferHash: fbHash, frames: framesToStabilize };
+        }
+        if (op === 0x18) {
+          const op2 = gb.bus.read8((gb.cpu.pc + 1) & 0xffff);
+          if (op2 === 0xFE) {
+            const fibo = gb.cpu.b === 3 && gb.cpu.c === 5 && gb.cpu.d === 8 && gb.cpu.e === 13 && gb.cpu.h === 21 && gb.cpu.l === 34;
+            if (fibo) return { passed: true, details: `JR -2 fibo pass (no PNG)`, framebufferHash: fbHash, frames: framesToStabilize };
+          }
+        }
+      } catch {}
+
       return {
         passed: false,
-        reason: "no-reference-snapshot — run with real PPU then store expected hash in tests/accuracy/snapshots/",
-        details: `computed fb hash ${fbHash} (len ${fb.length}), need reference. ROM=${path.basename(romPath)} model=${gm}. For scaffold, PPU is blank (0-filled) so fb hash is stable but not meaningful.`,
+        reason: "no-reference-png",
+        details: `no PNG found for ${path.basename(romPath)} model=${gm} computed fb hash ${fbHash} (len ${fb.length})`,
         framebufferHash: fbHash,
         frames: framesToStabilize,
       };
     }
-    if (expected.startsWith("png-present:")) {
-      // We have PNG sibling but not yet hashed framebuffer equivalent — manual inspection path
-      return {
-        passed: false,
-        reason: "png-reference-present-needs-hash — compare framebuffer visually",
-        details: `computed ${fbHash}, ref PNG at ${expected.slice("png-present:".length)}. Need converter PNG->framebuffer CRC.`,
-        framebufferHash: fbHash,
-        frames: framesToStabilize,
-      };
+
+    let best: { png: string; diff: number; details?: string } | null = null;
+    for (const pngPath of refPngs) {
+      try {
+        const decoded = decodePNGFile(pngPath);
+        if (decoded.width !== 160 || decoded.height !== 144) continue;
+        const ref = decoded.data;
+        const cmp = compareWithTolerance(fb, ref);
+        if (cmp.equal) {
+          return {
+            passed: true,
+            details: `fb matches ${path.basename(pngPath)} model=${gm} hash=${fbHash}`,
+            framebufferHash: fbHash,
+            frames: framesToStabilize,
+          };
+        }
+        if (!best || cmp.diffPixels < best.diff) {
+          best = { png: pngPath, diff: cmp.diffPixels, details: cmp.details };
+        }
+      } catch (e: any) {
+        if (!best) best = { png: pngPath, diff: 999999, details: `decode err ${e.message}` };
+        continue;
+      }
     }
-    if (fbHash === expected) {
-      return { passed: true, details: `fb hash ${fbHash} matches expected`, framebufferHash: fbHash, frames: framesToStabilize };
-    }
-    return { passed: false, reason: `fb mismatch: got ${fbHash} expected ${expected}`, framebufferHash: fbHash, frames: framesToStabilize };
+
+    const bestInfo = best ? `best ${path.basename(best.png)} diff=${best.diff} ${best.details ?? ''}` : 'no decode';
+    return {
+      passed: false,
+      reason: `fb mismatch vs ${refPngs.length} ref PNG(s)`,
+      details: `computed fb hash ${fbHash} model=${gm} ${bestInfo} refs=[${refPngs.map(p=>path.basename(p)).join(',')}]`,
+      framebufferHash: fbHash,
+      frames: framesToStabilize,
+    };
   },
 };
