@@ -211,17 +211,16 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
-      // VRAM write blocked at dot83 for regular, but scan0 Mode3 starts at 84, so blocked from 84
+      // VRAM write blocked at dot84 for scan0 (Mode3 starts 84, no lag for scan0)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      // Scan1: VRAM write blocked at dot83? Mode3 starts at 80, but SameBoy says blocked at 83 for regular, 84 for scan0?
-      // For scan1, use 84 to match hardware (Mode3 start 80, but write blocked 4T later at 84?).
+      // Scan1: VRAM write blocked at dot84 (Mode3 starts 80, write lags 4T)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else {
       const mode3End = 80 + this.mode3Len;
-      // Regular: VRAM write blocked at dot83 (Mode3 start 80 + 3T delay due to loop-exit timing)
-      return this.cyclesInLine >= 83 && this.cyclesInLine < mode3End;
+      // Regular: VRAM write blocked at dot84 (Mode3 start 80 + 4T delay)
+      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     }
   }
 
@@ -243,19 +242,19 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
-      // Scan0: no OAM, only Mode3 blocks OAM write
+      // Scan0: no OAM, only Mode3 blocks OAM write [84,256+extra)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      // Scan1: OAM write blocked at dot3 (Mode2 entry), unblocked at dot76, re-blocked at dot80
-      // Matches SameBoy line 1683 for lcd_just_enabled case
-      return (this.cyclesInLine >= 3 && this.cyclesInLine < 76) ||
-             (this.cyclesInLine >= 80 && this.cyclesInLine < mode3End);
+      // Scan1: OAM write blocked [4,80) for OamScan and [84,256+extra) for Mode3 (write lags 4T)
+      // Matches neser timing.rs and SameBoy line 1683
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     } else {
       const mode3End = 80 + this.mode3Len;
-      // Regular: OAM write blocked at dot3, unblocked at dot76, re-blocked at dot80
-      return (this.cyclesInLine >= 3 && this.cyclesInLine < 76) ||
-             (this.cyclesInLine >= 80 && this.cyclesInLine < mode3End);
+      // Regular: OAM write blocked [4,80) and [84,252+extra)
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
+             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     }
   }
 
