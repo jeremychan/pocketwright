@@ -196,13 +196,13 @@ export class PPU {
   private isVramBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 84 + this.mode3Len; // 256+extra (mode3Len=172+extra)
+      const mode3End = 84 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len + 4; // 256+extra
+      const mode3End = 80 + this.mode3Len + 4;
       return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
     } else {
-      const mode3End = 80 + this.mode3Len; // 252+extra
+      const mode3End = 80 + this.mode3Len;
       return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
     }
   }
@@ -211,15 +211,12 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
-      // VRAM write blocked at dot84 for scan0 (Mode3 starts 84, no lag for scan0)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      // Scan1: VRAM write blocked at dot84 (Mode3 starts 80, write lags 4T)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else {
       const mode3End = 80 + this.mode3Len;
-      // Regular: VRAM write blocked at dot84 (Mode3 start 80 + 4T delay)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     }
   }
@@ -231,10 +228,10 @@ export class PPU {
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      return this.cyclesInLine < mode3End; // [0,256+extra) — OAM blocked from dot0 on scan1
+      return this.cyclesInLine < mode3End;
     } else {
       const mode3End = 80 + this.mode3Len;
-      return this.cyclesInLine < mode3End; // [0,252+extra) — OAM blocked during OAM+Mode3
+      return this.cyclesInLine < mode3End;
     }
   }
 
@@ -242,19 +239,13 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
-      // Scan0: no OAM, only Mode3 blocks OAM write [84,256+extra)
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      // Scan1: OAM write blocked [4,80) for OamScan and [84,256+extra) for Mode3 (write lags 4T)
-      // Matches neser timing.rs and SameBoy line 1683
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
-             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     } else {
       const mode3End = 80 + this.mode3Len;
-      // Regular: OAM write blocked [4,80) and [84,252+extra)
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
-             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     }
   }
 
@@ -322,21 +313,18 @@ export class PPU {
     if (this.firstLineAfterEnable) return 0xff; // first line after LCD enable has no OAM search per Mooneye
     if (this.mode !== 2) return 0xff;
     if (this.ly >= 144) return 0xff;
-    // mode 2 lasts 80 T, each M-cycle =4T reads one row (20 rows)
-    // Hardware nuance: corruption window effectively starts ~1 M early (4 dots).
-    // Shifting cyclesInLine by +4 aligns Blargg 4-scanline_timing (off 4) to pass while keeping lcd_sync.
-    // Real window is -4..76 (80 dots), i.e., 452..455 of prev scanline + 0..75 of current.
-    // Our cyclesInLine is 0..455 for current scanline, mode 2 is 0..79.
-    // To include early 4 dots, check 452..455 as row 0.
-    let rowIndex: number;
-    if (this.cyclesInLine >= 452) {
-      rowIndex = 0; // early 4 dots before mode2, still row 0 per hardware
-    } else {
-      const cil = this.cyclesInLine + 4;
-      if (cil < 0 || cil >= 80) return 0xff;
-      rowIndex = Math.floor(cil / 4); // 0..19 with shift
-      if (rowIndex <0 || rowIndex >=20) return 0xff;
+    // Neser b911e5d: current_oam_row offset = second?4:0, row=(dot-offset)/4
+    // For DMG OAM bug, corruption window effectively starts ~1 M early (4 dots) = 452..455 of prev scanline as row0.
+    // We keep early window for Blargg 4-scanline_timing, but apply offset for scan1.
+    const offset = this.secondLineAfterEnable ? 4 : 0;
+    let dot = this.cyclesInLine;
+    // Early 4 dots before mode2 (452..455) still row0
+    if (dot >= 452) {
+      return 0; // row0 offset
     }
+    if (dot < offset) return 0xff; // before OamScan start on scan1
+    const rowIndex = Math.floor((dot - offset) / 4);
+    if (rowIndex <0 || rowIndex >=20) return 0xff;
     return rowIndex * 8; // byte offset
   }
 
@@ -498,7 +486,7 @@ export class PPU {
         if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
           blocked = true;
           isOamScanWrite = true;
-        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len) {
+        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len + 4) {
           blocked = true;
         }
       } else {
@@ -506,7 +494,7 @@ export class PPU {
         if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
           blocked = true;
           isOamScanWrite = true;
-        } else if (this.mode === 3) {
+        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len) {
           blocked = true;
         }
       }
@@ -550,56 +538,39 @@ export class PPU {
             lycFlag = this.lycEqLy ? STAT_LYC_FLAG : 0;
           }
         }
-        // Mode bits: mode_for_stat per neser
+        // Mode bits: mode_for_stat per neser with 4T lag via dot-4 physical
         let modeBits: number;
         if (!this.isLcdOn()) {
           modeBits = 0;
         } else if (this.ly >= 144) {
           modeBits = 1;
         } else {
-          // Compute physical mode for current scan type
-          let physical: number;
-          if (this.firstLineAfterEnable) {
-            // Scan0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
-            if (this.cyclesInLine < 84) physical = 0;
-            else if (this.cyclesInLine < 84 + (this.mode3Len - 0)) {
-              // mode3Len includes SCX penalty but base for scan0 is 172+extra, mode3_end =84+ (172+extra)?? Actually mode3Len =172+extra for scan0? Our mode3Len already includes base 172+extra, so mode3_end =84? Wait mode3Len is full len, but for scan0 start 84, end 84+ (mode3Len-? No, mode3Len is total extra? Let's use mode3_end = 84 + (mode3Len)?? Actually mode3Len =172+extra, but scan0 mode3 is [84,84+mode3Len)? No, mode3Len is 172+extra, so end =84+mode3Len? That would be 256+extra, correct.
-              physical = 3;
-            } else physical = 0;
-            // Correct end using mode3Len
-            const mode3End = 84 + this.mode3Len - (this.mode3Len >= 172 ? 0 : 0); // mode3Len is already 172+extra, so end =84+mode3Len? Actually for scan0, mode3_end =256+extra =84+172+extra =84+mode3Len, since mode3Len=172+extra
-            if (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End) physical = 3;
-            else if (this.cyclesInLine < 84) physical = 0;
-            else physical = 0;
-          } else if (this.secondLineAfterEnable) {
-            // Scan1: HBlank [0,4), OamScan [4,80), PixelTransfer [80,256+extra), HBlank
-            if (this.cyclesInLine < 4) physical = 0;
-            else if (this.cyclesInLine < 80) physical = 2;
-            else {
-              const mode3End = 80 + this.mode3Len + 4; // scan1 mode3_end =256+extra =80+172+extra+4? Actually mode3Len=172+extra, so 80+mode3Len+4=256+extra
-              if (this.cyclesInLine < mode3End) physical = 3;
-              else physical = 0;
+          const physAt = (dot: number): number => {
+            if (this.firstLineAfterEnable) {
+              const mode3End = 84 + this.mode3Len;
+              if (dot < 84) return 0;
+              if (dot < mode3End) return 3;
+              return 0;
+            } else if (this.secondLineAfterEnable) {
+              if (dot < 4) return 0;
+              if (dot < 80) return 2;
+              const mode3End = 80 + this.mode3Len + 4;
+              if (dot < mode3End) return 3;
+              return 0;
+            } else {
+              if (dot < 80) return 2;
+              const mode3End = 80 + this.mode3Len;
+              if (dot < mode3End) return 3;
+              return 0;
             }
-          } else {
-            // Scan2+: OamScan [0,80), PixelTransfer [80,252+extra), HBlank
-            if (this.cyclesInLine < 80) physical = 2;
-            else {
-              const mode3End = 80 + this.mode3Len; // 252+extra? Wait mode3Len=172+extra, 80+172+extra=252+extra correct
-              if (this.cyclesInLine < mode3End) physical = 3;
-              else physical = 0;
-            }
-          }
-          // Apply STAT lag per neser
+          };
+          const physical = physAt(this.cyclesInLine);
           let useLag = false;
-          if (this.secondLineAfterEnable && physical === 3) {
-            // Scan1 PixelTransfer uses lag
-            useLag = true;
-          } else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) {
-            // Scan2 OamScan and PixelTransfer use lag
-            useLag = true;
-          }
+          if (this.secondLineAfterEnable && physical === 3) useLag = true;
+          else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) useLag = true;
           if (useLag) {
-            modeBits = this.statMode & 0x03;
+            if (this.cyclesInLine < 4) modeBits = 0;
+            else modeBits = physAt(this.cyclesInLine - 4);
           } else {
             modeBits = physical;
           }
@@ -900,36 +871,22 @@ export class PPU {
   // ----------------- core tick -----------------
   tick(cycles: number): void {
     // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
-    // Super-fast aggregateFast skips PPU entirely (timer-only)
+    // Both fastMode and aggregateFast need cheap LY for VBlank IRQ (cpu_instrs JP 0x6F1 exit)
+    // and timer/APU continuity (dmg_sound/cgb_sound). aggregateFast previously skipped PPU entirely
+    // which broke VBlank — fixed to do cheap LY.
     if ((this as any).fastMode) {
-      if ((this as any).aggregateFast) {
-        // Ultra super-fast: skip PPU entirely, don't even touch DMA/LY
-        // Timer and APU are ticked in GameBoy.onCycle, not here
-        return;
-      }
       if (!this.isLcdOn()) {
         if (this.dmaActive) {
           this.dmaCycles -= cycles;
           if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
         }
+        // When LCD off, keep LY=0 like HW, but still allow fast path to continue
         return;
       }
-      // Ultra-fast: single increment, no Math.min loop (cycles is 1-6 in practice)
-      // Use _fastDot if present for sync with CPU fastTick, else cyclesInLine
-      const ppuAny = this as any;
-      if (ppuAny._fastDot !== undefined) {
-        // CPU fastTick already maintains _fastDot and LY, so just keep cyclesInLine in sync and return
-        // To avoid double-counting, we still need to handle case where tick is called directly (not via CPU fastTick)
-        // If _fastDot was updated by CPU, cyclesInLine may be stale — sync it
-        ppuAny.cyclesInLine = ppuAny._fastDot;
-        if (this.dmaActive) {
-          this.dmaCycles -= cycles;
-          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-        }
-        return;
-      }
+      // Cheap LY: 456 dots per line, no per-dot STAT, no framebuffer
+      // Works for both fastMode (cpu_instrs) and aggregateFast (sound) — VBlank IRQ must fire
       this.cyclesInLine += cycles;
-      if (this.cyclesInLine >= 456) {
+      while (this.cyclesInLine >= 456) {
         this.cyclesInLine -= 456;
         const oldLy = this.ly;
         this.ly = (this.ly + 1) % 154;
@@ -989,7 +946,7 @@ export class PPU {
         let mode3Start: number, mode3End: number;
         if (this.firstLineAfterEnable) {
           mode3Start = 84;
-          mode3End = 256 + (this.mode3Len - 172);
+          mode3End = 84 + this.mode3Len;
           if (this.cyclesInLine === mode3Start) {
             if (this.mode !== 3) {
               this.mode = 3 as PpuMode;
@@ -1006,7 +963,7 @@ export class PPU {
         } else if (this.secondLineAfterEnable) {
           const oamStart = 4;
           mode3Start = 80;
-          mode3End = 256 + (this.mode3Len - 172);
+          mode3End = 80 + this.mode3Len + 4;
           if (this.cyclesInLine === oamStart) {
             if (this.mode !== 2) {
               this.mode = 2 as PpuMode;
@@ -1043,7 +1000,7 @@ export class PPU {
         }
         let me: number;
         if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
-          me = 256 + (this.mode3Len - 172) - 4;
+          me = 80 + this.mode3Len + 4 - 4;
         } else {
           me = 80 + this.mode3Len - 4;
         }
@@ -1108,9 +1065,20 @@ export class PPU {
               this.wyTriggerLine = this.ly;
             }
           } else if (this.ly < 144) {
-            this.mode = 2 as PpuMode;
-            this.statMode = 2;
-            this.modeForIrq = 2;
+            // Scan-type aware initial mode (neser timing.rs):
+            if (this.secondLineAfterEnable) {
+              this.mode = 0 as PpuMode;
+              this.statMode = 0;
+              this.modeForIrq = -1;
+            } else if (this.thirdLineAfterEnable) {
+              this.mode = 2 as PpuMode;
+              this.statMode = 0; // STAT lag
+              this.modeForIrq = 2;
+            } else {
+              this.mode = 2 as PpuMode;
+              this.statMode = 2;
+              this.modeForIrq = 2;
+            }
             if (!this.fastMode) {
               this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
               this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
@@ -1214,9 +1182,20 @@ export class PPU {
             this.wyTriggerLine = this.ly;
           }
         } else if (this.ly < 144) {
-          this.mode = 2 as PpuMode;
-          this.statMode = 2;
-          this.modeForIrq = 2;
+          // Scan-type aware initial mode (neser timing.rs)
+          if (this.secondLineAfterEnable) {
+            this.mode = 0 as PpuMode;
+            this.statMode = 0;
+            this.modeForIrq = -1;
+          } else if (this.thirdLineAfterEnable) {
+            this.mode = 2 as PpuMode;
+            this.statMode = 0; // STAT lag for scan2 OamScan
+            this.modeForIrq = 2;
+          } else {
+            this.mode = 2 as PpuMode;
+            this.statMode = 2;
+            this.modeForIrq = 2;
+          }
           if (!this.fastMode) {
             this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
             this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
@@ -1275,21 +1254,11 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Accurate per Mooneye hblank_ly_scx_timing:
-    // SCX%8 0=>0, 1-4=>4, 5-7=>8 matches 51/50/49 cycles (204/200/196 dots)
-    // So base =172 + quantized SCX (0/4/8), not direct SCX&7.
-    // Sprite penalty per Mooneye intr_2_mode0_timing_sprites:
-    //   selected up to 10 in OAM order that are on line
-    //   sorted by X for fetch order
-    //   if overlap (X < lastNonOverlapX+8) penalty 6 only, else 6+max(0,5-(X%8))
-    //   X negative handled via ((X%8)+8)%8
-    //   total quantized to M-cycle (>>2<<2)
-    // Window +6 if enabled/triggered WX 7..166
-    const scxMod = this.scx & 0x07;
-    let scxPenalty: number;
-    if (scxMod === 0) scxPenalty = 0;
-    else if (scxMod <= 4) scxPenalty = 4;
-    else scxPenalty = 8;
+    // Neser b911e5d: SCX penalty raw (scx &7), OBJ penalty quantized to M-cycle.
+    // extra = scx_raw + floor(obj/4)*4
+    // Previous quantized SCX 0/4/8 matched hblank_ly_scx but broke lcdon_timing 2nd pass (4T early).
+    // Neser passes all 4 Mooneye GS PPU tests with raw SCX, so use raw.
+    const scxPenalty = this.scx & 0x07;
     let base = 172 + scxPenalty;
     const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
     const objEnable = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
