@@ -574,15 +574,15 @@ export class PPU {
           this.wyTriggerLine = -1;
           this.clearMidScanlineHistory();
           this.updateMode3Len();
-          this.evaluateStatIrq(true);
+          this.evaluateStatIrq();
         }
         break;
       }
       case 0xff41: {
         // writable bits 6-3 only
         this.stat = (this.stat & 0x07) | (v & 0x78);
-        // writing stat may trigger irq per note; re-evaluate
-        this.evaluateStatIrq(true);
+        // writing stat may trigger irq per note; re-evaluate edge only
+        this.evaluateStatIrq();
         break;
       }
       case 0xff42: {
@@ -608,8 +608,8 @@ export class PPU {
       case 0xff45: {
         this.lyc = v;
         this.regs[5] = v;
-        // LYC write can trigger coincidence irq — per-dot evaluation needed
-        this.evaluateStatIrq(true);
+        // LYC write can trigger coincidence irq — per-dot evaluation needed, edge only
+        this.evaluateStatIrq();
         break;
       }
       case 0xff46: {
@@ -774,9 +774,13 @@ export class PPU {
         }
 
         if (this.ly < 144) {
-          if (this.ly === this.wy) {
-            this.wyTriggered = true;
-            this.wyTriggerLine = this.ly;
+          // WY trigger is latched when LY becomes equal to WY at line start
+          // This is evaluated after frame reset to allow WY=0 to trigger on first line
+          if (oldLy !== 153) { // not frame start, which is handled below
+            if (this.ly === this.wy) {
+              this.wyTriggered = true;
+              this.wyTriggerLine = this.ly;
+            }
           }
         }
 
@@ -795,6 +799,11 @@ export class PPU {
           this.modeForIrq = 2;
           this.updateMode3Len();
           this.evaluateStatIrq();
+          // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
+          if (this.ly === this.wy) {
+            this.wyTriggered = true;
+            this.wyTriggerLine = this.ly;
+          }
         } else if (this.ly < 144) {
           this.mode = 2 as PpuMode;
           this.statMode = 2;
@@ -880,7 +889,7 @@ export class PPU {
     this.evaluateStatIrq();
   }
 
-  private evaluateStatIrq(force = false): void {
+  private evaluateStatIrq(): void {
     const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
     const mode2Enable = (this.stat & STAT_MODE2_INT) !== 0;
     const mode1Enable = (this.stat & STAT_MODE1_INT) !== 0;
@@ -907,7 +916,10 @@ export class PPU {
     if (modeIrq === 0 && mode0Enable && this.ly < 144) line = true;
 
     this.statLine = line;
-    if (line && (!this.prevStatLine || force)) {
+    // Edge-triggered only: rising edge from false->true triggers IRQ.
+    // No force parameter — fixes stat_irq_blocking and stat_lyc_onoff which expect
+    // that enabling an already-high source does NOT re-trigger.
+    if (line && !this.prevStatLine) {
       this.statIrqPending = true;
       if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
     }
@@ -1066,16 +1078,11 @@ export class PPU {
       const bgpEff = this.getBgpAt(dot);
       const obp0Eff = this.getObp0At(dot);
       const obp1Eff = this.getObp1At(dot);
-      const wyEff = this.getWyAt(dot);
+      const wyEff = this.getWyAt(dot); // for history tracking, but trigger is latched at line start
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      if (!this.wyTriggered && winMasterEnable && ly >= wyEff) {
-        if (ly === wyEff || ly > wyEff) {
-          this.wyTriggered = true;
-          this.wyTriggerLine = ly;
-        }
-      }
+      // WY trigger is latched at scanline start (tick), not per-pixel — mid-line WY writes do not affect current line
 
       let inWindow = false;
       let winXpos = -1;

@@ -1,0 +1,21 @@
+{
+  "date": "2026-08-22T06:15:00Z",
+  "commit": "956154c",
+  "model": "BOTH",
+  "totals": {
+    "Blargg": {
+      "passed": 101,
+      "failed": 9,
+      "total": 110,
+      "skipped": 0
+    }
+  },
+  "overall": {
+    "passed": 101,
+    "failed": 9,
+    "total": 110,
+    "skipped": 0,
+    "accuracy": 0.9181818181818182
+  },
+  "note": "fix(ppu): restore Mooneye 5/12 after early STAT IRQ regression — 101/110 retained, true FIFO infra kept, WY latch fix for Mealybug window"
+}

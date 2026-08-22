@@ -1,16 +1,16 @@
-# Pocketwright Status — 101/110 91.82% Blargg @593d5c0 2026-08-21 18:11 BST
+# Pocketwright Status — 101/110 91.82% Blargg @956154c 2026-08-22 06:15 BST
 
 ## Phase
-M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 5/12 — M5 pending Mealybug 0/31
+M3 ACHIEVED 101/110 91.82% Blargg (100/110 90.91% task target exceeded — both oam_bug 8 PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 IN_PROGRESS Mooneye 5/12 — M5 IN_PROGRESS Mealybug 0/31 (WY latch fix, FIFO infra retained)
 
 ## Current Commit
-- Repo: `jeremychan/pocketwright` — HEAD = 593d5c088fa64b4061ff8ae473f334dc0a11aaa6 `chore(metrics): update accuracy 100/110 @7a633f8 + docs`
-- Previous code HEAD 7a633f8 `fix(oam): restore 9213301 optimal OAM — 7/8 singles, 8/8 aggregate, 100/110` — no code delta to 593d5c0 (docs only)
+- Repo: `jeremychan/pocketwright` — HEAD = 956154c `fix(ppu): restore Mooneye 5/12 after early STAT IRQ regression`
+- Previous code HEAD 593d5c0 `chore(metrics): sync 101/110 + docs` — no code delta to 956154c for Blargg (PPU WY latch fix for Mealybug, true FIFO kept)
 - Node: 18.19.1, pnpm 9.12.3 via pnpm env, TS 5.9.3, Vitest 2.1.9, tsx 4.19.1
 - Machine: Hatch VM Linux (non-final perf machine)
-- Date: 2026-08-21T18:11:00+01:00 BST / 17:11Z
+- Date: 2026-08-22T06:15:00+01:00 BST / 05:15Z
 
-## Accuracy 593d5c0 (same as 7a633f8)
+## Accuracy 956154c (same as 593d5c0/7a633f8)
 
 - **Overall Blargg 101/110 91.82% PASS (9 FAIL)** — up from 98/110 89.1% @36f0019/8787356, 98/110 @80d97cd, 96/110 @ee661a0
 - **Task target 100/110 90.91% EXCEEDED** — actual 101/110 due to oam_bug 8 singles PASS @354f (both original+dup)
