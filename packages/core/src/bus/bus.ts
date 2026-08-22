@@ -148,36 +148,13 @@ export class Bus {
     this.io[0x0f] = (cur | (1 << bit)) & 0xff;
   }
 
-  // Called by CPU STOP — handles both speed-switch and real STOP blanking
-  enterStop(): void {
-    const isCgb = this.model === "CGB";
-    let inMode3 = false;
-    try {
-      const p: any = this.ppu;
-      if (p) {
-        if (p.mode === 3 || p.modePublic === 3) inMode3 = true;
-        else if (typeof p.isLcdOn === 'function' && p.mode === 3) inMode3 = true;
-      }
-    } catch {}
-    try {
-      const p: any = this.ppu;
-      if (p && typeof p.enterStop === 'function') p.enterStop(isCgb, inMode3);
-    } catch {}
-  }
-
-  // CGB speed switch handling called from CPU STOP opcode — returns true if speed-switched, false if real STOP
+  // CGB speed switch handling called from CPU STOP opcode
   handleStop(): boolean {
-    if (!this.key1Prep) {
-      // Real STOP — blank LCD
-      try { this.enterStop(); } catch {}
-      return false;
-    }
+    if (!this.key1Prep) return false;
     if (this.model!=="CGB") {
-      // DMG has no double-speed — treat prep as real STOP too
       this.key1Prep = false;
       this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
-      try { this.enterStop(); } catch {}
-      return false;
+      return true;
     }
     this.key1Double = !this.key1Double;
     this.key1Prep = false;

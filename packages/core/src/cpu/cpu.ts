@@ -452,11 +452,7 @@ export class CPU {
     if (this.halted) {
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
-      let pending = (ie & iff) &0x1f;
-      if (this.stopped) {
-        // STOP wakes only on joypad (bit4)
-        pending = pending & (1<<4);
-      }
+      const pending = (ie & iff) &0x1f;
       if (pending!==0) {
         // wake
         this.halted=false;
