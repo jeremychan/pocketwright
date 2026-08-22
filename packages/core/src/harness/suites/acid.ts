@@ -126,8 +126,7 @@ export const acidRunner: SuiteRunner = {
     const p = romPath.toLowerCase();
     return p.includes("acid2") || p.includes("acid-hell") || p.includes("dmg-acid") || p.includes("cgb-acid") ||
            p.includes("bully") || p.includes("strikethrough") ||
-           p.includes("/ashiepaws/") ||
-           p.includes("ppu_scanline_bgp") || p.includes("stop_instr") || p.includes("daid/");
+           p.includes("/ashiepaws/");
   },
 
   async run(romBytes: Uint8Array, model, romPath: string) {

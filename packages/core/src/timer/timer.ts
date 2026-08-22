@@ -4,8 +4,8 @@ export class Timer {
   tma = 0;
   tac = 0;
   prevAndResult = 0;
-  private reloadState = 0; // 0=RUN,1=RELOADING,2=RELOADED
-  private reloadCounter = 0; // in T-cycles (4 = 1 M)
+  private reloadState = 0;
+  private reloadCounter = 0;
   private interruptPending = false;
 
   get timaOverflowDelay(): number { return this.reloadState === 1 ? this.reloadCounter : 0; }
@@ -23,12 +23,12 @@ export class Timer {
   }
 
   tick(cycles: number): void {
+    // Fast path for large cycles when in normal RUN state
     let remaining = cycles;
     while (remaining > 0) {
-      const chunk = remaining >= 4 ? 4 : remaining;
-      remaining -= chunk;
-
       if (this.reloadState !== 0) {
+        const chunk = remaining >= 4 ? 4 : remaining;
+        remaining -= chunk;
         this.reloadCounter -= chunk;
         if (this.reloadCounter <= 0) {
           if (this.reloadState === 1) {
@@ -41,21 +41,104 @@ export class Timer {
             this.reloadCounter = 0;
           }
         }
+        const oldDiv = this.div;
+        this.div = (this.div + chunk) & 0xffff;
+        const bitPos = [9, 3, 5, 7][this.tac & 0x03];
+        const enable = (this.tac & 0x04) !== 0;
+        const oldDivBit = (oldDiv >> bitPos) & 1;
+        const newDivBit = (this.div >> bitPos) & 1;
+        const oldAnd = enable ? oldDivBit : 0;
+        const newAnd = enable ? newDivBit : 0;
+        this.prevAndResult = newAnd;
+        if (enable && oldAnd===1 && newAnd===0 && this.reloadState===0) {
+          if (this.tima === 0xff) {
+            this.tima = 0;
+            this.reloadState = 1;
+            this.reloadCounter = 4;
+          } else {
+            this.tima = (this.tima + 1) & 0xff;
+          }
+        }
+        continue;
       }
 
-      const oldDiv = this.div;
-      this.div = (this.div + chunk) & 0xffff;
+      // Normal RUN state — try bulk
+      const enable = (this.tac & 0x04) !== 0;
+      if (!enable) {
+        // No TIMA inc, just DIV
+        this.div = (this.div + remaining) & 0xffff;
+        this.prevAndResult = 0;
+        return;
+      }
 
       const bitPos = [9, 3, 5, 7][this.tac & 0x03];
-      const enable = (this.tac & 0x04) !== 0;
-      const oldDivBit = (oldDiv >> bitPos) & 1;
+      const period = 1 << (bitPos + 1); // 2^(b+1) T-cycles per falling edge
+      const oldDiv = this.div;
+      // If remaining is large, compute falling edges in bulk
+      if (remaining >= period) {
+        // Count falling edges
+        const start = oldDiv;
+        const end = oldDiv + remaining;
+        // Falling edge occurs when (div % period) == period-1
+        // Count numbers N in [start, end) where N % period == period-1
+        const firstEdge = start + ((period - 1 - (start % period) + period) % period);
+        let edgeCount = 0;
+        if (firstEdge < end) {
+          edgeCount = 1 + Math.floor((end - 1 - firstEdge) / period);
+        }
+        // Handle TIMA increments for edgeCount, but watch for overflow
+        if (edgeCount > 0) {
+          // If TIMA will overflow during these edges, we need to switch to slow path for overflow handling
+          // TIMA overflow when tima==0xFF and edge occurs
+          if (this.tima + edgeCount <= 0xFF) {
+            // No overflow in this bulk
+            this.tima = (this.tima + edgeCount) & 0xff;
+            this.div = (this.div + remaining) & 0xffff;
+            // Compute final prevAndResult (bit value after increment)
+            const newDivBit = (this.div >> bitPos) & 1;
+            this.prevAndResult = enable ? newDivBit : 0;
+            return;
+          } else {
+            // Overflow will happen — handle up to overflow in bulk, then slow path for rest
+            const edgesUntilOverflow = 0xFF - this.tima + 1; // edges to cause overflow (including the one that makes it 0)
+            // Find DIV value at which overflow edge occurs
+            // We need to find the DIV of the edgesUntilOverflow-th falling edge
+            const overflowEdgeDiv = firstEdge + (edgesUntilOverflow - 1) * period;
+            const cyclesUntilOverflow = overflowEdgeDiv - start + 1; // +1 because edge occurs on increment to overflowEdgeDiv+1
+            // Actually edge occurs when DIV increments from period-1 to 0 mod period
+            // If start = oldDiv, edge at firstEdge is when DIV goes from firstEdge to firstEdge+1
+            // So cycles until overflow edge = (firstEdge - start + 1) + (edgesUntilOverflow-1)*period
+            const cyc = (firstEdge - start + 1) + (edgesUntilOverflow - 1) * period;
+            // Advance to that point
+            this.tima = 0; // will overflow to 0 and enter reload
+            this.reloadState = 1;
+            this.reloadCounter = 4;
+            this.div = (this.div + cyc) & 0xffff;
+            const newDivBit = (this.div >> bitPos) & 1;
+            this.prevAndResult = newDivBit;
+            remaining -= cyc;
+            continue; // now reloadState !=0, will be handled in small-step above
+          }
+        } else {
+          // No edges in this bulk
+          this.div = (this.div + remaining) & 0xffff;
+          const newDivBit = (this.div >> bitPos) & 1;
+          this.prevAndResult = newDivBit;
+          return;
+        }
+      }
+
+      // Small remaining (< period) — do per-4 chunk for simplicity but still try to chunk to next edge
+      const chunk = remaining >= 4 ? 4 : remaining;
+      remaining -= chunk;
+      const oldD = this.div;
+      this.div = (this.div + chunk) & 0xffff;
+      const oldDivBit = (oldD >> bitPos) & 1;
       const newDivBit = (this.div >> bitPos) & 1;
       const oldAnd = enable ? oldDivBit : 0;
       const newAnd = enable ? newDivBit : 0;
-      const falling = oldAnd === 1 && newAnd === 0;
       this.prevAndResult = newAnd;
-
-      if (falling && this.reloadState === 0) {
+      if (oldAnd===1 && newAnd===0 && this.reloadState===0) {
         if (this.tima === 0xff) {
           this.tima = 0;
           this.reloadState = 1;
