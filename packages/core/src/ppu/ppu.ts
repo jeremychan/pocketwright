@@ -776,19 +776,21 @@ export class PPU {
       case 0xff45: {
         this.lyc = v;
         this.regs[5] = v;
-        // LYC write: update coincidence immediately if PPU is on
-        // (except when frozen during LCD off or oamPulseDelay)
+        // LYC write: update coincidence — on scan1 dot0-3, firing delayed until dot4, clearing immediate
         if (this.isLcdOn()) {
-          if (this.oamPulseDelay === 0 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
-            this.lycEqLy = this.ly === this.lyc;
-            // If not in pulse delay, also update frozen for edge detection
-            if (this.oamPulseDelay === 0) {
-              this.lycEqLyFrozen = this.lycEqLy;
+          const newEq = this.ly === this.lyc;
+          this.lycEqLy = newEq;
+          if (this.secondLineAfterEnable && this.oamPulseDelay > 0) {
+            // Scan1 delay active: only delay firing, clearing immediate
+            if (!newEq) {
+              this.lycEqLyFrozen = false;
             }
-          } else {
-            // During first/second line after enable or pulse delay, LYC flag is frozen
-            // but we still update lycEqLy for future, frozen stays
-            this.lycEqLy = this.ly === this.lyc;
+            // If firing (newEq true), keep frozen false until oamPulseDelay expires
+          } else if (this.oamPulseDelay === 0 && !this.firstLineAfterEnable) {
+            // Normal: immediate
+            this.lycEqLyFrozen = newEq;
+          } else if (this.oamPulseDelay === 0) {
+            this.lycEqLyFrozen = newEq;
           }
         }
         // LYC write can trigger coincidence irq — per-dot evaluation needed, edge only
@@ -1145,11 +1147,20 @@ export class PPU {
         this.ly = (this.ly + 1) % 154;
 
         if (oldLy === 0 && this.firstLineAfterEnable) {
-          this.oamPulseDelay = 4; // LYC=LY delayed until dot4 on scan1
+          // Scan1 LYC=LY: firing delayed until dot4, clearing immediate
+          this.lycEqLy = this.ly === this.lyc;
+          if (!this.lycEqLy) {
+            // Clearing is immediate at dot0
+            this.lycEqLyFrozen = false;
+            this.oamPulseDelay = 0;
+          } else {
+            // Firing delayed until dot4
+            this.oamPulseDelay = 4;
+          }
         } else {
           this.oamPulseDelay = 1;
+          this.lycEqLy = this.ly === this.lyc;
         }
-        this.lycEqLy = this.ly === this.lyc;
 
         if (oldLy === 0 && this.firstLineAfterEnable) {
           this.firstLineAfterEnable = false;
