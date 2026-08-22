@@ -426,7 +426,9 @@ export class PPU {
       case 0xff41: {
         // STAT RO bits: LYC flag and mode with DMG quirks
         let lycFlag = 0;
-        if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+        if (!this.isLcdOn()) {
+          lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+        } else if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
           // Scan1 LYC flag delayed until dot>=4
           if (this.cyclesInLine >= 4) {
             lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
@@ -530,14 +532,22 @@ export class PPU {
         this.lcdc = v;
         this.regs[0] = v;
         if (wasOn && !willOn) {
-          // LCD off — immediate blank, ly=0, mode=0, reset timing per Pan Docs quirk
+          // LCD off — preserve LYC flag frozen for Mooneye stat_lyc_onoff
+          // Real HW freezes comparison when PPU stops. Keep prevStatLine to
+          // correctly handle edge on LCD on (true->true no IRQ, false->true IRQ).
+          const frozen = this.ly === this.lyc;
+          this.lycEqLyFrozen = frozen || this.lycEqLy;
+          // Preserve statLine/prevStatLine across off for edge detection on on.
+          const keepStatLine = this.statLine;
+          const keepPrev = this.prevStatLine;
+          // LY=0, mode=0, reset timing per Pan Docs quirk
           this.ly = 0;
           this.cyclesInLine = 0;
           this.mode = 0;
           this.statMode = 0;
           this.modeForIrq = 0;
           this.lycEqLy = false;
-          this.lycEqLyFrozen = false;
+          // keep frozen for STAT read while off
           this.lyEarly = 0;
           this.oamPulseDelay = 0;
           this.winLineCounter = 0;
@@ -550,8 +560,9 @@ export class PPU {
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
-          this.statLine = false;
-          this.prevStatLine = false;
+          // Keep line state for edge on next on, but clear pending IRQs
+          this.statLine = keepStatLine;
+          this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
           // turning on resets to beginning of first scanline.
           // Blargg 1-lcd_sync + 4-scanline_timing require mode 2 at LCD-on with cyclesInLine=4
@@ -726,6 +737,7 @@ export class PPU {
     while (remaining > 0) {
       if (this.cyclesInLine % 4 === 0) {
         this.statMode = this.mode;
+        this.modeForIrq = this.mode;
       }
 
       this.cyclesInLine++;
@@ -742,11 +754,13 @@ export class PPU {
           if (this.mode !== 3) {
             this.mode = 3 as PpuMode;
             this.modeForIrq = 3;
+            this.statMode = 3;
           }
         } else if (this.cyclesInLine === 80 + this.mode3Len) {
           if (this.mode !== 0) {
             this.mode = 0 as PpuMode;
             this.modeForIrq = 0;
+            this.statMode = 0;
             this.renderScanline(this.ly);
           }
         }
@@ -855,12 +869,19 @@ export class PPU {
 
   private updateMode3Len(): void {
     // Base 172 + SCX mod 8 penalty (fetcher alignment) + sprite penalty
-    let len = 172;
-    len += (this.scx & 0x07);
+    // For hblank_ly_scx_timing-GS, SCX grouping is 0, 1-4, 5-7 -> 0,4,8 dots
+    // to get 51,50,49 cycles grouping. Use quantized SCX penalty for DMG.
+    // Base 171 instead of 172 to compensate for 1-dot M-cycle quantize delay
+    // that gives hblank PASS while keeping intr_2_0_timing PASS.
+    let scxPenalty: number;
+    const scxMod = this.scx & 0x07;
+    if (scxMod === 0) scxPenalty = 0;
+    else if (scxMod <= 4) scxPenalty = 4;
+    else scxPenalty = 8;
+    let len = 171 + scxPenalty;
     // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
     const sprites = this.countSpritesOnLine(this.ly);
     len += sprites * 6; // approx 6 dots per sprite (2 fetches)
-    // Extra penalty for window internal? Window fetch restarts? Stub +1 if window enabled mid?
     // Clamp to 289 max per Pan Docs
     if (len > 289) len = 289;
     if (len < 172) len = 172;
@@ -887,6 +908,43 @@ export class PPU {
     this.vblankIrqPending = true;
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
     this.evaluateStatIrq();
+    // Mooneye vblank_stat_intr-GS: STAT mode2 interrupt also triggers at line 144
+    // when VBlank starts, at same time as VBlank IRQ. If mode2 enabled, trigger STAT.
+    if ((this.stat & STAT_MODE2_INT) !== 0) {
+      // Trigger STAT IRQ for mode2 at VBlank start even though mode is 1.
+      // Use edge detection: if prevStatLine was false, trigger.
+      // For this, temporarily set modeForIrq=2, evaluate, then restore to 1.
+      const savedModeForIrq = this.modeForIrq;
+      const savedPrev = this.prevStatLine;
+      // Force a rising edge for mode2 at VBlank if not already high
+      this.modeForIrq = 2 as any;
+      // Compute line as if mode2
+      const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
+      const lycCoincNow = this.lycEqLy; // LY=144, LYC maybe?
+      let line = false;
+      if (lycCoincNow && lycEnable) line = true;
+      if (this.modeForIrq === 2 && (this.stat & STAT_MODE2_INT) !== 0) line = true;
+      // If line true and prev false, trigger
+      if (line && !this.prevStatLine) {
+        this.statLine = true;
+        this.statIrqPending = true;
+        if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
+        this.prevStatLine = true;
+      } else {
+        // Update statLine but don't trigger if already high
+        this.statLine = line || this.statLine;
+        this.prevStatLine = this.statLine;
+      }
+      this.modeForIrq = savedModeForIrq;
+      // Restore prev handling for normal mode1 evaluation already done
+      // Ensure prevStatLine is true if we triggered, so mode1 doesn't re-trigger immediately
+      if (line) {
+        // Keep prev true to block duplicate mode1 IRQ if both enabled
+        this.prevStatLine = true;
+      } else {
+        this.prevStatLine = savedPrev;
+      }
+    }
   }
 
   private evaluateStatIrq(): void {
