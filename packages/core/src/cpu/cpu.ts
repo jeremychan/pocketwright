@@ -452,7 +452,10 @@ export class CPU {
     if (this.halted) {
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
-      const pending = (ie & iff) &0x1f;
+      let pending = (ie & iff) &0x1f;
+      if (this.stopped) {
+        pending = pending & (1<<4);
+      }
       if (pending!==0) {
         // wake
         this.halted=false;
@@ -579,6 +582,7 @@ export class CPU {
         }
         this.stopped=true;
         this.halted=true; // stop until joypad interrupt (or button)
+        try { const raw:any = this.rawBus; if (raw && typeof raw.enterStop === 'function') raw.enterStop(); } catch {}
         cycles=4; break;
       }
       case 0x11: { const v=this.fetch16(); this.setDE(v); cycles=12; break; }

@@ -83,6 +83,10 @@ export class PPU {
   private lcdOnLine1CoincidenceDelay = false;
   private lcdOnLine1DelayedMode2 = false;
 
+  // STOP instruction handling (daid/stop_instr)
+  private stopMode = false;
+  private stopBlanked = false;
+
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
   private statIrqPending = false;
@@ -131,6 +135,32 @@ export class PPU {
 
   setIrqSink(sink: PpuIrqSink) { this.irqSink = sink; }
 
+  // STOP instruction — DMG blanks to white, CGB blanks to black unless executed in mode3 (keeps displaying)
+  enterStop(isCgb: boolean, inMode3: boolean): void {
+    if (this.stopMode) return;
+    if (isCgb) {
+      if (inMode3) {
+        this.stopMode = true;
+        this.stopBlanked = false;
+        return;
+      }
+      this.fb.fill(0);
+      for (let i = 3; i < this.fb.length; i += 4) this.fb[i] = 0xff;
+      this.stopMode = true;
+      this.stopBlanked = true;
+      this.lcdc &= ~LCDC_ENABLE;
+      this.mode = 0;
+      this.stat &= ~STAT_MODE_MASK;
+      return;
+    }
+    this.fb.fill(0xff);
+    this.stopMode = true;
+    this.stopBlanked = true;
+    this.lcdc &= ~LCDC_ENABLE;
+    this.mode = 0;
+    this.stat &= ~STAT_MODE_MASK;
+  }
+
   reset(): void {
     this.fb.fill(0);
     this.ly = 0;
@@ -164,6 +194,8 @@ export class PPU {
     this.earlyLyDone = false;
     this.lcdOnLine1CoincidenceDelay = false;
     this.lcdOnLine1DelayedMode2 = false;
+    this.stopMode = false;
+    this.stopBlanked = false;
     this.clearMidScanlineHistory();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
@@ -904,6 +936,13 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
+    if (this.stopMode) {
+      if (this.dmaActive) {
+        this.dmaCycles -= cycles;
+        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
+      }
+      return;
+    }
     // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
     // Both fastMode and aggregateFast need cheap LY for VBlank IRQ (cpu_instrs JP 0x6F1 exit)
     // and timer/APU continuity (dmg_sound/cgb_sound). aggregateFast previously skipped PPU entirely

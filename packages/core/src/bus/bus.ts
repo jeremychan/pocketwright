@@ -161,6 +161,15 @@ export class Bus {
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
     return true;
   }
+  enterStop(): void {
+    const isCgb = this.model === "CGB";
+    let inMode3 = false;
+    try {
+      const p:any = this.ppu as any;
+      inMode3 = p.mode===3 || p.modePublic===3;
+      if (typeof p.enterStop === 'function') p.enterStop(isCgb, inMode3);
+    } catch {}
+  }
   isDoubleSpeed(): boolean { return this.key1Double; }
 
   // HDMA HBlank stepping — call each 4 T-cycles or when Mode enters 0
