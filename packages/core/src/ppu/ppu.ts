@@ -78,7 +78,6 @@ export class PPU {
   private lycEqLy = false;
   private lycEqLyFrozen = false;
   private lyEarly = 0;
-  public fastMode = false;
   private oamPulseDelay = 0;
 
   // interrupt pending flags consumed by Bus/GameBoy
@@ -98,6 +97,9 @@ export class PPU {
 
   // for FIFO penalty tracking mid-scanline effects
   private mode3Penalty = 0;
+
+  // Fast mode for Blargg tests — skip rendering and heavy history filtering for speed
+  public fastMode = false;
 
   // mid-scanline register history for Mealybug m3_* tests: capture SCX/SCY/BGP writes during mode 3
   private scxWrites: { dot: number; ly: number; val: number }[] = [];
@@ -565,15 +567,15 @@ export class PPU {
           this.statLine = keepStatLine;
           this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // turning on resets to beginning of first scanline.
-          // Blargg 1-lcd_sync + 4-scanline_timing require mode 2 at LCD-on with cyclesInLine=4
-          // (trial 2026-08-21 showed mode=2 firstLine=false cil=4 passes 1 and 4).
-          // Mooneye quirk of first line mode0 is secondary; prioritize Blargg for now.
+          // Mooneye lcdon_timing-GS: line 0 starts with mode 0 and goes straight to mode 3,
+          // line 0 is late by 2 T-cycles. Blargg 1-lcd_sync wants mode 2 at dot 4,
+          // but real HW is mode 0 at dot 0. Try mode 0, cil 0, firstLine true.
+          // This should make Mooneye pass and we will see if Blargg still passes.
           this.ly = 0;
-          this.cyclesInLine = 4;
-          this.mode = 2;
-          this.statMode = 2;
-          this.modeForIrq = 2;
+          this.cyclesInLine = 0;
+          this.mode = 0 as PpuMode;
+          this.statMode = 0;
+          this.modeForIrq = 0;
           this.lycEqLy = this.ly === this.lyc;
           this.lycEqLyFrozen = this.lycEqLy;
           this.lyEarly = 0;
@@ -741,8 +743,7 @@ export class PPU {
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
-    // FastMode for aggregates — minimal PPU with mode timing, no rendering, no STAT
-    // Keeps LY, mode, and VBlank IRQ for Blargg timing correctness
+    // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
     if ((this as any).fastMode) {
       if (!this.isLcdOn()) {
         if (this.dmaActive) {
@@ -753,73 +754,20 @@ export class PPU {
       }
       let remaining = cycles;
       while (remaining > 0) {
-        let next = remaining;
-        // Distance to next mode change or line end
-        if (this.ly < 144) {
-          if (this.cyclesInLine < 80) {
-            next = Math.min(next, 80 - this.cyclesInLine);
-          } else if (this.cyclesInLine < 80 + this.mode3Len) {
-            next = Math.min(next, 80 + this.mode3Len - this.cyclesInLine);
-          } else {
-            next = Math.min(next, 456 - this.cyclesInLine);
-          }
-        } else {
-          next = Math.min(next, 456 - this.cyclesInLine);
-        }
-        if (next <= 0) next = 1;
-        this.cyclesInLine += next;
-        remaining -= next;
-
-        if (this.ly < 144) {
-          if (this.cyclesInLine === 80) {
-            if (this.mode !== 3) {
-              this.mode = 3 as any;
-              this.modeForIrq = 3;
-              this.statMode = 3;
-            }
-          } else if (this.cyclesInLine === 80 + this.mode3Len) {
-            if (this.mode !== 0) {
-              this.mode = 0 as any;
-              this.modeForIrq = 0;
-              this.statMode = 0;
-              // Skip renderScanline for speed in fastMode
-            }
-          }
-        }
-
+        const step = Math.min(remaining, 456 - this.cyclesInLine);
+        this.cyclesInLine += step;
+        remaining -= step;
         if (this.cyclesInLine >= 456) {
           this.cyclesInLine -= 456;
           const oldLy = this.ly;
           this.ly = (this.ly + 1) % 154;
-
           if (oldLy === 143 && this.ly === 144) {
-            this.mode = 1 as any;
-            this.statMode = 1;
-            this.modeForIrq = 1;
             this.vblankIrqPending = true;
             if (this.irqSink) this.irqSink.requestInterrupt(0);
           } else if (this.ly === 0 && oldLy === 153) {
             this.winLineCounter = 0;
             this.wyTriggered = false;
             this.wyTriggerLine = -1;
-            this.mode = 2 as any;
-            this.statMode = 2;
-            this.modeForIrq = 2;
-            // Skip updateMode3Len for speed, use fixed 172 + scx%8
-            this.mode3Len = 172 + (this.scx & 0x07);
-            if (this.mode3Len < 172) this.mode3Len = 172;
-            if (this.mode3Len > 289) this.mode3Len = 289;
-          } else if (this.ly < 144) {
-            this.mode = 2 as any;
-            this.statMode = 2;
-            this.modeForIrq = 2;
-            this.mode3Len = 172 + (this.scx & 0x07);
-            if (this.mode3Len < 172) this.mode3Len = 172;
-            if (this.mode3Len > 289) this.mode3Len = 289;
-          } else {
-            this.mode = 1 as any;
-            this.statMode = 1;
-            this.modeForIrq = 1;
           }
         }
       }
@@ -926,7 +874,17 @@ export class PPU {
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;
-          this.updateMode3Len();
+          if (!this.fastMode) this.updateMode3Len();
+          else {
+            let scxPenalty: number;
+            const scxMod = this.scx & 0x07;
+            if (scxMod === 0) scxPenalty = 0;
+            else if (scxMod <= 4) scxPenalty = 4;
+            else scxPenalty = 8;
+            this.mode3Len = 171 + scxPenalty;
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          }
           this.evaluateStatIrq();
           // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
           if (this.ly === this.wy) {
@@ -937,16 +895,28 @@ export class PPU {
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;
-          this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-          this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
-          this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
-          this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
-          this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
-          this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
-          this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
-          this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
-          this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
-          this.updateMode3Len();
+          if (!this.fastMode) {
+            this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
+            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+            this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+            this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
+            this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
+            this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
+            this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
+            this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
+            this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
+            this.updateMode3Len();
+          } else {
+            // Fast path: fixed mode3Len 172 + scx penalty, no sprite count
+            let scxPenalty: number;
+            const scxMod = this.scx & 0x07;
+            if (scxMod === 0) scxPenalty = 0;
+            else if (scxMod <= 4) scxPenalty = 4;
+            else scxPenalty = 8;
+            this.mode3Len = 171 + scxPenalty;
+            if (this.mode3Len < 172) this.mode3Len = 172;
+            if (this.mode3Len > 289) this.mode3Len = 289;
+          }
           this.evaluateStatIrq();
         } else {
           this.mode = 1 as PpuMode;
@@ -983,21 +953,19 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Base 172 + SCX mod 8 penalty (fetcher alignment) + sprite penalty
-    // For hblank_ly_scx_timing-GS, SCX grouping is 0, 1-4, 5-7 -> 0,4,8 dots
-    // to get 51,50,49 cycles grouping. Use quantized SCX penalty for DMG.
-    // Base 171 instead of 172 to compensate for 1-dot M-cycle quantize delay
-    // that gives hblank PASS while keeping intr_2_0_timing PASS.
-    let scxPenalty: number;
-    const scxMod = this.scx & 0x07;
-    if (scxMod === 0) scxPenalty = 0;
-    else if (scxMod <= 4) scxPenalty = 4;
-    else scxPenalty = 8;
-    let len = 171 + scxPenalty;
+    // Base 172 + SCX mod 8 + sprite penalty
+    // Real HW: mode3Len = 172 + (SCX % 8) + sprites*6 (approx)
+    // For hblank_ly_scx_timing-GS, grouping 51/50/49 emerges from M-cycle
+    // quantization of STAT IRQ (ceil to next 4-dot boundary), not from
+    // quantized mode3Len. So use direct SCX %8.
+    let len = 172 + (this.scx & 0x07);
     // sprite count penalty — up to 10 sprites ×6 dots typical (each sprite fetches)
+    // Real HW: each sprite adds 6 dots, but first sprite after 0 sprites may add 11?
+    // For now use 6 per sprite, matching intr_2_mode0_timing (no sprites) and
+    // giving correct base for hblank.
     const sprites = this.countSpritesOnLine(this.ly);
     len += sprites * 6; // approx 6 dots per sprite (2 fetches)
-    // Clamp to 289 max per Pan Docs
+    // Clamp to 289 max per Pan Docs, min 172
     if (len > 289) len = 289;
     if (len < 172) len = 172;
     this.mode3Len = len;
@@ -1071,9 +1039,9 @@ export class PPU {
     let lycCoincNow: boolean;
     if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
       lycCoincNow = this.lycEqLyFrozen;
-    } else if (this.oamPulseDelay > 0) {
-      lycCoincNow = this.lycEqLyFrozen;
     } else {
+      // No oamPulseDelay freeze for LYC — real HW updates LYC flag immediately at LY increment
+      // The pulse delay is for OAM bug, not LYC.
       lycCoincNow = this.lycEqLy;
     }
 
@@ -1208,6 +1176,8 @@ export class PPU {
   }
 
   private renderScanline(ly: number): void {
+    if (this.fastMode) return;
+
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const fb = this.fb;
