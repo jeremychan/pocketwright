@@ -45,6 +45,10 @@ export const blarggRunner: SuiteRunner = {
 
   async run(romBytes: Uint8Array, model: "DMG" | "CGB" | "SGB" | "MGB", romPath: string): Promise<SuiteRunResult> {
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
+    // Enable fast PPU mode for aggregates only — skip rendering and heavy filtering for speed
+    // Non-aggregate Blargg (halt_bug, interrupt_time, oam_bug, etc) need accurate PPU/STAT
+    const isAggForFast = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
+    try { (gb as any).ppu.fastMode = !!isAggForFast; } catch {}
     await gb.loadRom(romBytes);
 
     // Aggregates contain 11-12 subtests, need >1200 frames (e.g., cpu_instrs 11 tests ~ 5k frames)

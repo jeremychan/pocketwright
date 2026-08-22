@@ -461,7 +461,7 @@ export class PPU {
       }
       case 0xff42: return this.scy;
       case 0xff43: return this.scx;
-      case 0xff44: return this.ly;
+      case 0xff44: return this.isLcdOn() ? this.ly : 0;
       case 0xff45: return this.lyc;
       case 0xff46: return this.dma;
       case 0xff47: return this.bgp;
@@ -781,17 +781,6 @@ export class PPU {
       if (this.dmaActive) {
         this.dmaCycles -= cycles;
         if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-      }
-      // Even when LCD off, advance LY to avoid deadlock in Blargg VBlank waits
-      let rem = cycles;
-      while (rem > 0) {
-        const step = Math.min(rem, 456 - this.cyclesInLine);
-        this.cyclesInLine += step;
-        rem -= step;
-        if (this.cyclesInLine >= 456) {
-          this.cyclesInLine -= 456;
-          this.ly = (this.ly + 1) % 154;
-        }
       }
       return;
     }
