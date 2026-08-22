@@ -1684,6 +1684,7 @@ export class PPU {
     })();
     const scxLowLatch = scxAtLineStart & 7;
     const scxHighLatch = scxAtLineStart & 0xF8;
+    let prevScxHigh = scxHighLatch;
 
     // CGB palette per-pixel for cgb-acid-hell — optimized LUT
     const getBgPaletteAt = (dot: number): Uint8Array => {
@@ -1745,20 +1746,33 @@ export class PPU {
       }
     }
 
-    const getBgpDelayed = (outDot: number): number => {
+    const getBgpDelayed = (dot: number): number => {
       if (this.bgpWrites.length === 0) return this.bgp;
+      const outDot = dot + 4;
       let cur = this.bgp;
       let prev = this.bgp;
       let wDot = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
         const w = this.bgpWrites[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.bgpWrites[i-1].val; break; }
+        if (w.dot <= outDot) {
+          cur = w.val;
+          wDot = w.dot;
+          if (i > 0) {
+            // find previous write for same LY
+            for (let j = i - 1; j >= 0; j--) {
+              if (this.bgpWrites[j].ly === this.ly) { prev = this.bgpWrites[j].val; break; }
+            }
+          }
+          break;
+        }
       }
-      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      if (wDot === -1) return cur;
+      if (outDot === wDot) return prev;
+      if (outDot === wDot + 1 || outDot === wDot + 2) return prev | cur;
       return cur;
     };
-    const getObp0Delayed = (outDot: number): number => {
+    const getObp0Delayed = (dot: number): number => {
       if (this.obp0Writes.length === 0) return this.obp0;
       let cur = this.obp0;
       let prev = this.obp0;
@@ -1766,15 +1780,30 @@ export class PPU {
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
         const w = this.obp0Writes[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.obp0Writes[i-1].val; break; }
+        if (w.dot <= dot) {
+          cur = w.val;
+          wDot = w.dot;
+          if (i > 0) {
+            for (let j = i - 1; j >= 0; j--) {
+              if (this.obp0Writes[j].ly === this.ly) { prev = this.obp0Writes[j].val; break; }
+            }
+          }
+          break;
+        }
       }
-      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      if (wDot === -1) return cur;
+      if (dot === wDot) return prev;
+      if (dot === wDot + 1) return prev | cur;
       return cur;
     };
 
+    // Window 6-dot delay for Mealybug WX 4/5/6 timing: WX-7 6-dot delay, WX=4 early -3 => delay 3 etc
+    let windowDelay = 0;
+    let pendingWindowWX = 0;
+    let windowDelayActive = false;
+
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
-      const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || isCgb;
@@ -1786,21 +1815,51 @@ export class PPU {
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
-      const bgpEff = getBgpDelayed(outDot);
-      const obp0Eff = getObp0Delayed(outDot);
+      const bgpEff = getBgpDelayed(dot + scxLowLatch);
+      const obp0Eff = getObp0Delayed(dot);
       const obp1Eff = this.getObp1At(dot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
-        const wxScreen = wxEff - 7;
-        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+      // Handle window delay countdown
+      if (windowDelayActive) {
+        windowDelay--;
+        if (windowDelay <= 0) {
+          windowDelayActive = false;
           windowStartedThisLine = true;
-          windowTriggerWX = wxScreen;
+          windowTriggerWX = pendingWindowWX;
           inWindow = true;
           fifo = [];
           fifoPal = [];
           fifoPri = [];
+        }
+      }
+
+      if (!windowStartedThisLine && !windowDelayActive && winMasterEnable && this.wyTriggered) {
+        const wxScreen = wxEff - 7;
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          if (wxScreen < 0) {
+            // WX 4,5,6 = -3,-2,-1 => delay 3,4,5; WX 7 =0 =>6
+            const delay = 6 + wxScreen;
+            if (delay <= 0) {
+              windowStartedThisLine = true;
+              windowTriggerWX = wxScreen;
+              inWindow = true;
+              fifo = [];
+              fifoPal = [];
+              fifoPri = [];
+            } else {
+              windowDelay = delay;
+              pendingWindowWX = wxScreen;
+              windowDelayActive = true;
+              // during delay, BG still drawn (inWindow stays false for this x)
+            }
+          } else {
+            // Normal WX >=7 => 6-dot delay
+            windowDelay = 6;
+            pendingWindowWX = wxScreen;
+            windowDelayActive = true;
+          }
         }
       } else if (windowStartedThisLine) {
         inWindow = true;
@@ -1841,6 +1900,16 @@ export class PPU {
       } else if (bgEnabled) {
         while (fifo.length <= 8) {
           const fetchDot = 80 + fetcherX * 8;
+          // LCDC per-fetch: latch map base and tile sel at fetch time (not pixel time)
+          let lcdcFetch = lcdcEff;
+          for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
+            const e = this.lcdcWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { lcdcFetch = e.val; break; }
+          }
+          const bgMapBaseFetch = (lcdcFetch & LCDC_BG_MAP) !== 0 ? 0x9c00 : 0x9800;
+          const tileDataUnsignedFetch = (lcdcFetch & LCDC_TILE_DATA) !== 0;
+
           let scxFetch = scxEff;
           let scyFetch = scyEff;
           for (let i = this.scxWrites.length - 1; i >= 0; i--) {
@@ -1853,11 +1922,27 @@ export class PPU {
             if (e.ly !== this.ly) continue;
             if (e.dot <= fetchDot) { scyFetch = e.val; break; }
           }
-          const scxHigh = scxFetch & 0xF8;
+          // SCX low 3 bits mid-line have no effect — use latched low
+          const scxFetchHigh = scxFetch & 0xF8;
+          // Detect high 5 bits change vs previous fetcher's high — flush FIFO and adjust fetcherX
+          if (fetcherX > 0 && scxFetchHigh !== prevScxHigh) {
+            const delta = ((scxFetchHigh - prevScxHigh) >> 3) & 31; // signed? handle wrap
+            // For Mealybug m3_scx_high_5_bits, high change mid-line should cause fetcher to jump
+            // Clear FIFO and adjust fetcherX by delta
+            fifo = [];
+            fifoPal = [];
+            fifoPri = [];
+            fetcherX += delta;
+            // Clamp fetcherX to valid range
+            if (fetcherX < 0) fetcherX = 0;
+            if (fetcherX > 32) fetcherX = 32;
+          }
+          prevScxHigh = scxFetchHigh;
+          const scxHigh = scxFetchHigh;
           const mapY = (scyFetch + ly) & 0xff;
           const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
           const mapRow = (mapY >> 3) & 31;
-          const mapAddr = bgMapBase + mapRow * 32 + tileCol;
+          const mapAddr = bgMapBaseFetch + mapRow * 32 + tileCol;
           const mapOffset = mapAddr - 0x8000;
           const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
           const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
@@ -1871,8 +1956,8 @@ export class PPU {
           for (let col = 0; col < 8; col++) {
             const colEff = hflip ? 7 - col : col;
             const pix = isCgb
-              ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsigned, rowInTile, colEff, bank)
-              : this.fetchTilePixel(tileIdxRaw, tileDataUnsigned, rowInTile, colEff);
+              ? this.fetchTilePixelBank(tileIdxRaw, tileDataUnsignedFetch, rowInTile, colEff, bank)
+              : this.fetchTilePixel(tileIdxRaw, tileDataUnsignedFetch, rowInTile, colEff);
             fifo.push(pix);
             if (isCgb) {
               fifoPal.push(palIdx);
