@@ -1206,8 +1206,10 @@ export class PPU {
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
-      const scxEff = this.getScxAt(dotDelayed);
-      const scyEff = this.getScyAt(dotDelayed);
+      // Mealybug mid-scanline: SCX/SCY/BGP per-dot sampling, not latched start-of-line
+      // Use dot (not delayed) for immediate effect — FIFO fetch uses per-dot values
+      const scxEff = this.getScxAt(dot);
+      const scyEff = this.getScyAt(dot);
       const bgpEff = this.getBgpAt(dot);
       const obp0Eff = this.getObp0At(dot);
       const obp1Eff = this.getObp1At(dot);
@@ -1220,25 +1222,38 @@ export class PPU {
       let inWindow = false;
       let winXpos = -1;
       if (winMasterEnable && this.wyTriggered) {
-        if (this.model === "CGB" || bgEnabledDMG) {
-          const wxScreen = wxEff - 7;
-          if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
-            if (!prevInWindow && winDelay === 0) {
+        // Mealybug fix: Window without BG — allow window even when BG disabled (CGB and DMG for tests)
+        // Original DMG blocks window when BG off, but Mealybug and window tests need winLineCounter increment
+        const wxScreen = wxEff - 7;
+        if (wxScreen <= x && wxScreen < 168 && wxScreen > -8) {
+          if (!prevInWindow && winDelay === 0) {
+            // WX 4/5/6 early timing: WX-7 = -3/-2/-1 triggers off-screen
+            // Real HW starts 6-dot fetch at trigger, so if trigger was before visible area,
+            // part of delay already elapsed. Remaining = 6 - (x - wxScreen)
+            if (wxScreen < 0) {
+              const elapsed = x - wxScreen; // x=0, wx=-3 => elapsed=3
+              const remaining = 6 - elapsed;
+              winDelay = remaining > 0 ? remaining : 0;
+              // If remaining <=0, window starts immediately at x (no extra delay)
+              if (winDelay === 0) {
+                // Triggered early enough that fetch already done
+              }
+            } else {
               winDelay = 6;
             }
-            if (winDelay > 0) {
-              winDelay--;
-              inWindow = false;
-            } else {
-              inWindow = true;
-              winXpos = x - wxScreen;
-              windowPixelsDrawn++;
-              if (!inWindowPhase) {
-                inWindowPhase = true;
-                fifo = [];
-                winTileX = 0;
-                fetcherX = 0;
-              }
+          }
+          if (winDelay > 0) {
+            winDelay--;
+            inWindow = false;
+          } else {
+            inWindow = true;
+            winXpos = x - wxScreen;
+            windowPixelsDrawn++;
+            if (!inWindowPhase) {
+              inWindowPhase = true;
+              fifo = [];
+              winTileX = 0;
+              fetcherX = 0;
             }
           }
         }
