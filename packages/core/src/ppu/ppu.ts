@@ -44,16 +44,6 @@ export class PPU {
   private wy = 0;
   private wx = 0;
 
-  // line-start latching for Mealybug mid-scanline tests — latched at LY increment
-  private scxLineStart = 0;
-  private scyLineStart = 0;
-  private bgpLineStart = 0xfc;
-  private obp0LineStart = 0xff;
-  private obp1LineStart = 0xff;
-  private wyLineStart = 0;
-  private wxLineStart = 0;
-  private lcdcLineStart = 0x91;
-
   // extended regs placeholder (CGB)
   private vbk = 0; // FF4F
   private bcps = 0; // FF68
@@ -93,10 +83,6 @@ export class PPU {
   private lcdOnLine1CoincidenceDelay = false;
   private lcdOnLine1DelayedMode2 = false;
 
-  // STOP instruction handling (daid/stop_instr)
-  private stopMode = false;
-  private stopBlanked = false;
-
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
   private statIrqPending = false;
@@ -130,7 +116,6 @@ export class PPU {
   private wxWrites: { dot: number; ly: number; val: number }[] = [];
   private lcdcWrites: { dot: number; ly: number; val: number }[] = [];
   private winEnWrites: { dot: number; ly: number; val: number }[] = [];
-
   // CGB palette mid-scanline history for cgb-acid-hell
   private bgPaletteWrites: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[] = [];
   private objPaletteWrites: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[] = [];
@@ -145,32 +130,6 @@ export class PPU {
   }
 
   setIrqSink(sink: PpuIrqSink) { this.irqSink = sink; }
-
-  // STOP instruction — DMG blanks to white, CGB blanks to black unless executed in mode3 (keeps displaying)
-  enterStop(isCgb: boolean, inMode3: boolean): void {
-    if (this.stopMode) return;
-    if (isCgb) {
-      if (inMode3) {
-        this.stopMode = true;
-        this.stopBlanked = false;
-        return;
-      }
-      this.fb.fill(0);
-      for (let i = 3; i < this.fb.length; i += 4) this.fb[i] = 0xff;
-      this.stopMode = true;
-      this.stopBlanked = true;
-      this.lcdc &= ~LCDC_ENABLE;
-      this.mode = 0;
-      this.stat &= ~STAT_MODE_MASK;
-      return;
-    }
-    this.fb.fill(0xff);
-    this.stopMode = true;
-    this.stopBlanked = true;
-    this.lcdc &= ~LCDC_ENABLE;
-    this.mode = 0;
-    this.stat &= ~STAT_MODE_MASK;
-  }
 
   reset(): void {
     this.fb.fill(0);
@@ -205,10 +164,7 @@ export class PPU {
     this.earlyLyDone = false;
     this.lcdOnLine1CoincidenceDelay = false;
     this.lcdOnLine1DelayedMode2 = false;
-    this.stopMode = false;
-    this.stopBlanked = false;
     this.clearMidScanlineHistory();
-    this.latchLineStart();
     this.vblankIrqPending = false;
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
@@ -235,17 +191,6 @@ export class PPU {
     this.objPaletteWrites = [];
     this.initialBgPalettePerLine.clear();
     this.initialObjPalettePerLine.clear();
-  }
-
-  private latchLineStart(): void {
-    this.scxLineStart = this.scx;
-    this.scyLineStart = this.scy;
-    this.bgpLineStart = this.bgp;
-    this.obp0LineStart = this.obp0;
-    this.obp1LineStart = this.obp1;
-    this.wyLineStart = this.wy;
-    this.wxLineStart = this.wx;
-    this.lcdcLineStart = this.lcdc;
   }
 
   // ----------------- public framebuffer -----------------
@@ -317,7 +262,7 @@ export class PPU {
     if (this.isVramBlocked()) {
       return 0xff; // DMG restriction
     }
-    const isCgbPal = this.model==="CGB" && (this.bgPalette[0]!==0 || this.bgPaletteWrites.length>0 || this.objPaletteWrites.length>0); const bankOffset = (isCgbPal && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const offset = (addr & 0x1fff) + bankOffset;
     if (offset >= this.vram.length) return 0xff;
     return this.vram[offset];
@@ -325,7 +270,7 @@ export class PPU {
 
   writeVram(addr: number, v: number): void {
     if (this.isVramWriteBlocked()) return; // blocked
-    const isCgbPal = this.model==="CGB" && (this.bgPalette[0]!==0 || this.bgPaletteWrites.length>0 || this.objPaletteWrites.length>0); const bankOffset = (isCgbPal && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const offset = (addr & 0x1fff) + bankOffset;
     if (offset >= this.vram.length) return;
     this.vram[offset] = v & 0xff;
@@ -333,7 +278,7 @@ export class PPU {
 
   // Direct VRAM access for HDMA/GDMA — bypasses mode3 blocking
   writeVramDirect(offset: number, v: number): void {
-    const isCgbPal = this.model==="CGB" && (this.bgPalette[0]!==0 || this.bgPaletteWrites.length>0 || this.objPaletteWrites.length>0); const bankOffset = (isCgbPal && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const idx = (offset & 0x1fff) + bankOffset;
     if (idx >= this.vram.length) return;
     this.vram[idx] = v & 0xff;
@@ -345,7 +290,7 @@ export class PPU {
   }
 
   readVramDirect(offset: number): number {
-    const isCgbPal = this.model==="CGB" && (this.bgPalette[0]!==0 || this.bgPaletteWrites.length>0 || this.objPaletteWrites.length>0); const bankOffset = (isCgbPal && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
+    const bankOffset = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0x0000;
     const idx = (offset & 0x1fff) + bankOffset;
     if (idx >= this.vram.length) return 0xff;
     return this.vram[idx];
@@ -773,7 +718,6 @@ export class PPU {
           this.wyTriggered = false;
           this.wyTriggerLine = -1;
           this.clearMidScanlineHistory();
-          this.latchLineStart();
           this.updateMode3Len();
           this.evaluateStatIrq();
         }
@@ -1029,6 +973,7 @@ export class PPU {
           this.ly = this.lyEarly;
           this.earlyLyDone = true;
           this.lycEqLyFrozen = this.lycEqLy;
+          this.latchLineStart();
         }
       }
 
@@ -1120,7 +1065,7 @@ export class PPU {
           if (this.ly < 144) {
             if (oldLy !== 153) {
               if (this.ly === this.wy) {
-                this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+                this.wyTriggered = true;
                 this.wyTriggerLine = this.ly;
               }
             }
@@ -1151,7 +1096,7 @@ export class PPU {
             }
             this.evaluateStatIrq();
             if (this.ly === this.wy) {
-              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+              this.wyTriggered = true;
               this.wyTriggerLine = this.ly;
             }
           } else if (this.ly < 144) {
@@ -1239,7 +1184,7 @@ export class PPU {
           // This is evaluated after frame reset to allow WY=0 to trigger on first line
           if (oldLy !== 153) { // not frame start, which is handled below
             if (this.ly === this.wy) {
-              this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+              this.wyTriggered = true;
               this.wyTriggerLine = this.ly;
             }
           }
@@ -1272,7 +1217,7 @@ export class PPU {
           this.evaluateStatIrq();
           // Re-evaluate WY trigger for LY=0 after reset — WY=0 should trigger first line
           if (this.ly === this.wy) {
-            this.wyTriggered = true; if (this.ly===68) console.log(`WY-TRIG ly=${this.ly} wy=${this.wy} trig=${this.wyTriggered}`);
+            this.wyTriggered = true;
             this.wyTriggerLine = this.ly;
           }
         } else if (this.ly < 144) {
@@ -1563,8 +1508,9 @@ export class PPU {
 
   // ----------------- scanline renderer -----------------
   private getScxAt(dot: number): number {
-    // return latest SCX write <= dot for current LY, else line-start latch
-    let v = this.scxLineStart;
+    // return latest SCX write <= dot for current LY, else base scx
+    // dot is cyclesInLine at pixel time (80 + pixel)
+    let v = this.scx;
     // scan backwards for efficiency small array
     for (let i = this.scxWrites.length - 1; i >= 0; i--) {
       const e = this.scxWrites[i];
@@ -1574,7 +1520,7 @@ export class PPU {
     return v;
   }
   private getScyAt(dot: number): number {
-    let v = this.scyLineStart;
+    let v = this.scy;
     for (let i = this.scyWrites.length - 1; i >= 0; i--) {
       const e = this.scyWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1583,7 +1529,7 @@ export class PPU {
     return v;
   }
   private getBgpAt(dot: number): number {
-    let v = this.bgpLineStart;
+    let v = this.bgp;
     for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
       const e = this.bgpWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1592,7 +1538,7 @@ export class PPU {
     return v;
   }
   private getObp0At(dot: number): number {
-    let v = this.obp0LineStart;
+    let v = this.obp0;
     for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
       const e = this.obp0Writes[i];
       if (e.ly !== this.ly) continue;
@@ -1601,7 +1547,7 @@ export class PPU {
     return v;
   }
   private getObp1At(dot: number): number {
-    let v = this.obp1LineStart;
+    let v = this.obp1;
     for (let i = this.obp1Writes.length - 1; i >= 0; i--) {
       const e = this.obp1Writes[i];
       if (e.ly !== this.ly) continue;
@@ -1610,7 +1556,7 @@ export class PPU {
     return v;
   }
   private getWyAt(dot: number): number {
-    let v = this.wyLineStart;
+    let v = this.wy;
     for (let i = this.wyWrites.length - 1; i >= 0; i--) {
       const e = this.wyWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1619,7 +1565,7 @@ export class PPU {
     return v;
   }
   private getWxAt(dot: number): number {
-    let v = this.wxLineStart;
+    let v = this.wx;
     for (let i = this.wxWrites.length - 1; i >= 0; i--) {
       const e = this.wxWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1628,7 +1574,7 @@ export class PPU {
     return v;
   }
   private getLcdcAt(dot: number): number {
-    let v = this.lcdcLineStart;
+    let v = this.lcdc;
     for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
       const e = this.lcdcWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1637,8 +1583,8 @@ export class PPU {
     return v;
   }
   private getWinEnAt(dot: number): boolean {
-    // If we have explicit winEnWrites, use them, else derive from LCDC line-start
-    let base = (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
+    // If we have explicit winEnWrites, use them, else derive from LCDC
+    let base = (this.lcdc & LCDC_WIN_ENABLE) !== 0;
     // Check winEnWrites history — they are derived from LCDC but track toggles
     for (let i = this.winEnWrites.length - 1; i >= 0; i--) {
       const e = this.winEnWrites[i];
@@ -1688,10 +1634,18 @@ export class PPU {
     let windowTriggerWX = 0;
     let inWindow = false;
 
-    const scxAtLineStart = this.scxLineStart;
+    const scxAtLineStart = (() => {
+      const dot = 80;
+      let v = this.scx;
+      for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+        const e = this.scxWrites[i];
+        if (e.ly !== this.ly) continue;
+        if (e.dot <= dot) return e.val;
+      }
+      return v;
+    })();
     const scxLowLatch = scxAtLineStart & 7;
     const scxHighLatch = scxAtLineStart & 0xF8;
-    let prevScxHigh = scxHighLatch;
 
     // CGB palette per-pixel for cgb-acid-hell — optimized LUT
     const getBgPaletteAt = (dot: number): Uint8Array => {
@@ -1837,7 +1791,7 @@ export class PPU {
 
       if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
-        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x+3) {
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
           windowStartedThisLine = true;
           windowTriggerWX = wxScreen;
           inWindow = true;
@@ -2163,7 +2117,7 @@ export class PPU {
 
   private readVramInternal(offset: number): number {
     // offset 0..0x1fff within bank0 (ignoring banking for tiles in DMG mode)
-    const isCgbPal2 = this.model==="CGB" && (this.bgPalette[0]!==0 || this.bgPaletteWrites.length>0); const bankOff = (isCgbPal2 && (this.vbk & 1) === 1) ? 0x2000 : 0;
+    const bankOff = (this.model === "CGB" && (this.vbk & 1) === 1) ? 0x2000 : 0;
     const idx = (offset & 0x1fff) + bankOff;
     if (idx >= this.vram.length) return 0xff;
     return this.vram[idx];
