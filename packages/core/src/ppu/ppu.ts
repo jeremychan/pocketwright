@@ -1402,8 +1402,49 @@ export class PPU {
     let windowTriggerWX = 0;
     let inWindow = false;
 
+    const scxAtLineStart = (() => {
+      const dot = 80;
+      let v = this.scx;
+      for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+        const e = this.scxWrites[i];
+        if (e.ly !== this.ly) continue;
+        if (e.dot <= dot) return e.val;
+      }
+      return v;
+    })();
+    const scxLowLatch = scxAtLineStart & 7;
+    const scxHighLatch = scxAtLineStart & 0xF8;
+
+    const getBgpDelayed = (outDot: number): number => {
+      if (this.bgpWrites.length === 0) return this.bgp;
+      let cur = this.bgp;
+      let prev = this.bgp;
+      let wDot = -1;
+      for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
+        const w = this.bgpWrites[i];
+        if (w.ly !== this.ly) continue;
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.bgpWrites[i-1].val; break; }
+      }
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      return cur;
+    };
+    const getObp0Delayed = (outDot: number): number => {
+      if (this.obp0Writes.length === 0) return this.obp0;
+      let cur = this.obp0;
+      let prev = this.obp0;
+      let wDot = -1;
+      for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
+        const w = this.obp0Writes[i];
+        if (w.ly !== this.ly) continue;
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; if (i>0) prev = this.obp0Writes[i-1].val; break; }
+      }
+      if (wDot === outDot || wDot === outDot-1) return prev | cur;
+      return cur;
+    };
+
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
+      const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || isCgb;
@@ -1415,8 +1456,8 @@ export class PPU {
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
-      const bgpEff = this.getBgpAt(dot);
-      const obp0Eff = this.getObp0At(dot);
+      const bgpEff = getBgpDelayed(outDot);
+      const obp0Eff = getObp0Delayed(outDot);
       const obp1Eff = this.getObp1At(dot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
@@ -1469,8 +1510,22 @@ export class PPU {
         windowPixelsDrawn++;
       } else if (bgEnabled) {
         while (fifo.length <= 8) {
-          const mapY = (scyEff + ly) & 0xff;
-          const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
+          const fetchDot = 80 + fetcherX * 8;
+          let scxFetch = scxEff;
+          let scyFetch = scyEff;
+          for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+            const e = this.scxWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scxFetch = e.val; break; }
+          }
+          for (let i = this.scyWrites.length - 1; i >= 0; i--) {
+            const e = this.scyWrites[i];
+            if (e.ly !== this.ly) continue;
+            if (e.dot <= fetchDot) { scyFetch = e.val; break; }
+          }
+          const scxHigh = scxFetch & 0xF8;
+          const mapY = (scyFetch + ly) & 0xff;
+          const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
           const mapRow = (mapY >> 3) & 31;
           const mapAddr = bgMapBase + mapRow * 32 + tileCol;
           const mapOffset = mapAddr - 0x8000;
@@ -1500,7 +1555,7 @@ export class PPU {
         }
 
         if (x === 0) {
-          const discard = scxEff & 7;
+          const discard = scxLowLatch;
           for (let d = 0; d < discard; d++) {
             if (fifo.length > 0) fifo.shift();
             if (isCgb && fifoPal.length > 0) {
@@ -1510,7 +1565,7 @@ export class PPU {
           }
           if (fifo.length <= 8) {
             const mapY = (scyEff + ly) & 0xff;
-            const tileCol = (Math.floor((scxEff + fetcherX * 8) / 8)) & 31;
+            const tileCol = (((scxHighLatch >> 3) + fetcherX) & 31);
             const mapRow = (mapY >> 3) & 31;
             const mapAddr = bgMapBase + mapRow * 32 + tileCol;
             const mapOffset = mapAddr - 0x8000;
