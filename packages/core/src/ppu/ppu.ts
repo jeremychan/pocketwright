@@ -211,13 +211,17 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
+      // VRAM write blocked at dot83 for regular, but scan0 Mode3 starts at 84, so blocked from 84
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
+      // Scan1: VRAM write blocked at dot83? Mode3 starts at 80, but SameBoy says blocked at 83 for regular, 84 for scan0?
+      // For scan1, use 84 to match hardware (Mode3 start 80, but write blocked 4T later at 84?).
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else {
       const mode3End = 80 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
+      // Regular: VRAM write blocked at dot83 (Mode3 start 80 + 3T delay due to loop-exit timing)
+      return this.cyclesInLine >= 83 && this.cyclesInLine < mode3End;
     }
   }
 
@@ -228,10 +232,10 @@ export class PPU {
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      return this.cyclesInLine < mode3End; // [0,256+extra)
+      return this.cyclesInLine < mode3End; // [0,256+extra) — OAM blocked from dot0 on scan1
     } else {
       const mode3End = 80 + this.mode3Len;
-      return this.cyclesInLine < mode3End; // [0,252+extra)
+      return this.cyclesInLine < mode3End; // [0,252+extra) — OAM blocked during OAM+Mode3
     }
   }
 
@@ -239,15 +243,19 @@ export class PPU {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
       const mode3End = 84 + this.mode3Len;
+      // Scan0: no OAM, only Mode3 blocks OAM write
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
-             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+      // Scan1: OAM write blocked at dot3 (Mode2 entry), unblocked at dot76, re-blocked at dot80
+      // Matches SameBoy line 1683 for lcd_just_enabled case
+      return (this.cyclesInLine >= 3 && this.cyclesInLine < 76) ||
+             (this.cyclesInLine >= 80 && this.cyclesInLine < mode3End);
     } else {
       const mode3End = 80 + this.mode3Len;
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
-             (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
+      // Regular: OAM write blocked at dot3, unblocked at dot76, re-blocked at dot80
+      return (this.cyclesInLine >= 3 && this.cyclesInLine < 76) ||
+             (this.cyclesInLine >= 80 && this.cyclesInLine < mode3End);
     }
   }
 
@@ -965,20 +973,82 @@ export class PPU {
         }
       }
 
+      // Early LY increment at dot 452 for regular scans (scan 2+), matching DMG hardware
+      if (this.cyclesInLine === 452 && this.ly >= 2 && this.ly < 143 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
+        this.modeForIrq = 2;
+        this.lyEarly = this.ly + 1;
+        this.lycEqLy = this.lyEarly === this.lyc;
+        if (!this.earlyLyDone) {
+          this.ly = this.lyEarly;
+          this.earlyLyDone = true;
+          this.lycEqLyFrozen = this.lycEqLy;
+        }
+      }
+
       if (this.ly < 144) {
-        if (this.cyclesInLine === 80) {
-          if (this.mode !== 3) {
-            this.mode = 3 as PpuMode;
-            this.modeForIrq = 3;
-            this.statMode = 3;
+        let mode3Start: number, mode3End: number;
+        if (this.firstLineAfterEnable) {
+          mode3Start = 84;
+          mode3End = 256 + (this.mode3Len - 172);
+          if (this.cyclesInLine === mode3Start) {
+            if (this.mode !== 3) {
+              this.mode = 3 as PpuMode;
+              this.modeForIrq = 3;
+              this.statMode = 3;
+            }
+          } else if (this.cyclesInLine === mode3End) {
+            if (this.mode !== 0) {
+              this.mode = 0 as PpuMode;
+              this.statMode = 0;
+              this.renderScanline(this.ly);
+            }
           }
-        } else if (this.cyclesInLine === 80 + this.mode3Len) {
-          if (this.mode !== 0) {
-            this.mode = 0 as PpuMode;
-            this.modeForIrq = 0;
-            this.statMode = 0;
-            this.renderScanline(this.ly);
+        } else if (this.secondLineAfterEnable) {
+          const oamStart = 4;
+          mode3Start = 80;
+          mode3End = 256 + (this.mode3Len - 172);
+          if (this.cyclesInLine === oamStart) {
+            if (this.mode !== 2) {
+              this.mode = 2 as PpuMode;
+              this.modeForIrq = 2;
+              this.statMode = 2;
+            }
+          } else if (this.cyclesInLine === mode3Start) {
+            if (this.mode !== 3) {
+              this.mode = 3 as PpuMode;
+              this.modeForIrq = 3;
+            }
+          } else if (this.cyclesInLine === mode3End) {
+            if (this.mode !== 0) {
+              this.mode = 0 as PpuMode;
+              this.statMode = 0;
+              this.renderScanline(this.ly);
+            }
           }
+        } else {
+          if (this.cyclesInLine === 80) {
+            if (this.mode !== 3) {
+              this.mode = 3 as PpuMode;
+              this.modeForIrq = 3;
+              this.statMode = 3;
+            }
+          } else if (this.cyclesInLine === 80 + this.mode3Len) {
+            if (this.mode !== 0) {
+              this.mode = 0 as PpuMode;
+              this.modeForIrq = 0;
+              this.statMode = 0;
+              this.renderScanline(this.ly);
+            }
+          }
+        }
+        let me: number;
+        if (this.firstLineAfterEnable || this.secondLineAfterEnable) {
+          me = 256 + (this.mode3Len - 172) - 4;
+        } else {
+          me = 80 + this.mode3Len - 4;
+        }
+        if (this.cyclesInLine === me && this.ly < 144) {
+          this.modeForIrq = 0;
         }
       }
 
@@ -987,9 +1057,99 @@ export class PPU {
       if (this.cyclesInLine >= 456) {
         this.cyclesInLine -= 456;
         const oldLy = this.ly;
+        if (this.earlyLyDone) {
+          this.earlyLyDone = false;
+          this.lyEarly = 0;
+          if (oldLy === 0 && this.firstLineAfterEnable) {
+            this.firstLineAfterEnable = false;
+            this.secondLineAfterEnable = true;
+            this.thirdLineAfterEnable = false;
+          } else if (oldLy === 1 && this.secondLineAfterEnable) {
+            this.secondLineAfterEnable = false;
+            this.thirdLineAfterEnable = true;
+          } else if (oldLy === 2 && this.thirdLineAfterEnable) {
+            this.thirdLineAfterEnable = false;
+          }
+          if (this.ly < 144) {
+            if (oldLy !== 153) {
+              if (this.ly === this.wy) {
+                this.wyTriggered = true;
+                this.wyTriggerLine = this.ly;
+              }
+            }
+          }
+          if (oldLy === 143 && this.ly === 144) {
+            this.enterVBlank();
+          } else if (this.ly === 0 && oldLy === 153) {
+            this.winLineCounter = 0;
+            this.wyTriggered = false;
+            this.wyTriggerLine = -1;
+            this.firstLineAfterEnable = false;
+            this.secondLineAfterEnable = false;
+            this.thirdLineAfterEnable = false;
+            this.clearMidScanlineHistory();
+            this.mode = 2 as PpuMode;
+            this.statMode = 2;
+            this.modeForIrq = 2;
+            if (!this.fastMode) this.updateMode3Len();
+            else {
+              let scxPenalty: number;
+              const scxMod = this.scx & 0x07;
+              if (scxMod === 0) scxPenalty = 0;
+              else if (scxMod <= 4) scxPenalty = 4;
+              else scxPenalty = 8;
+              this.mode3Len = 172 + scxPenalty;
+              if (this.mode3Len < 172) this.mode3Len = 172;
+              if (this.mode3Len > 289) this.mode3Len = 289;
+            }
+            this.evaluateStatIrq();
+            if (this.ly === this.wy) {
+              this.wyTriggered = true;
+              this.wyTriggerLine = this.ly;
+            }
+          } else if (this.ly < 144) {
+            this.mode = 2 as PpuMode;
+            this.statMode = 2;
+            this.modeForIrq = 2;
+            if (!this.fastMode) {
+              this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
+              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+              this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
+              this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
+              this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
+              this.wyWrites = this.wyWrites.filter(e => e.ly === this.ly);
+              this.wxWrites = this.wxWrites.filter(e => e.ly === this.ly);
+              this.lcdcWrites = this.lcdcWrites.filter(e => e.ly === this.ly);
+              this.winEnWrites = this.winEnWrites.filter(e => e.ly === this.ly);
+              this.updateMode3Len();
+            } else {
+              let scxPenalty: number;
+              const scxMod = this.scx & 0x07;
+              if (scxMod === 0) scxPenalty = 0;
+              else if (scxMod <= 4) scxPenalty = 4;
+              else scxPenalty = 8;
+              this.mode3Len = 172 + scxPenalty;
+              if (this.mode3Len < 172) this.mode3Len = 172;
+              if (this.mode3Len > 289) this.mode3Len = 289;
+            }
+            this.evaluateStatIrq();
+          } else {
+            this.mode = 1 as PpuMode;
+            this.statMode = 1;
+            this.modeForIrq = 1;
+            this.evaluateStatIrq();
+          }
+          this.evaluateStatIrq();
+          remaining--;
+          continue;
+        }
         this.ly = (this.ly + 1) % 154;
 
-        this.oamPulseDelay = 1;
+        if (oldLy === 0 && this.firstLineAfterEnable) {
+          this.oamPulseDelay = 4; // LYC=LY delayed until dot4 on scan1
+        } else {
+          this.oamPulseDelay = 1;
+        }
         this.lycEqLy = this.ly === this.lyc;
 
         if (oldLy === 0 && this.firstLineAfterEnable) {
