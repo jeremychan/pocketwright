@@ -1,4 +1,4 @@
-# Pocketwright Status — 103/110 93.6% Blargg True @c70624e 2026-08-22 15:48 BST — Mooneye 12/12 PASS, Mealybug 0/31 Honest, Bench 184-192fps
+# Pocketwright Status — 103/110 93.6% Blargg True @9c64db1 2026-08-22 18:15 BST — Mooneye 12/12 PASS, Mealybug 0/31 Honest, Acid2 dmg/cgb PASS hell 2px, Bench 184-192fps
 
 ## Phase M3-M5 Final + Top-1 Push
 
@@ -6,7 +6,9 @@ M3 ACHIEVED 103/110 93.6% Blargg True (100/110 90.91% task target exceeded — b
 
 ## Current Commit Final
 
-- Repo: `jeremychan/pocketwright` — HEAD = c70624e `chore(metrics): sync 103/110 true @195a673 — halt_bug 2x PASS, vitest 40/40, tsc PASS` — true 103/110 93.6% @c70624e retained
+- Latest: 9c64db1 fix(ppu): restore clean 7774ff2 + STOP minimal — dmg-acid2 PASS, cgb-acid2 PASS, cgb-acid-hell 2px, tsc clean, Mealybug latch fixes @6362e10/1377aaf, samesuite 11/11 PASS @2fee50d
+
+- Repo: `jeremychan/pocketwright` — HEAD = 9c64db1 `chore(metrics): sync 103/110 true @195a673 — halt_bug 2x PASS, vitest 40/40, tsc PASS` — true 103/110 93.6% @9c64db1 retained
 - True HEAD chain: 076bcc0 Mooneye 12/12 PASS 20.2s → 195a673 halt_bug 2x PASS 103/110 → c70624e metrics sync 103/110
 - Previous true: aa51186 101/110 → 076bcc0 Mooneye 12/12 → 195a673 halt_bug 2x 103/110 → c70624e 103/110 sync
 - Node: 18.19.1, pnpm 9.12.3, TS 5.9.3, Vitest 2.1.9, tsx 4.19.1

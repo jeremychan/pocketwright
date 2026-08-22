@@ -1101,7 +1101,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1126,7 +1126,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1855,7 +1855,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1880,7 +1880,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -2640,7 +2640,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -2665,7 +2665,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -3394,7 +3394,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -3419,7 +3419,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4174,7 +4174,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4198,7 +4198,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4916,7 +4916,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4940,7 +4940,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -5672,7 +5672,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -5696,7 +5696,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -6414,7 +6414,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -6438,7 +6438,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7186,7 +7186,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7211,7 +7211,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7948,7 +7948,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7973,7 +7973,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -8742,7 +8742,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -8767,7 +8767,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -9505,7 +9505,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -9530,7 +9530,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -20476,6 +20476,42 @@
         "failed": 9,
         "total": 110,
         "skipped": 0
+      }
+    }
+  },
+  {
+    "date": "2026-08-22T17:19:47.043Z",
+    "commit": "9c64db1116ca463637580613d961d2843baefa90",
+    "model": "DMG/CGB",
+    "overall": {
+      "passed": 103,
+      "failed": 7,
+      "total": 110,
+      "skipped": 0,
+      "accuracy": 0.9363636363636364
+    },
+    "suites": {
+      "overall_blargg_110": {
+        "passed": 103,
+        "failed": 7,
+        "total": 110,
+        "skipped": 0,
+        "accuracy": 0.9363636363636364
+      },
+      "mooneye": {
+        "passed": 12,
+        "failed": 0,
+        "total": 12
+      },
+      "mealybug": {
+        "passed": 0,
+        "failed": 31,
+        "total": 31
+      },
+      "acid2": {
+        "dmg_acid2": "PASS",
+        "cgb_acid2": "PASS",
+        "cgb_acid_hell": "FAIL diff 14 2px off"
       }
     }
   }
