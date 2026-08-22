@@ -1034,7 +1034,7 @@ export class PPU {
             if (scxMod === 0) scxPenalty = 0;
             else if (scxMod <= 4) scxPenalty = 4;
             else scxPenalty = 8;
-            this.mode3Len = 171 + scxPenalty;
+            this.mode3Len = 172 + scxPenalty;
             if (this.mode3Len < 172) this.mode3Len = 172;
             if (this.mode3Len > 289) this.mode3Len = 289;
           }
@@ -1066,7 +1066,7 @@ export class PPU {
             if (scxMod === 0) scxPenalty = 0;
             else if (scxMod <= 4) scxPenalty = 4;
             else scxPenalty = 8;
-            this.mode3Len = 171 + scxPenalty;
+            this.mode3Len = 172 + scxPenalty;
             if (this.mode3Len < 172) this.mode3Len = 172;
             if (this.mode3Len > 289) this.mode3Len = 289;
           }
@@ -1106,19 +1106,22 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Accurate per rubc-ng 243b9dc + Mooneye reverse-engineered:
-    // len = 172 + (SCX &7) + quantized sprite penalty + window
-    // Sprite penalty per rubc-ng:
-    //   height 16 if LCDC&0x04 else 8, ly = LY+16 (screen Y)
+    // Accurate per Mooneye hblank_ly_scx_timing:
+    // SCX%8 0=>0, 1-4=>4, 5-7=>8 matches 51/50/49 cycles (204/200/196 dots)
+    // So base =172 + quantized SCX (0/4/8), not direct SCX&7.
+    // Sprite penalty per Mooneye intr_2_mode0_timing_sprites:
     //   selected up to 10 in OAM order that are on line
-    //   if LCDC OBJ disabled or X>=168 skip penalty
-    //   left = (OAM_X-8 + SCX) wrapping u8
-    //   tile = (left/8)&0x1F, penalty+=6, if tile unseen penalty+= 5-(left&7)
-    //   quantized to M-cycle (>>2<<2)
-    // We keep X-sorting for penalty fetch order (real HW fetches in X order)
-    // which matches test expectations for overlapping cases.
-    const scx = this.scx & 0xff;
-    const base = 172 + (scx & 0x07);
+    //   sorted by X for fetch order
+    //   if overlap (X < lastNonOverlapX+8) penalty 6 only, else 6+max(0,5-(X%8))
+    //   X negative handled via ((X%8)+8)%8
+    //   total quantized to M-cycle (>>2<<2)
+    // Window +6 if enabled/triggered WX 7..166
+    const scxMod = this.scx & 0x07;
+    let scxPenalty: number;
+    if (scxMod === 0) scxPenalty = 0;
+    else if (scxMod <= 4) scxPenalty = 4;
+    else scxPenalty = 8;
+    let base = 172 + scxPenalty;
     const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
     const objEnable = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
 
@@ -1139,17 +1142,21 @@ export class PPU {
 
     let penalty = 0;
     if (objEnable && spritesOnLine.length > 0) {
-      const seen = new Array(32).fill(false);
-      for (const s of spritesOnLine) {
+      let lastNonOverlapX = -1000;
+      for (let i = 0; i < spritesOnLine.length; i++) {
+        const s = spritesOnLine[i];
+        const x = s.x;
         const oamX = s.oamX;
         if (oamX >= 168) continue; // off-screen right, no penalty
-        penalty += 6;
-        const left = (oamX - 8 + scx) & 0xff;
-        const tile = (left >> 3) & 0x1f;
-        if (!seen[tile]) {
-          seen[tile] = true;
-          const extra = 5 - (left & 0x07);
-          if (extra > 0) penalty += extra;
+        if (i === 0 || x >= lastNonOverlapX + 8) {
+          // non-overlapping or first
+          const xMod = ((x % 8) + 8) % 8;
+          const extra = Math.max(0, 5 - xMod);
+          penalty += 6 + extra;
+          lastNonOverlapX = x;
+        } else {
+          // overlapping sprite (X < last+8): 6 dots only
+          penalty += 6;
         }
       }
     }
