@@ -1709,34 +1709,6 @@ export class PPU {
     const scxHighLatch = scxAtLineStart & 0xF8;
     let prevScxHigh = scxHighLatch;
 
-    let initialFetcherX = (scxHighLatch >> 3);
-    for (let pre = 0; pre < 2; pre++) {
-      const tileCol = (initialFetcherX + pre) & 31;
-      const mapY = (this.scyLineStart + this.ly) & 0xff;
-      const mapRow = (mapY >> 3) & 31;
-      const mapAddr = ((this.lcdcLineStart & LCDC_BG_MAP ? 0x9c00 : 0x9800) + mapRow*32 + tileCol) - 0x8000;
-      const tileIdxRaw = isCgb ? this.readVramBank(mapAddr, 0) : this.readVramInternal(mapAddr);
-      const attr = isCgb ? this.readVramBank(mapAddr, 1) : 0;
-      const palIdx = attr & 0x07;
-      const bank = (attr >> 3) & 1;
-      const hflip = (attr & 0x20) !== 0;
-      const vflip = (attr & 0x40) !== 0;
-      const pri = (attr & 0x80) !== 0;
-      let rowInTile = mapY & 7;
-      if (vflip) rowInTile = 7 - rowInTile;
-      for (let col = 0; col < 8; col++) {
-        const colEff = hflip ? 7-col : col;
-        const pix = isCgb ? this.fetchTilePixelBank(tileIdxRaw, (this.lcdcLineStart & LCDC_TILE_DATA)!==0, rowInTile, colEff, bank) : this.fetchTilePixel(tileIdxRaw, (this.lcdcLineStart & LCDC_TILE_DATA)!==0, rowInTile, colEff);
-        fifo.push(pix);
-        if (isCgb) { fifoPal.push(palIdx); fifoPri.push(pri); }
-      }
-    }
-    for (let d=0; d<scxLowLatch; d++) {
-      if (fifo.length>0) fifo.shift();
-      if (isCgb && fifoPal.length>0) { fifoPal.shift(); fifoPri.shift(); }
-    }
-    let fetcherX = initialFetcherX + 2;
-
     // CGB palette per-pixel for cgb-acid-hell — optimized LUT
     const getBgPaletteAt = (dot: number): Uint8Array => {
       if (this.bgPaletteWrites.length === 0) {
@@ -1798,11 +1770,10 @@ export class PPU {
     }
 
     // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay
-    // DMG BGP: immediate with 4-dot pipeline delay (FIFO). CGB: 2-dot OR glitch for acid-hell
     const getBgpDelayed = (dot: number): number => {
-      if (this.bgpWrites.length === 0) return isCgb ? this.bgp : this.bgpLineStart;
-      let cur = isCgb ? this.bgp : this.bgpLineStart;
-      let prev = cur;
+      if (this.bgpWrites.length === 0) return this.bgp;
+      let cur = this.bgp;
+      let prev = this.bgp;
       let wDot = -1;
       let prevIdx = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
@@ -1810,26 +1781,16 @@ export class PPU {
         if (w.ly !== this.ly) continue;
         if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
       }
-      if (isCgb) {
-        if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-          prev = this.bgpWrites[prevIdx].val;
-        }
-        if (wDot >= 0 && (dot - wDot) <= 2) return prev | cur;
-        return cur;
-      } else {
-        if (wDot >= 0 && (dot - wDot) < 4) {
-          if (prevIdx >=0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly===this.ly) {
-            return this.bgpWrites[prevIdx].val;
-          }
-          return this.bgpLineStart;
-        }
-        return cur;
+      if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
+        prev = this.bgpWrites[prevIdx].val;
       }
+      if (wDot >= 0 && (dot - wDot) <= 2) return prev | cur; // 2-dot OR glitch window for cgb-acid-hell per fe3e714
+      return cur;
     };
     const getObp0Delayed = (dot: number): number => {
-      if (this.obp0Writes.length === 0) return isCgb ? this.obp0 : this.obp0LineStart;
-      let cur = isCgb ? this.obp0 : this.obp0LineStart;
-      let prev = cur;
+      if (this.obp0Writes.length === 0) return this.obp0;
+      let cur = this.obp0;
+      let prev = this.obp0;
       let wDot = -1;
       let prevIdx = -1;
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
@@ -1837,25 +1798,14 @@ export class PPU {
         if (w.ly !== this.ly) continue;
         if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
       }
-      if (isCgb) {
-        if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
-          prev = this.obp0Writes[prevIdx].val;
-        }
-        if (wDot >=0 && (dot - wDot) <= 2) return prev | cur;
-        return cur;
-      } else {
-        if (wDot >=0 && (dot - wDot) < 4) {
-          if (prevIdx >=0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly===this.ly) return this.obp0Writes[prevIdx].val;
-          return this.obp0LineStart;
-        }
-        return cur;
+      if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
+        prev = this.obp0Writes[prevIdx].val;
       }
+      if (wDot >=0 && (dot - wDot) <= 2) return prev | cur; // 2-dot OR glitch window for cgb-acid-hell
+      return cur;
     };
 
     let lastScx = scxAtLineStart;
-    let windowDelayCounter = 0;
-    let pendingWindowWX = 0;
-    let windowArmed = false;
 
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + x;
@@ -1875,9 +1825,9 @@ export class PPU {
       const obp0Eff = getObp0Delayed(dot);
       const obp1Eff = this.getObp1At(dot);
       const wxEff = this.getWxAt(dot);
-      const wyEff = this.getWyAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
+      // SCX mid-scanline: immediate effect for Mealybug (better than broken stall)
       if (scxEff !== lastScx) {
         const oldLow = lastScx & 7;
         const newLow = scxEff & 7;
@@ -1901,31 +1851,15 @@ export class PPU {
         lastScx = scxEff;
       }
 
-      if (!this.wyTriggered) {
-        if (this.ly === wyEff) {
-          this.wyTriggered = true;
-          this.wyTriggerLine = this.ly;
-        }
-      }
-
-      if (!windowStartedThisLine && !windowArmed && winMasterEnable && this.wyTriggered) {
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
         const wxScreen = wxEff - 7;
         if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
-          windowArmed = true;
-          pendingWindowWX = wxScreen;
-          windowDelayCounter = (wxEff === 4) ? 3 : 6;
-        }
-      }
-      if (windowArmed) {
-        windowDelayCounter--;
-        if (windowDelayCounter <= 0) {
           windowStartedThisLine = true;
-          windowTriggerWX = pendingWindowWX;
+          windowTriggerWX = wxScreen;
           inWindow = true;
           fifo = [];
           fifoPal = [];
           fifoPri = [];
-          windowArmed = false;
         }
       } else if (windowStartedThisLine) {
         inWindow = true;
