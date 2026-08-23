@@ -221,12 +221,17 @@ export class APU {
   public tickFrameSequencerPublic(): void { this.clockDivApu(); }
 
   private tickFrameSequencer(): void {
-    // FS starts at 7, first tick goes to 0
+    // FS starts at 7, first tick goes to 0 — maps to SameBoy div_divider 0->1 etc.
+    // SameBoy: length when (div_divider &1)==1, sweep when (div_divider &3)==3, envelope when (div_divider &7)==7
+    // With offset step 0 = div 1, step 2 = div 3, step 6 = div 7, so:
+    // length = step even (0,2,4,6) = div odd (1,3,5,7) ✓
+    // sweep = step 2,6 = div 3,7 ✓
+    // envelope = step 6 = div 7 (not step 7)
     this.frameSeqStep = (this.frameSeqStep + 1) & 7;
     const step = this.frameSeqStep;
     if (step % 2 === 0) this.clockLength();
     if (step === 2 || step === 6) this.clockSweep();
-    if (step === 7) this.clockEnvelope();
+    if (step === 6) this.clockEnvelope();
   }
 
   private clockLength(): void {

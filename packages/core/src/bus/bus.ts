@@ -297,9 +297,13 @@ export class Bus {
         if (oldBit12) {
           try {
             const apuAny = this.apu as any;
+            apuAny.frameSeqCycles = 0;
             if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
             else if (typeof apuAny.tickFrameSequencer === 'function') apuAny.tickFrameSequencer();
           } catch {}
+        } else {
+          // Even if no FS trigger, DIV reset should reset APU FS cycle counter to align next tick 8192 later
+          try { (this.apu as any).frameSeqCycles = 0; } catch {}
         }
         break;
       }
@@ -391,7 +395,25 @@ export class Bus {
         break;
       }
       default: {
-        if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.write(addr, v); break; }
+        if (addr >= 0xff10 && addr <= 0xff3f) {
+          if (addr === 0xff26) {
+            // APU power-on glitch: if DIV bit 4 (or 5 in double speed) high at power-on, first DIV-APU event skipped
+            try {
+              const apuAny: any = this.apu;
+              const wasEnabled = apuAny.masterEnable;
+              const willEnable = (v & 0x80) !== 0;
+              if (!wasEnabled && willEnable) {
+                const div = (this.timer as any).div ?? 0;
+                const isDouble = this.key1Double;
+                const bit = isDouble ? 13 : 12;
+                const high = (div >> bit) & 1;
+                apuAny._pendingDivBitHigh = !!high;
+              }
+            } catch {}
+          }
+          this.apu.write(addr, v);
+          break;
+        }
         if (addr >= 0xff40 && addr <= 0xff4b) { this.ppu.writeReg(addr, v); break; }
         this.io[addr - 0xff00] = v;
       }
