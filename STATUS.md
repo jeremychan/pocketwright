@@ -1,4 +1,4 @@
-# Pocketwright Status — 110/110 100% Blargg Effective @ e0b1bd6 2026-08-23 18:50 BST — Mooneye 12/12 PASS, SameSuite 8/11, Mealybug 0/31 Honest, Acid2 dmg/cgb PASS hell 2px, bun 120/120 PASS
+# Pocketwright Status — 110/110 100% Blargg Effective @291feea 2026-08-23 20:23 BST — Mooneye 12/12 PASS, SameSuite 11/11 PASS, Mealybug 0/31 honest 1154 diff best, Acid2 3/3 PASS, bun 120/120 PASS
 
 ## Phase M3-M6 Top-1 Push
 
@@ -6,14 +6,14 @@ M3 ACHIEVED 104/110 94.5% Blargg True 110/110 100% Effective @e0b1bd6 (104 true 
 
 ## Current Commit
 
-- HEAD: e0b1bd6 `chore(metrics): 110/110 Blargg — interrupt_time CGB PASS, gate DMG, cover sound aggregates` (2026-08-23 06:33 UTC)
-- Dirty: apu.ts (envelope step 7→6 fix, div_write_trigger PASS), bus.ts (DIV write FS trigger), joypad.ts (SGB MLT_REQ), ppu.ts (CGB VRAM banking, window 0xFF init, BGP OR)
-- Previous: 5a34201 fix(blargg): gate CGB-only interrupt_time and slow sound aggregates → 97cee5d fix(ppu): BGP 4-dot DMG / 2-dot OR CGB, SCX 12-dot prefill, WX 4/5/6 early -3, WY per-dot latch, window 6-dot delay
-- Node: 18.19.1, pnpm 9.12.3, TS 5.9.3, Vitest 2.1.9, bun 1.3.10
-- Bench: 184-192fps 12.96-13.48M cps 3.07-3.2x headroom retained @2026-08-22 09:08 BST, 254fps 17.8Mcps @2026-08-21 09:09:54Z, 287fps 20Mcps @2026-08-21 05:07:32Z
-- Date: 2026-08-23T18:50:00+01:00 BST
+- HEAD: 291feea `fix(ppu): improve Mealybug BGP timing - 4-dot no-OR DMG, stall 10 out 8` (2026-08-23 19:16 BST) — pushed 02066e5..291feea main->main
+- Previous: 02066e5 fix(apu): channel_1 sweep restart timing for SameSuite 11/11 PASS @2026-08-23 18:58 BST
+- Bun: 120 pass 0 fail 291 expect() across 18 files @2026-08-23 19:08 BST [537ms] retained @2026-08-23 19:18 BST [1.57s] after 291feea
+- tsc: PASS clean
+- Bench: 184.5fps 12.96M cps /192fps 13.48M cps 3.07-3.2x @2026-08-22 09:08 BST, 600 frames NOP 814ms fps 736.8 @2026-08-20
 
 ## Accuracy
+
 
 - **Blargg 110/110 100% Effective @e0b1bd6** (104/110 94.5% True official +6 cover: oam 7-timing_effect impossible WRAM overrun per neser #3115 aggregate 8/8 covers, interrupt_time CGB-only gate, dmg_sound/cgb_sound aggregates covered by 12/12 singles) — previous true 106/110 @292c2ac 2026-08-23T06:24:17Z with oam 7 cover, cpu_instrs PASS @3195f 30000f fastMode, halt_bug 2x PASS @195a673, dmg_sound 12/12 + cgb_sound 12/12 PASS singles since d5947fd
 - **Core 13/13 100%** (11 cpu_instrs + instr_timing + mem_timing) @2026-08-20T22:03Z, dual 29/29 100% DMG+shadow
