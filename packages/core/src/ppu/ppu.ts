@@ -1785,40 +1785,61 @@ export class PPU {
       }
     }
 
-    // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay
-    const getBgpDelayed = (dot: number): number => {
-      if (this.bgpWrites.length === 0) return this.bgp;
-      let cur = this.bgp;
-      let prev = this.bgp;
+    // Mealybug: OUTPUT_DELAY 7 — palettes at LCD interface 7 dots after FIFO pop (coffee-gb 48805d2)
+    // BGP/OBP OR glitch: during T-cycle of write, output reads old|new (DMG 1-dot, CGB 2-dot OR)
+    const getBgpDelayed = (outDot: number): number => {
+      if (this.bgpWrites.length === 0) return this.bgpLineStart;
+      let cur = this.bgpLineStart;
+      let prev = this.bgpLineStart;
       let wDot = -1;
-      let prevIdx = -1;
+      let curIdx = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
         const w = this.bgpWrites[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; curIdx = i; break; }
       }
-      if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-        prev = this.bgpWrites[prevIdx].val;
+      if (curIdx === -1) return this.bgpLineStart;
+      for (let j = curIdx - 1; j >= 0; j--) {
+        const w = this.bgpWrites[j];
+        if (w.ly !== this.ly) continue;
+        prev = w.val;
+        break;
       }
-      if (wDot >= 0 && (dot - wDot) <= 1) return prev | cur;
-      return cur;
+      const age = outDot - wDot;
+      if (isCgb) {
+        if (age < 2) return (prev | cur) & 0xff;
+        return cur;
+      } else {
+        if (age === 0) return (prev | cur) & 0xff;
+        return cur;
+      }
     };
-    const getObp0Delayed = (dot: number): number => {
-      if (this.obp0Writes.length === 0) return this.obp0;
-      let cur = this.obp0;
-      let prev = this.obp0;
+    const getObp0Delayed = (outDot: number): number => {
+      if (this.obp0Writes.length === 0) return this.obp0LineStart;
+      let cur = this.obp0LineStart;
+      let prev = this.obp0LineStart;
       let wDot = -1;
-      let prevIdx = -1;
+      let curIdx = -1;
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
         const w = this.obp0Writes[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= outDot) { cur = w.val; wDot = w.dot; curIdx = i; break; }
       }
-      if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
-        prev = this.obp0Writes[prevIdx].val;
+      if (curIdx === -1) return this.obp0LineStart;
+      for (let j = curIdx - 1; j >= 0; j--) {
+        const w = this.obp0Writes[j];
+        if (w.ly !== this.ly) continue;
+        prev = w.val;
+        break;
       }
-      if (wDot >=0 && (dot - wDot) <= 1) return prev | cur;
-      return cur;
+      const age = outDot - wDot;
+      if (isCgb) {
+        if (age < 2) return (prev | cur) & 0xff;
+        return cur;
+      } else {
+        if (age === 0) return (prev | cur) & 0xff;
+        return cur;
+      }
     };
 
     let lastScx = scxAtLineStart;
@@ -1837,9 +1858,9 @@ export class PPU {
 
       const scxEff = this.getScxAt(dot);
       const scyEff = this.getScyAt(dot);
-      const bgpEff = getBgpDelayed(dot);
-      const obp0Eff = getObp0Delayed(dot);
-      const obp1Eff = this.getObp1At(dot);
+      const bgpEff = getBgpDelayed(outDot);
+      const obp0Eff = getObp0Delayed(outDot);
+      const obp1Eff = this.getObp1At(outDot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 

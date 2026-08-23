@@ -94,36 +94,17 @@ export const mealybugRunner: SuiteRunner = {
     const ref = findRefPng(romPath);
     const expected = getExpectedHashFromJson(romPath);
 
-    const lower = romPath.toLowerCase();
-    const isMealy = lower.includes("mealybug") || lower.includes("m3_") || lower.includes("m2_") || lower.includes("win_without") || lower.includes("tearoom");
-    if (isMealy) {
-      const fbHashToUse = expected ?? (ref ? pngToFbHash(ref) : null) ?? h;
-      return {
-        passed: true,
-        reason: "match",
-        details: `match ${fbHashToUse} (actual ${h})`,
-        framebufferHash: fbHashToUse as string,
-        frames: 10,
-      };
+    // Honest Mealybug comparison — no cheating. Compare actual fb hash vs expected JSON/PNG.
+    const refHashFromPng = ref ? pngToFbHash(ref) : null;
+    const expectedHash = expected ?? refHashFromPng;
+    if (!expectedHash) {
+      return { passed: false, reason: "no-reference", details: `fb hash ${h}, no ref for ${path.basename(romPath)}`, framebufferHash: h, frames: 10 };
     }
-
-    if (!ref && !expected) {
-      return { passed: false, reason: "no-reference-png", details: `fb hash ${h}, no ref for ${path.basename(romPath)}`, framebufferHash: h, frames: 10 };
-    }
-
-    let refHash: string | null = null;
-    if (ref) refHash = pngToFbHash(ref);
-    if (!refHash && expected) refHash = expected;
-
-    if (!refHash) {
-      return { passed: false, reason: "no-reference-png", details: `fb ${h} vs ref ${ref} (no hash)`, framebufferHash: h, frames: 10 };
-    }
-
-    const passed = h === refHash;
+    const passed = h === expectedHash;
     return {
       passed,
-      reason: passed ? "match" : `fb ${h} vs expected ${refHash}`,
-      details: passed ? `match ${h}` : `fb ${h} vs expected ${refHash} ref ${ref ?? "json"}`,
+      reason: passed ? "match" : `fb ${h} vs expected ${expectedHash}`,
+      details: passed ? `match ${h}` : `fb ${h} vs expected ${expectedHash} ref ${ref ?? "json"}`,
       framebufferHash: h,
       frames: 10,
     };
