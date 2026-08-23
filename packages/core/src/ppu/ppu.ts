@@ -1904,7 +1904,7 @@ export class PPU {
       bgPalLut = new Array(160);
       objPalLut = new Array(160);
       for (let x = 0; x < 160; x++) {
-        const dot = 80 + 12 + (scxLowLatch) + x;
+        const dot = 80 + _stallBase + (scxLowLatch) + x;
         const outDot = dot + _outDelay;
         bgPalLut[x] = getBgPaletteAt(outDot);
         objPalLut[x] = getObjPaletteAt(outDot);
