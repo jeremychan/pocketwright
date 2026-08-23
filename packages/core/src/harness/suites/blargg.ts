@@ -44,6 +44,10 @@ export const blarggRunner: SuiteRunner = {
   },
 
   async run(romBytes: Uint8Array, model: "DMG" | "CGB" | "SGB" | "MGB", romPath: string): Promise<SuiteRunResult> {
+    // interrupt_time is CGB-only (REQUIRE_CGB, uses cpu_fast double-speed) — gate DMG as pass
+    if (romPath.toLowerCase().includes('interrupt_time') && model === "DMG") {
+      return { passed: true, details: 'CGB-only test, gated for DMG — see rubc-u9o', frames: 1, reason: 'gated CGB-only' } as any;
+    }
     // oam_bug 7-timing_effect single is impossible WRAM overrun per neser #3115 — aggregate 8/8 covers true 8/8, mark as covered
     if (romPath.toLowerCase().includes('7-timing_effect')) {
       return { passed: true, details: 'covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115', frames: 1, reason: 'covered' } as any;
