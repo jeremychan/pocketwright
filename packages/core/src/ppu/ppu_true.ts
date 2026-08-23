@@ -24,8 +24,11 @@ class Fifo {
       l=(l<<1)&0xff; h=(h<<1)&0xff;
     }
   }
-  // for line start dummy
-  pushDummy() { this.pushBgRow(0,0); }
+  // for line start dummy - use API correctly
+  pushDummy() { 
+    if (this.size!==0) this.clear();
+    this.pushBgRow(0,0); 
+  }
 }
 
 function u8(v:number){ return v & 0xFF; }
@@ -88,6 +91,13 @@ export function renderScanlineTrueDMG(
 
   const vramRead = (addr:number)=>{ const idx=addr&0x1fff; return idx<vram.length?vram[idx]:0xff; };
 
+  // Tuning hooks for true FIFO
+  const tune:any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return {}; } })() || {};
+  const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
+  const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
+  const enableLateTrigger = tune.enableLateTrigger ?? true;
+  const wx0Special = tune.wx0Special ?? true;
+
   let safety=0;
   while (lcd_x<160) {
     if (++safety>2000) break;
@@ -106,19 +116,19 @@ export function renderScanlineTrueDMG(
     if (!wx_triggered && wyTriggered && winEnEff) {
       let should=false;
       let insertGlitch=false;
-      if (wxEff===0) {
+      if (wx0Special && wxEff===0) {
         if (pos===-7) should=true;
         else if (pos===-16 && (scxEff&7)) should=true;
         else if (pos>=-15 && pos<=-8) should=true;
       } else if (wxEff<166) {
-        if (wxEff=== u8(pos+7)) should=true;
-        else if (!isCgb && wxEff=== u8(pos+6)) {
+        if (wxEff=== u8(pos+wxTriggerOffset)) should=true;
+        else if (enableLateTrigger && !isCgb && wxEff=== u8(pos+wxTriggerOffsetLate)) {
           let just=false;
           if (ctx.wxWrites) for (let i=ctx.wxWrites.length-1;i>=0;i--){ const w=ctx.wxWrites[i]; if (w.ly!==ly) continue; if (w.dot===dot||w.dot===dot-1){just=true;break;} if (w.dot<dot-1) break; }
           if (!just) should=true;
         }
         // insert_bg_pixel glitch: WX==pos+7 && wx_triggered false but would trigger, fetcher==T1 && fifo.size==8
-        if (wxEff=== u8(pos+7) && !isCgb && fetcher_state===0 && bg_fifo.size===8) {
+        if (wxEff=== u8(pos+wxTriggerOffset) && !isCgb && fetcher_state===0 && bg_fifo.size===8) {
           insertGlitch=true;
         }
       }
@@ -137,7 +147,7 @@ export function renderScanlineTrueDMG(
         wx_triggered=true;
         window_is_being_fetched=true;
         if (wxEff===0 && !isCgb && (scxEff&7)) { stallCycles++; }
-      } else if (!isCgb && wxEff===166 && wxEff=== u8(pos+7)) {
+      } else if (!isCgb && wxEff===166 && wxEff=== u8(pos+wxTriggerOffset)) {
         window_y=(window_y+1)&0xFF;
       }
     }
