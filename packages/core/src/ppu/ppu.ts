@@ -1789,16 +1789,16 @@ export class PPU {
     // --- SCX tuning hook for Mealybug low/high bits experiments ---
     const __scxTune: any = (() => { try { return (globalThis as any).__SCX_TUNE__; } catch { return null; } })() || {};
     const lowLatchDot: number | null = __scxTune.lowLatchDot ?? null;
-    const highMode: string = __scxTune.highMode ?? "perTile";
-    const stallBase: number = __scxTune.stallBase ?? 10;
+    const highMode: string = __scxTune.highMode ?? "lineStart";
+    const stallBase: number = __scxTune.stallBase ?? 9;
     const disableLowClear: boolean = __scxTune.disableLowClear ?? true;
     const disableHighClear: boolean = __scxTune.disableHighClear ?? false;
-    const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 12;
+    const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 0;
     const useLatchedLowForFetcher: boolean = __scxTune.useLatchedLowForFetcher ?? true;
     // --- BGP/PPU tuning hook for Mealybug brute force ---
     const __ppuTune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
     const _stallBase = __ppuTune.stallBase ?? stallBase;
-    const _outDelay = __ppuTune.outDelay ?? 8;
+    const _outDelay = __ppuTune.outDelay ?? 7;
     const _bgpDmgDelay = __ppuTune.bgpDmgDelay ?? 4;
     const _bgpCgbDelay = __ppuTune.bgpCgbDelay ?? 2;
     const _bgpDmgOrMode = __ppuTune.bgpDmgOrMode ?? 0;
@@ -1993,54 +1993,7 @@ export class PPU {
 
     const stall = _stallBase + scxLowLatch;
 
-    // True FIFO attempt: position_in_line -16 init with fractional scrolling
-    // SameBoy: position_in_line = -16, if (pos&7)==(SCX&7) pos=-8, pos==-9->-16 stall
-    let position_in_line = -16;
-    const scxLow = scxAtLineStart & 7;
-    const scxHigh = scxAtLineStart & 0xF8;
-    // Fractional scrolling: if (pos&7)==(SCX&7) then pos=-8 (skip first 8px fetch)
-    // In our x loop, x is 0..159 visible. position_in_line for x=0 should be -16 + scxLowLatch?
-    // Actually SameBoy: position_in_line starts -16, increments each pixel output.
-    // For first visible pixel (x=0), position_in_line is -16+scxLow? Let's model:
-    // SameBoy has line_has_fractional_scrolling flag when SCX&7 !=0
-    const hasFractional = scxLow !== 0;
-    if (hasFractional) {
-      // position_in_line = -16, but first 8 pixels are discarded, then -8..-1 discarded partially?
-      // Simplified: our current discard of scxLow at x=0 approximates fractional scrolling
-      // True FIFO would have position_in_line -16 -> -8 after first tile fetch
-      position_in_line = -16;
-    }
-
     for (let x = 0; x < FB_W; x++) {
-      // SameBoy position_in_line handling: increments each pixel, with special cases
-      // For Mealybug BGP/SCX tests, position_in_line is critical for WX trigger and SCX timing
-      // Update position_in_line for this x (visible pixel)
-      // In SameBoy, position_in_line is T-cycle accurate: starts -16, goes to 160
-      // For x=0..159, position_in_line = x -16 + scxLow? Let's derive:
-      // SameBoy: fetcher_y uses position_in_line to compute x for tile fetching
-      // When position_in_line < -8, x = SCX>>3, else x = (SCX+pos+8-!cgb)/8
-      // For visible area, pos = x-8? Actually need to map x to pos.
-      // Current: dot = 80+stall+x where stall=10+scxLow. This approximates pos+? 
-      // Let's keep dot but also track pos for window trigger accuracy
-      if (x === 0 && hasFractional && scxLow !== 0) {
-        // SameBoy: if (pos&7)==(SCX&7) pos=-8 optimization
-        // This happens when position_in_line -16 has low bits matching SCX low
-        // For SCX&7 !=0, first tile is partially visible, so fetcher skips to -8
-        position_in_line = -8;
-      } else if (x > 0) {
-        position_in_line++;
-        // SameBoy: if pos==-9 then pos=-16 stall (when SCX low changes causing extra fetch)
-        if (position_in_line === -9) {
-          // This happens when SCX low changes mid-line causing fetcher to need extra time
-          // For now, model as stall: don't increment x but increment pos back to -16
-          // In our simplified loop, we can't easily stall x, so we simulate by extra delay
-          // For BGP/SCX low tests, this stall affects timing
-          if (scxLowLatch !== scxLow) {
-            position_in_line = -16;
-          }
-        }
-      }
-
       const dot = 80 + stall + x;
       const _sampleDot = (() => {
         if (_bgpSampleMode === "dot") return dot;
@@ -2134,7 +2087,7 @@ export class PPU {
       }
 
       // --- Window WX trigger: SameBoy exact equality with tunable delay ---
-      const windowDelayBase = __ppuTune.windowDelayBase ?? 6;
+      const windowDelayBase = __ppuTune.windowDelayBase ?? 3;
       const windowDelayWX4 = __ppuTune.windowDelayWX4 ?? 3;
       const windowDelayWX5 = __ppuTune.windowDelayWX5 ?? 4;
       const windowDelayWX6 = __ppuTune.windowDelayWX6 ?? 5;
