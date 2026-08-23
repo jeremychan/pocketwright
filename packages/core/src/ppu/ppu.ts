@@ -1786,11 +1786,59 @@ export class PPU {
     let pendingWX = 0;
     let windowDelay = 0;
 
+    // --- SCX tuning hook for Mealybug low/high bits experiments ---
+    const __scxTune: any = (() => { try { return (globalThis as any).__SCX_TUNE__; } catch { return null; } })() || {};
+    const lowLatchDot: number | null = __scxTune.lowLatchDot ?? null;
+    const highMode: string = __scxTune.highMode ?? "lineStart";
+    const stallBase: number = __scxTune.stallBase ?? 10;
+    const disableLowClear: boolean = __scxTune.disableLowClear ?? true;
+    const disableHighClear: boolean = __scxTune.disableHighClear ?? false;
+    const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 0;
+    const useLatchedLowForFetcher: boolean = __scxTune.useLatchedLowForFetcher ?? true;
+    // --- BGP/PPU tuning hook for Mealybug brute force ---
+    const __ppuTune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
+    const _stallBase = __ppuTune.stallBase ?? stallBase;
+    const _outDelay = __ppuTune.outDelay ?? 8;
+    const _bgpDmgDelay = __ppuTune.bgpDmgDelay ?? 4;
+    const _bgpCgbDelay = __ppuTune.bgpCgbDelay ?? 2;
+    const _bgpDmgOrMode = __ppuTune.bgpDmgOrMode ?? 0;
+    const _bgpSampleMode = __ppuTune.bgpSampleMode ?? "outDot";
+    const _obpDmgDelay = __ppuTune.obpDmgDelay ?? 4;
+    const _obpCgbDelay = __ppuTune.obpCgbDelay ?? 2;
+
     const scxAtLineStart = this.scxLineStart;
-    const scxLowLatch = scxAtLineStart & 7;
+    let scxLowLatch: number;
+    let scxLatchedAtMode3: number;
+    if (lowLatchDot !== null) {
+      let v = scxAtLineStart;
+      for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+        const e = this.scxWrites[i];
+        if (e.ly !== this.ly) continue;
+        if (e.dot <= lowLatchDot) { v = e.val; break; }
+      }
+      scxLatchedAtMode3 = v;
+      scxLowLatch = v & 7;
+    } else {
+      scxLatchedAtMode3 = scxAtLineStart;
+      scxLowLatch = scxAtLineStart & 7;
+    }
     const scxHighLatch = scxAtLineStart & 0xF8;
     let lastScx = scxAtLineStart;
+    let lastHighSample = scxHighLatch;
     fetcherX = (scxHighLatch >> 3) & 31;
+    if (__scxTune.logLatch && (this.ly === 70 || this.ly === 72)) {
+      // @ts-ignore
+      console.log(`[SCX_LATCH] LY${this.ly} dot${lowLatchDot} scxAtLineStart=${scxAtLineStart} latched=${scxLatchedAtMode3} low=${scxLowLatch} highMode=${highMode}`);
+    }
+
+    const getHighAt = (dot: number): number => {
+      for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+        const e = this.scxWrites[i];
+        if (e.ly !== this.ly) continue;
+        if (e.dot <= dot) return e.val;
+      }
+      return scxAtLineStart;
+    };
 
     const getBgPaletteAt = (dot: number): Uint8Array => {
       if (this.bgPaletteWrites.length === 0) {
@@ -1845,7 +1893,7 @@ export class PPU {
       objPalLut = new Array(160);
       for (let x = 0; x < 160; x++) {
         const dot = 80 + 12 + (scxLowLatch) + x;
-        const outDot = dot + 8;
+        const outDot = dot + _outDelay;
         bgPalLut[x] = getBgPaletteAt(outDot);
         objPalLut[x] = getObjPaletteAt(outDot);
       }
@@ -1871,11 +1919,20 @@ export class PPU {
       }
       const age = dot - curDot;
       if (isCgb) {
-        if (age < 2) return (prevVal | curVal) & 0xff;
+        if (age < _bgpCgbDelay) return (prevVal | curVal) & 0xff;
         return curVal;
       } else {
-        if (age < 4) return prevVal;
-        return curVal;
+        if (_bgpDmgOrMode === 2) {
+          if (age < _bgpDmgDelay) return (prevVal | curVal) & 0xff;
+          return curVal;
+        } else if (_bgpDmgOrMode === 1) {
+          if (age === 0) return (prevVal | curVal) & 0xff;
+          if (age < _bgpDmgDelay) return prevVal;
+          return curVal;
+        } else {
+          if (age < _bgpDmgDelay) return prevVal;
+          return curVal;
+        }
       }
     };
     const getObp0Delayed = (dot: number): number => {
@@ -1898,10 +1955,10 @@ export class PPU {
       }
       const age = dot - curDot;
       if (isCgb) {
-        if (age < 2) return (prevVal | curVal) & 0xff;
+        if (age < _obpCgbDelay) return (prevVal | curVal) & 0xff;
         return curVal;
       } else {
-        if (age < 4) return prevVal;
+        if (age < _obpDmgDelay) return prevVal;
         return curVal;
       }
     };
@@ -1925,20 +1982,27 @@ export class PPU {
       }
       const age = dot - curDot;
       if (isCgb) {
-        if (age < 2) return (prevVal | curVal) & 0xff;
+        if (age < _obpCgbDelay) return (prevVal | curVal) & 0xff;
         return curVal;
       } else {
         if (age === 0) return (prevVal | curVal) & 0xff;
-        if (age < 4) return prevVal;
+        if (age < _obpDmgDelay) return prevVal;
         return curVal;
       }
     };
 
-    const stall = 10 + scxLowLatch;
+    const stall = _stallBase + scxLowLatch;
 
     for (let x = 0; x < FB_W; x++) {
       const dot = 80 + stall + x;
-      const outDot = dot + 8;
+      const _sampleDot = (() => {
+        if (_bgpSampleMode === "dot") return dot;
+        if (_bgpSampleMode === "dot+4") return dot + 4;
+        if (_bgpSampleMode === "dot+8") return dot + 8;
+        if (_bgpSampleMode === "outDot-4") return dot + _outDelay - 4;
+        return dot + _outDelay; // outDot
+      })();
+      const outDot = dot + _outDelay;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
       const bgEnabled = bgEnabledDMG || isCgb;
@@ -1948,35 +2012,77 @@ export class PPU {
       const winMapBase = (lcdcEff & LCDC_WIN_MAP) !== 0 ? 0x9c00 : 0x9800;
       const winMasterEnable = (lcdcEff & LCDC_WIN_ENABLE) !== 0 || this.getWinEnAt(dot);
 
-      const scxEff = this.getScxAt(dot);
+      let scxEff: number;
+      if (highMode === "lineStart" || highMode === "disabled") {
+        if (lowLatchDot !== null) {
+          scxEff = (scxHighLatch | scxLowLatch) & 0xff;
+        } else {
+          scxEff = scxAtLineStart;
+        }
+      } else if (highMode === "continuous") {
+        scxEff = this.getScxAt(dot);
+      } else if (highMode === "perTile" || highMode === "perTile8") {
+        if (x % 8 === 0) {
+          const sampleDot = dot + perTileSampleOffset;
+          const sampled = getHighAt(sampleDot);
+          const newHigh = sampled & 0xF8;
+          if (newHigh !== lastHighSample) {
+            const delta = (newHigh - lastHighSample) >> 3;
+            if (!disableHighClear) {
+              fifo = []; fifoPal = []; fifoPri = [];
+              fetcherX = (fetcherX + delta) & 31;
+            } else {
+              fetcherX = (fetcherX + delta) & 31;
+            }
+            lastHighSample = newHigh;
+            lastScx = (lastScx & 0x07) | newHigh;
+          }
+        }
+        scxEff = (lastHighSample | scxLowLatch) & 0xff;
+      } else {
+        scxEff = this.getScxAt(dot);
+      }
       const scyEff = this.getScyAt(dot);
-      const bgpEff = getBgpDelayed(outDot);
-      const obp0Eff = getObp0Delayed(outDot);
-      const obp1Eff = getObp1Delayed(outDot);
+      const bgpEff = getBgpDelayed(_sampleDot);
+      const obp0Eff = getObp0Delayed(_sampleDot);
+      const obp1Eff = getObp1Delayed(_sampleDot);
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      if (scxEff !== lastScx) {
-        const oldLow = lastScx & 7;
-        const newLow = scxEff & 7;
-        if (oldLow !== newLow) {
-          fifo = [];
-          fifoPal = [];
-          fifoPri = [];
-          const base = (scxEff & 0xF8) >> 3;
-          const offset = Math.floor((x + (scxEff & 7)) / 8);
-          fetcherX = (base + offset) & 31;
-        } else {
-          const oldHigh = lastScx & 0xF8;
-          const newHigh = scxEff & 0xF8;
-          if (oldHigh !== newHigh) {
-            const delta = (newHigh - oldHigh) >> 3;
-            fetcherX = (fetcherX + delta) & 31;
-            fifo = [];
-            fifoPal = [];
-            fifoPri = [];
+      if (highMode === "continuous") {
+        if (scxEff !== lastScx) {
+          const oldLow = lastScx & 7;
+          const newLow = scxEff & 7;
+          if (oldLow !== newLow) {
+            if (!disableLowClear) {
+              fifo = [];
+              fifoPal = [];
+              fifoPri = [];
+              const base = (scxEff & 0xF8) >> 3;
+              const offset = Math.floor((x + (scxEff & 7)) / 8);
+              fetcherX = (base + offset) & 31;
+            }
+          } else {
+            const oldHigh = lastScx & 0xF8;
+            const newHigh = scxEff & 0xF8;
+            if (oldHigh !== newHigh) {
+              if (!disableHighClear) {
+                const delta = (newHigh - oldHigh) >> 3;
+                fetcherX = (fetcherX + delta) & 31;
+                fifo = [];
+                fifoPal = [];
+                fifoPri = [];
+              } else {
+                const delta = (newHigh - oldHigh) >> 3;
+                fetcherX = (fetcherX + delta) & 31;
+              }
+            }
           }
+          lastScx = scxEff;
         }
+      } else if (highMode === "lineStart" || highMode === "disabled") {
+        // No mid-scanline SCX tracking
+      } else {
         lastScx = scxEff;
       }
 
