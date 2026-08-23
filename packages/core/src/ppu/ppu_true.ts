@@ -111,13 +111,13 @@ export function renderScanlineTrueDMG(
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
   const wx0Special = tune.wx0Special ?? true;
-  // Brute force tunables - best so far outDelay 7 pop gives BGP diff 1091 vs 4780 immediate
-  const outDelay = tune.outDelay ?? 7;
+  // Brute force tunables - best so far @6bb63c0 CPU 1T tick: outDelay 0 stallBase 6 gives BGP 179 WIN 77 (was outDelay 7 pop 1091 BGP 189 WIN @ff48e2f, 4780 immediate)
+  const outDelay = tune.outDelay ?? 0;
   const bgpDelay = tune.bgpDelay ?? tune.bgpDmgDelay ?? 0;
   const bgpDmgDelay = tune.bgpDmgDelay ?? tune.bgpDelay ?? 0;
-  const bgpSampleMode = tune.bgpSampleMode ?? "pop"; // pop best for BGP 1091 diff
+  const bgpSampleMode = tune.bgpSampleMode ?? "pop"; // pop best for BGP 179 diff @6bb63c0 1T tick
   const bgpDelayMode = tune.bgpDelayMode ?? tune.bgpDmgOrMode ?? 0;
-  const stallBase = tune.stallBase ?? 0;
+  const stallBase = tune.stallBase ?? 6;
   const bgpImmediate = tune.bgpImmediate ?? true;
 
   const getScxAt = (dot: number) => { if (ctx.getScxAt) return ctx.getScxAt(dot); return scxLineStart; };
