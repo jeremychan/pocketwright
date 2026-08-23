@@ -2086,29 +2086,102 @@ export class PPU {
         lastScx = scxEff;
       }
 
+      // --- Window WX trigger: SameBoy exact equality with tunable delay ---
+      const windowDelayBase = __ppuTune.windowDelayBase ?? 6;
+      const windowDelayWX4 = __ppuTune.windowDelayWX4 ?? 3;
+      const windowDelayWX5 = __ppuTune.windowDelayWX5 ?? 4;
+      const windowDelayWX6 = __ppuTune.windowDelayWX6 ?? 5;
+      const wxTriggerOffset = __ppuTune.wxTriggerOffset ?? 7; // SameBoy: WX == pos+7
+      const wxTriggerOffsetLate = __ppuTune.wxTriggerOffsetLate ?? 6; // DMG desync: WX == pos+6
+      const enableLateTrigger = __ppuTune.enableLateTrigger ?? true;
+      const wx0Special = __ppuTune.wx0Special ?? true;
+      const wx166Carry = __ppuTune.wx166Carry ?? true;
+
       if (!windowStartedThisLine && winMasterEnable && this.wyTriggered && !pendingWindow && !inWindow) {
         const wxScreen = wxEff - 7;
-        if (wxEff === 166) {
+        // WX 166 carryover handling
+        if (wxEff === 166 && wx166Carry) {
           this.win_start_pending = true;
-        } else if (wxScreen >= -7 && wxScreen < 168 && wxScreen <= x) {
-          let triggerWX = wxScreen;
-          if (this.win_start_pending) {
-            triggerWX = 0;
-            this.win_start_pending = false;
+        } else if (wxEff < 166 || !wx166Carry) {
+          let shouldTrigger = false;
+          let isLate = false;
+          let isWx0 = false;
+
+          // Exact equality: WX == position_in_line + offset
+          // position_in_line is x for visible area (0..159). For negative positions (discard),
+          // WX <7 would have triggered earlier, handled via smaller delay.
+          if (wxEff === x + wxTriggerOffset) {
+            shouldTrigger = true;
+          } else if (enableLateTrigger && !isCgb && wxEff === x + wxTriggerOffsetLate && wxEff >= 7 && wxEff < 166) {
+            // DMG LCD-PPU desync: triggers 1px late when WX == pos+6 unless wx_just_changed
+            // Check wx_just_changed via getWxAt history
+            let wxJustChanged = false;
+            if (this.wxWrites.length > 0) {
+              for (let i=this.wxWrites.length-1;i>=0;i--) {
+                const w=this.wxWrites[i];
+                if (w.ly!==this.ly) continue;
+                if (w.dot===dot || w.dot===dot-1) { wxJustChanged=true; break; }
+                if (w.dot<dot-1) break;
+              }
+            }
+            if (!wxJustChanged) {
+              shouldTrigger = true;
+              isLate = true;
+            }
+          } else if (wx0Special && wxEff === 0) {
+            // WX=0 triggers when position_in_line == -7 or -16 with SCX&7 or -15..-8
+            // Simplified: always triggers at x=0 or when WX becomes 0 mid-line
+            if (x <= 1) {
+              shouldTrigger = true;
+              isWx0 = true;
+            } else if (x >= 0) {
+              // mid-line change to 0: trigger immediately at this x
+              shouldTrigger = true;
+              isWx0 = true;
+            }
+          } else if (wxScreen >= -7 && wxScreen < 168 && wxScreen <= x) {
+            // Fallback: original <= logic for WX<7 early triggers during discard
+            // This handles WX 4,5,6 that trigger at negative pos but we missed exact equality
+            // because pos negative not represented by x.
+            if (wxEff >= 1 && wxEff <= 6) {
+              shouldTrigger = true;
+            } else if (wxEff === x + wxTriggerOffset) {
+              shouldTrigger = true;
+            } else if (wxEff < 7 && x===0) {
+              shouldTrigger = true;
+            }
           }
-          let delay = 6;
-          if (wxEff === 4) delay = 3;
-          else if (wxEff === 5) delay = 4;
-          else if (wxEff === 6) delay = 5;
-          pendingWindow = true;
-          pendingWX = triggerWX;
-          windowDelay = delay;
-        } else if (this.win_start_pending && x >= 0) {
-          // carryover from previous WX=166
-          if (x === 0) {
+
+          if (shouldTrigger) {
+            let triggerWX = wxScreen;
+            if (this.win_start_pending) {
+              triggerWX = 0;
+              this.win_start_pending = false;
+            }
+            if (triggerWX < 0) triggerWX = 0;
+            let delay = windowDelayBase;
+            if (wxEff === 4) delay = windowDelayWX4;
+            else if (wxEff === 5) delay = windowDelayWX5;
+            else if (wxEff === 6) delay = windowDelayWX6;
+            else if (wxEff === 0 && wx0Special) {
+              // WX=0 DMG extra cycle when SCX&7
+              delay = (!isCgb && (scxLowLatch & 7) !== 0) ? 1 : 0;
+            } else if (isLate) {
+              delay = windowDelayBase; // late trigger still 6
+            }
+            // Brute force hook: allow overriding delay via tune per WX
+            if (__ppuTune.windowDelayOverride !== undefined) delay = __ppuTune.windowDelayOverride;
+            pendingWindow = true;
+            pendingWX = triggerWX;
+            windowDelay = delay;
+          }
+        }
+        // carryover from WX=166 previous line
+        if (this.win_start_pending && x === 0 && !pendingWindow) {
+          if (wx166Carry) {
             pendingWindow = true;
             pendingWX = 0;
-            windowDelay = 6;
+            windowDelay = windowDelayBase;
             this.win_start_pending = false;
           }
         }
@@ -2131,15 +2204,35 @@ export class PPU {
       }
 
       if ((inWindow || pendingWindow) && !winMasterEnable) {
-        inWindow = false;
-        pendingWindow = false;
-        windowDelay = 0;
-        fifo = [];
-        fifoPal = [];
-        fifoPri = [];
-        const base = (scxEff & 0xF8) >> 3;
-        const offset = Math.floor((x + (scxEff & 7)) / 8);
-        fetcherX = (base + offset) & 31;
+        // WIN_EN disable: real HW takes effect at end of current window tile (8px aligned)
+        // Implement delayed disable until tile boundary for better accuracy
+        const delayedDisable = __ppuTune.winEnDelayedDisable ?? false;
+        if (delayedDisable && inWindow) {
+          const winX = x - windowTriggerWX;
+          // keep window until end of tile (winX %8 ==7)
+          if ((winX & 7) === 7 || winX < 0) {
+            inWindow = false;
+            pendingWindow = false;
+            windowDelay = 0;
+            fifo = [];
+            fifoPal = [];
+            fifoPri = [];
+            const base = (scxEff & 0xF8) >> 3;
+            const offset = Math.floor((x + (scxEff & 7)) / 8);
+            fetcherX = (base + offset) & 31;
+          }
+          // else keep inWindow true for this pixel
+        } else {
+          inWindow = false;
+          pendingWindow = false;
+          windowDelay = 0;
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+          const base = (scxEff & 0xF8) >> 3;
+          const offset = Math.floor((x + (scxEff & 7)) / 8);
+          fetcherX = (base + offset) & 31;
+        }
       }
 
       let bgColorIdx: number;
