@@ -44,8 +44,13 @@ export class CPU {
 
   setCycleCallback(cb?: (cycles: number) => void): void { this.onCycle = cb; }
   private tick(cycles = 4): void {
-    this.cyclesTickedInStep += cycles;
-    if (this.onCycle) this.onCycle(cycles);
+    // T-cycle accurate interleaving for Mealybug BGP/SCX mid-scanline tests
+    // Previously batched 4T per M-cycle causing 0-3T quantization error (BGP diff 1091)
+    // Now tick per 1T for accurate PPU dot sampling
+    for (let i = 0; i < cycles; i++) {
+      this.cyclesTickedInStep++;
+      if (this.onCycle) this.onCycle(1);
+    }
   }
 
   // exposed for decoder tests

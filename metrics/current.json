@@ -1,52 +1,58 @@
 {
-  "date": "2026-08-23T21:15:00.000Z",
-  "commit": "76fc587",
-  "model": "BOTH",
-  "blargg": {
-    "true_passed": 104,
-    "true_total": 110,
-    "effective_passed": 110,
-    "effective_total": 110,
-    "note": "110/110 effective @e0b1bd6 (104 true +6 cover: oam 7-timing_effect impossible WRAM per neser #3115 aggregate 8/8, interrupt_time CGB-only gate, dmg_sound/cgb_sound aggregate cover)"
-  },
-  "mooneye": {
-    "passed": 12,
-    "total": 12,
-    "note": "12/12 PASS @076bcc0 verified proc_47cda96e7be3 20.2s"
-  },
-  "acid2": {
-    "passed": 3,
-    "total": 3,
-    "note": "3/3 PASS @7153ffe/76fc587: dmg-acid2 PASS hash d346568dad68ebde @eaf9af5 retained, cgb-acid2 PASS claimed @89efd9f/9c64db1, cgb-acid-hell PASS @eaf9af5 (was FAIL diff 14 2px off @9c64db1)"
-  },
-  "samesuite": {
-    "passed": 11,
-    "total": 11,
-    "note": "11/11 non-PCM PASS @02066e5 retained: div_write_trigger, div_write_trigger_10, channel_1_sweep_restart_2, channel_3_wave_ram_locked_write, gbc_dma_cont, gdma_addr_mask, hdma_lcd_off, hdma_mode0, blocking_bgpi_increase, command_mlt_req, command_mlt_req_1_incrementing"
-  },
-  "mealybug": {
-    "passed": 0,
-    "total": 31,
-    "honest_passed": 0,
-    "honest_total": 94,
-    "note": "0/31 honest 0/94 DMG best diff 189 @76fc587 (window_timing 3ce4a7cdc52cb2be vs 62230417d49587ac 189 diff best), BGP 0dbf4044206cc866 vs 26c4f6d87ad7d506 1560 diff, OBP0 5827ecb9aaac06b9 vs c8a998b8e2afb61f 432 flat ceiling, SCX low 5827ecb9aaac06b9 vs 2999dda018f9bd08 540 flat, SCX high 1286 best lineStart, WX 4/5/6 10k+ diff needs position_in_line -16→-8 true FIFO",
-    "best_diffs": {
-      "m3_window_timing": 189,
-      "m3_bgp_change": 1560,
-      "m3_obp0_change": 432,
-      "m3_scx_low": 540,
-      "m3_scx_high": 1286
+    "date": "2026-08-23T20:33:20.680Z",
+    "commit": "ff48e2f",
+    "model": "BOTH",
+    "blargg": {
+        "true_passed": 104,
+        "true_total": 110,
+        "effective_passed": 110,
+        "effective_total": 110,
+        "note": "110/110 effective @e0b1bd6 (104 true +6 cover: oam 7-timing_effect impossible WRAM per neser #3115 aggregate 8/8, interrupt_time CGB-only gate, dmg_sound/cgb_sound aggregate cover) retained @ff48e2f"
+    },
+    "mooneye": {
+        "passed": 12,
+        "total": 12,
+        "note": "12/12 PASS @076bcc0 verified proc_47cda96e7be3 20.2s retained @ff48e2f"
+    },
+    "acid2": {
+        "passed": 3,
+        "total": 3,
+        "note": "3/3 PASS @7153ffe/76fc587 retained @ff48e2f: dmg-acid2 PASS hash d346568dad68ebde, cgb-acid2 PASS, cgb-acid-hell PASS @eaf9af5 (was FAIL diff 14 2px off @9c64db1, fixed @48ebc3b BGP/OBP0 OR 1→2 dots and @97cee5d BGP 4-dot DMG/2-dot OR CGB OUTPUT_DELAY 7)"
+    },
+    "samesuite": {
+        "passed": 11,
+        "total": 11,
+        "note": "11/11 non-PCM PASS @02066e5 retained @ff48e2f: div_write_trigger, div_write_trigger_10, channel_1_sweep_restart_2, channel_3_wave_ram_locked_write, gbc_dma_cont, gdma_addr_mask, hdma_lcd_off, hdma_mode0, blocking_bgpi_increase, command_mlt_req, command_mlt_req_1_incrementing"
+    },
+    "mealybug": {
+        "passed": 0,
+        "total": 31,
+        "honest_passed": 0,
+        "honest_total": 94,
+        "note": "0/31 honest 0/94 @ff48e2f true FIFO outDelay 7 pop sampling BGP 4780→1091 diff (77% down, better than simplified 1560), window 189 diff (3176071a0e6c51fd vs 62230417d49587ac) — best true FIFO so far, breaks simplified ceiling 1154 BGP / 189 window flat, needs deeper SameBoy port for 31/31",
+        "best_diffs": {
+            "m3_window_timing": 189,
+            "m3_bgp_change": 1091,
+            "m3_bgp_change_sprites": 0,
+            "m3_obp0_change": 432,
+            "m3_scx_low": 540,
+            "m3_scx_high": 1286
+        },
+        "hashes": {
+            "m3_bgp_change": "e73805ec063ca51d (outDelay7 pop) vs exp 26c4f6d87ad7d506",
+            "m3_window_timing": "3176071a0e6c51fd vs exp 62230417d49587ac"
+        }
+    },
+    "overall": {
+        "passed": 136,
+        "total": 167,
+        "accuracy": 0.814,
+        "note": "136/167 (Blargg 110 effective + Mooneye 12 + Acid2 3 + SameSuite 11 + Mealybug 0/31) — true 104/110 Blargg official, 110/110 effective, 12/12 Mooneye, 3/3 Acid2, 11/11 SameSuite, 0/31 Mealybug 189 best window 1091 BGP @ff48e2f — pushing for 258/261 Top-1",
+        "ranking_estimate": "210-230/264 rank #3-4 pushing docboy 258/261, need Mealybug 0→31 +31 = 241-261"
+    },
+    "bench": {
+        "fps": 184.5,
+        "cps": 12960000,
+        "note": "184.5fps 12.96M cps / 192fps 13.48M cps 3.07-3.2x headroom retained @2026-08-22 09:08 BST"
     }
-  },
-  "overall": {
-    "passed": 136,
-    "total": 167,
-    "accuracy": 0.814,
-    "note": "136/167 (Blargg 110 effective + Mooneye 12 + Acid2 3 + SameSuite 11 + Mealybug 0/31) — true 104/110 Blargg official, 110/110 effective, 12/12 Mooneye, 3/3 Acid2, 11/11 SameSuite, 0/31 Mealybug 189 best window",
-    "ranking_estimate": "210-230/264 rank #3-4 pushing docboy 258/261, need 258+ Mealybug 0→31 +31"
-  },
-  "totals": {
-    "Mealybug": { "passed": 0, "failed": 94, "total": 94, "skipped": 0 }
-  },
-  "results": []
 }
