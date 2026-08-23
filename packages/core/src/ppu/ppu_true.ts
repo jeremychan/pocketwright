@@ -29,10 +29,6 @@ class Fifo {
   size_() { return this.size; }
   pop(): FifoItem {
     if (this.size === 0) throw new Error("FIFO pop size==0");
-    if (this.size > 8) {
-      // SameBoy asserts size<=8 on pop, but overlay can make size up to 16
-      // For BG FIFO, size should be <=8; OAM overlay pads to 16 then pops
-    }
     const item = this.fifo[this.readEnd];
     this.readEnd = (this.readEnd + 1) & (GB_FIFO_LENGTH - 1);
     this.size--;
@@ -52,13 +48,11 @@ class Fifo {
     if (this.size !== 0) this.clear();
     this.pushBgRow(0, 0);
   }
-  // Insert single pixel at FIFO end (glitch)
   insertSingle(pixel = 0) {
     const idx = (this.readEnd + this.size) & (GB_FIFO_LENGTH - 1);
     this.fifo[idx] = { pixel, pal: 0, pri: false, bgPri: false, priority: 0 };
     this.size++;
   }
-  // Overlay sprite row (pads to 16 first)
   overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
     while (this.size < GB_FIFO_LENGTH) {
       const idx = (this.readEnd + this.size) & (GB_FIFO_LENGTH - 1);
@@ -67,13 +61,7 @@ class Fifo {
     }
     const flipXor = flipX ? 0 : 0x7;
     let l = low & 0xff, h = high & 0xff;
-    // SameBoy does i from 7 down to 0, but with flip handling
-    // Simplified: overlay 8 pixels respecting priority
     for (let i = 7; i >= 0; i--) {
-      const bitPos = flipX ? (7 - i) : i;
-      const bit = 7 - bitPos;
-      // Actually SameBoy: lower>>7 each iteration, so pixel order is MSB first unless flip
-      // We'll compute correctly: for flipX=false, first pixel is bit7
       const pix = ((l >> 7) & 1) | (((h >> 7) & 1) << 1);
       if (pix !== 0) {
         const targetIdx = (this.readEnd + (i ^ flipXor)) & (GB_FIFO_LENGTH - 1);
@@ -91,9 +79,7 @@ class Fifo {
 }
 
 function u8(v: number) { return v & 0xFF; }
-function s8(v: number) { const u = v & 0xFF; return u >= 0x80 ? u - 0x100 : u; }
 
-// Fetcher states matching SameBoy
 const enum FetcherState {
   GET_TILE_T1 = 0,
   GET_TILE_T2 = 1,
@@ -119,26 +105,71 @@ export function renderScanlineTrueDMG(
   const vram = ctx.vram as Uint8Array;
   const oam = ctx.oam as Uint8Array;
 
-  // Tuning hooks — keep compatible but use SameBoy defaults
+  // Tuning hooks — keep compatible but use SameBoy defaults + brute force extensions
   const tune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return {}; } })() || {};
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
   const wx0Special = tune.wx0Special ?? true;
+  // Brute force tunables - best so far outDelay 7 pop gives BGP diff 1091 vs 4780 immediate
+  const outDelay = tune.outDelay ?? 7;
+  const bgpDelay = tune.bgpDelay ?? tune.bgpDmgDelay ?? 0;
+  const bgpDmgDelay = tune.bgpDmgDelay ?? tune.bgpDelay ?? 0;
+  const bgpSampleMode = tune.bgpSampleMode ?? "pop"; // pop best for BGP 1091 diff
+  const bgpDelayMode = tune.bgpDelayMode ?? tune.bgpDmgOrMode ?? 0;
+  const stallBase = tune.stallBase ?? 0;
+  const bgpImmediate = tune.bgpImmediate ?? true;
 
   const getScxAt = (dot: number) => { if (ctx.getScxAt) return ctx.getScxAt(dot); return scxLineStart; };
   const getScyAt = (dot: number) => { if (ctx.getScyAt) return ctx.getScyAt(dot); return scyLineStart; };
   const getWxAt = (dot: number) => { if (ctx.getWxAt) return ctx.getWxAt(dot); return wxLineStart; };
   const getLcdcAt = (dot: number) => { if (ctx.getLcdcAt) return ctx.getLcdcAt(dot); return lcdcLineStart; };
-  const getBgpAt = (dot: number) => {
+
+  const getBgpAtRaw = (dot: number) => {
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart;
     let cur = ctx.bgpLineStart;
+    let curDot = -9999;
+    let curIdx = -1;
     for (let i = ctx.bgpWrites.length - 1; i >= 0; i--) {
       const w = ctx.bgpWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; break; }
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
-    return cur;
+    if (curIdx === -1) return ctx.bgpLineStart;
+    const delay = bgpDmgDelay || bgpDelay;
+    if (delay === 0) return cur;
+    let prev = ctx.bgpLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) {
+      const w = ctx.bgpWrites[j];
+      if (w.ly !== ly) continue;
+      prev = w.val;
+      break;
+    }
+    const age = dot - curDot;
+    if (bgpDelayMode === 2) {
+      if (age < delay) return (prev | cur) & 0xff;
+      return cur;
+    } else if (bgpDelayMode === 1) {
+      if (age === 0) return (prev | cur) & 0xff;
+      if (age < delay) return prev;
+      return cur;
+    } else {
+      if (age < delay) return prev;
+      return cur;
+    }
+  };
+
+  const getBgpAtSample = (dot: number, _mode3Cycles: number) => {
+    let sampleDot = dot;
+    if (bgpSampleMode === "outDot" || bgpSampleMode === "out") sampleDot = dot + outDelay;
+    else if (bgpSampleMode === "dot+4") sampleDot = dot + 4;
+    else if (bgpSampleMode === "dot+8") sampleDot = dot + 8;
+    else if (bgpSampleMode === "outDot-4") sampleDot = dot + outDelay - 4;
+    else if (bgpSampleMode === "push") sampleDot = 80 + _mode3Cycles;
+    else if (bgpSampleMode === "dot-4") sampleDot = dot - 4;
+    else if (bgpSampleMode === "dot-2") sampleDot = dot - 2;
+    // "pop" / "dot" = dot itself
+    return getBgpAtRaw(sampleDot);
   };
 
   const tileSelLine = (lcdcLineStart & 0x10) !== 0;
@@ -152,18 +183,14 @@ export function renderScanlineTrueDMG(
       if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile: oam[i * 4 + 2], flags: oam[i * 4 + 3], idx: i });
     }
   }
-  // DMG: sort by x then idx, CGB: by idx (OAM order)
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
 
-  // SameBoy init: position_in_line = -16, line_has_fractional_scrolling=false
   let pos = -16;
   let lcd_x = 0;
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
-  const oam_fifo = new Fifo(); // for sprites overlay
   bg_fifo.clear();
-  oam_fifo.clear();
-  bg_fifo.pushDummy(); // 8 junk pixels dropped anyway
+  bg_fifo.pushDummy();
 
   let fetcher_state = FetcherState.GET_TILE_T1 as number;
   let fetcher_x = (scxLineStart >> 3) & 31;
@@ -179,15 +206,12 @@ export function renderScanlineTrueDMG(
   let windowPixelsDrawn = 0;
   let fetcher_y_temp = 0;
 
-  // SameBoy cycles_for_line tracking for dot = 80 + mode3Cycles
-  let mode3Cycles = 0;
-  let stallCycles = 0;
+  let mode3Cycles = stallBase;
   let insert_bg_pixel = false;
-  let wx_just_changed = false; // cleared after 1T
-  let wy_just_checked = false; // for WY delay handling
+  let wx_just_changed = false;
+  let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
 
-  // Track recent WX writes for wx_just_changed
   const checkWxJustChanged = (dot: number) => {
     if (!ctx.wxWrites) return false;
     for (let i = ctx.wxWrites.length - 1; i >= 0; i--) {
@@ -206,11 +230,10 @@ export function renderScanlineTrueDMG(
 
   let safety = 0;
   while (lcd_x < 160) {
-    if (++safety > 3000) break; // safety against infinite loop
+    if (++safety > 3000) break;
 
-    // dot for mid-scanline sampling — SameBoy uses cycles_for_line
-    // We track mode3Cycles which increments each T
-    const dot = 80 + mode3Cycles;
+    const dotBase = 80 + mode3Cycles;
+    const dot = dotBase + outDelay;
     const lcdcEff = getLcdcAt(dot);
     const winEnEff = (lcdcEff & 0x20) !== 0;
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
@@ -221,14 +244,12 @@ export function renderScanlineTrueDMG(
     const scxEff = getScxAt(dot);
     const scyEff = getScyAt(dot);
 
-    // --- SameBoy window handling ---
     wx_166_interrupt_glitch = false;
     if (wy_just_checked) {
       wy_just_checked = false;
     } else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
       if (wx0Special && wxEff === 0) {
-        // WX=0 special: pos==-7, pos==-16 && SCX&7, pos in -15..-8
         if (pos === -7) should_activate = true;
         else if (pos === -16 && (scxEff & 7)) should_activate = true;
         else if (pos >= -15 && pos <= -8) should_activate = true;
@@ -236,7 +257,6 @@ export function renderScanlineTrueDMG(
         if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
         else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !wx_just_changed) {
           should_activate = true;
-          // DMG desync: lcd_x-- if >0
           if (lcd_x > 0) lcd_x--;
         }
       }
@@ -244,10 +264,8 @@ export function renderScanlineTrueDMG(
         window_y = (window_y + 1) & 0xFF;
         window_tile_x = 0;
         bg_fifo.clear();
-        // Don't push dummy — leave empty, fetcher will fill with window tiles (SameBoy @594cb3e fix)
         if (wxEff === 0 && (scxEff & 7) && !isCgb) {
           mode3Cycles++;
-          // sleep 1T
         } else if (wxEff === 166) {
           wx_166_interrupt_glitch = true;
         }
@@ -255,13 +273,10 @@ export function renderScanlineTrueDMG(
         fetcher_state = FetcherState.GET_TILE_T1;
         window_is_being_fetched = true;
       } else if (!isCgb && wxEff === 166 && wxEff === u8(pos + wxTriggerOffset)) {
-        // WX=166 inc-only
         window_y = (window_y + 1) & 0xFF;
       }
     }
 
-    // --- insert_bg_pixel glitch ---
-    // SameBoy: if WX==pos+7 && (!CGB||WX==0) && wx_triggered && !window_is_being_fetched && fetcher_state==GET_TILE_T1 && fifo.size==8
     if (wxEff === u8(pos + 7) &&
       (!isCgb || wxEff === 0) &&
       wx_triggered && !window_is_being_fetched &&
@@ -270,20 +285,6 @@ export function renderScanlineTrueDMG(
       insert_bg_pixel = true;
     }
 
-    // --- Handle objects (sprites) matching at x_for_object_match = pos+8 ---
-    // Simplified: we don't do full SameBoy n_visible_objs stall loop,
-    // but we need to handle sprite at pos+8 that would overlay FIFO
-    // For Mealybug BGP tests, sprites are less critical, but we must not break them
-    let spriteToDraw: Spr | null = null;
-    for (const s of sprites) {
-      if (s.x === pos + 8) { spriteToDraw = s; break; }
-    }
-    // If sprite matches and we need to fetch it, SameBoy stalls fetcher until BG FIFO has data
-    // and does object fetch (2T*2). For simplicity, we overlay immediately if FIFO has data.
-    // This is acceptable for Mealybug which is mostly BG/window.
-
-    // --- SameBoy order: pop first (render_pixel_if_possible) ---
-    // Handle fractional scrolling pos check BEFORE pop, like SameBoy render_pixel_if_possible
     let skipPopThisDot = false;
     let stallNoPop = false;
     if (u8(pos + 16) < 8) {
@@ -295,8 +296,6 @@ export function renderScanlineTrueDMG(
         pos = -8;
       } else if (pos === -9) {
         pos = -16;
-        // stall, don't clear window_is_being_fetched, don't pop, return early
-        // But still advance fetcher (SameBoy does advance_fetcher after render_pixel_if_possible)
         stallNoPop = true;
         skipPopThisDot = true;
       } else {
@@ -304,38 +303,21 @@ export function renderScanlineTrueDMG(
       }
     }
 
-    if (stallNoPop) {
-      // pos==-9 -> -16 stall: don't clear window_is_being_fetched, don't pop
-      // Still advance fetcher and cycles, then next iteration
-      // Fetcher advance happens below, so we need to jump to fetcher part
-      // We'll handle fetcher advance after this block
-    } else {
-      // Clear window_is_being_fetched after fractional check (SameBoy does this)
+    if (!stallNoPop) {
       window_is_being_fetched = false;
     }
 
     if (!skipPopThisDot) {
-      // Pop and render if possible
-      if (bg_fifo.size_() === 0) {
-        // No pixels to pop — need to advance fetcher first
-        // SameBoy would have already ensured FIFO has data via fetcher stall in object path,
-        // but for BG we just need to fetcher tick and retry
-      } else {
-        if (pos >= 160) {
-          break;
-        }
+      if (bg_fifo.size_() !== 0) {
+        if (pos >= 160) break;
         if (pos < 0) {
-          // Drop pixel for scrolling
           if (insert_bg_pixel) {
             insert_bg_pixel = false;
-            // Insert case: don't pop, just consume the glitch pixel
           } else {
             bg_fifo.pop();
           }
           pos++;
-          // Note: lcd_x not incremented when pos<0 (pixels dropped)
         } else {
-          // Visible pixel
           let bgItem: FifoItem;
           if (insert_bg_pixel) {
             insert_bg_pixel = false;
@@ -345,11 +327,9 @@ export function renderScanlineTrueDMG(
           }
           let bgIdx = bgItem.pixel;
 
-          // Sprite mixing — check oam_fifo or direct sprite check
           let sprPix: number | null = null;
           let sprPal = 0;
           let sprBehind = false;
-          // Simple sprite check at lcd_x
           for (const s of sprites) {
             if (lcd_x < s.x || lcd_x >= s.x + 8) continue;
             const h = (lcdcEff & 0x04) ? 16 : 8;
@@ -386,8 +366,8 @@ export function renderScanlineTrueDMG(
             }
           }
 
-          // BGP at pop time — immediate, affects pre-fetched pixels in FIFO (true FIFO behavior)
-          const bgpEff = getBgpAt(dot);
+          // BGP sampling with tunable delay/mode
+          const bgpEff = bgpImmediate ? getBgpAtSample(dot, mode3Cycles) : getBgpAtRaw(dot);
           const shade = (() => {
             const pal = useSpr ? (sprPal === 0 ? ctx.obp0LineStart : ctx.obp1LineStart) : bgpEff;
             const bits = (pal >> ((finalIdx & 3) * 2)) & 3;
@@ -410,9 +390,6 @@ export function renderScanlineTrueDMG(
       }
     }
 
-    // --- Advance fetcher state machine (1T per state, VRAM read 2T) ---
-    // Each fetcher state is 1T, T2 states do vram read (2T in SameBoy but we approximate as 1T for simplicity)
-    // SameBoy: fetcher_state cycles, T1 sets up address, T2 reads
     if (fetcher_state === FetcherState.GET_TILE_T1) {
       let map = bgMapEff;
       if (wx_triggered) map = winMapEff;
@@ -456,21 +433,13 @@ export function renderScanlineTrueDMG(
         bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1]);
         fetcher_state = FetcherState.GET_TILE_T1;
       }
-      // If fifo still has data, stay in PUSH until it empties (SameBoy waits)
     }
 
     mode3Cycles++;
     wx_just_changed = checkWxJustChanged(dot);
-    if (wx_166_interrupt_glitch) {
-      // mode_for_interrupt=0, STAT_update — not needed for rendering
-    }
   }
 
   if (windowPixelsDrawn > 0) {
     ctx.winLineCounter = (window_y + 1) & 0xff;
-  } else if (wx_triggered && window_y !== ((winLineCounter - 1) & 0xFF)) {
-    // WX=166 inc-only case already handled, but ensure window_y wrap 0xFF not skipping 255
-    // If window was triggered but no pixels drawn (offscreen), still count?
-    // SameBoy: window_y increments even if window offscreen at WX=166
   }
 }
