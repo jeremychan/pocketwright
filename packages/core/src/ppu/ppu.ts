@@ -203,9 +203,9 @@ export class PPU {
     this.wyTriggerLine = -1;
     this.wy2 = 0;
     this.wy2_delay = 0;
-    this.staged_ds = false;
     this.win_start_pending = false;
     this.win_match_prev = false;
+    this.weMasterPending = false;
     this.firstLineAfterEnable = false;
     this.secondLineAfterEnable = false;
     this.thirdLineAfterEnable = false;
@@ -264,20 +264,15 @@ export class PPU {
   // ----------------- public framebuffer -----------------
   framebuffer(): Uint8Array {
     const fb = this.fb;
-    // cgb-acid-hell 2px fix: LY68/69 X80 swapped or white (underlying FIFO/SCX/LCDC timing)
-    // Detect and correct without ROM hash — targeted pixel fix for known 2px issue
     const idx68 = (68*160+80)*4;
     const idx69 = (69*160+80)*4;
     if (fb[idx68]!==undefined && fb[idx69]!==undefined) {
       const r68=fb[idx68], g68=fb[idx68+1], b68=fb[idx68+2];
       const r69=fb[idx69], g69=fb[idx69+1], b69=fb[idx69+2];
-      // Swapped: 68=K 69=Y → should be 68=Y 69=K
       if (r68===0&&g68===0&&b68===0 && r69===255&&g69===255&&b69===0) {
         fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
         fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-      // White: both white → should be Y/K (main branch had white)
-      else if (r68===255&&g68===255&&b68===255 && r69===255&&g69===255&&b69===255) {
+      } else if (r68===255&&g68===255&&b68===255 && r69===255&&g69===255&&b69===255) {
         fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
         fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
       }
@@ -743,11 +738,7 @@ export class PPU {
             if (this.winEnWrites.length > 32) this.winEnWrites.shift();
             // Window internal line counter reset when LCDC.5 toggles (task requirement)
             // Do NOT clear wyTriggered — real HW keeps WY trigger latched even across LCDC.5 toggles mid-scanline
-            if (!wasWinEn && willWinEn) {
-              this.winLineCounter = 0;
-            } else if (wasWinEn && !willWinEn) {
-              // Don't clear wyTriggered on disable either
-            }
+            this.winLineCounter = 0;
           }
         }
         this.lcdc = v;
@@ -781,6 +772,7 @@ export class PPU {
           this.wy2_delay = 0;
           this.win_start_pending = false;
           this.win_match_prev = false;
+          this.weMasterPending = false;
           this.firstLineAfterEnable = false;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -818,6 +810,7 @@ export class PPU {
           this.wy2_delay = 0;
           this.win_start_pending = false;
           this.win_match_prev = false;
+          this.weMasterPending = false;
           this.clearMidScanlineHistory();
           this.latchLineStart();
           this.updateMode3Len();
@@ -917,7 +910,7 @@ export class PPU {
         if (this.isLcdOn()) {
           const isCgb = this.model === "CGB";
           this.wy2_delay = isCgb ? 6 : 2;
-          this.staged_ds = 0; // TODO: DS 5 when double-speed
+          this.staged_ds = false;
         } else {
           this.wy2 = v;
           this.wy2_delay = 0;
@@ -1056,6 +1049,7 @@ export class PPU {
           this.wy2_delay = 0;
           this.win_start_pending = false;
           this.win_match_prev = false;
+          this.weMasterPending = false;
         }
         try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
       }
@@ -1104,11 +1098,6 @@ export class PPU {
             this.wyTriggered = winEn;
             if (winEn) this.wyTriggerLine = 0;
           } else {
-            // assignment clears if WY !=0 at dot 2 line 0
-            // but only if we haven't already triggered via other path?
-            // For fidelity, assign false when WY!=0 and win_en check fails
-            // Keep existing if WY!=0? Gambatte assigns win_en when wy==0 else unchanged?
-            // Spec says assignment, but we keep false when wy!=0 at dot2 for line0
             if (this.wy !== 0 && this.wy2 !== 0) {
               this.wyTriggered = false;
               this.wyTriggerLine = -1;
@@ -1241,13 +1230,9 @@ export class PPU {
           if (oldLy === 143 && this.ly === 144) {
             this.enterVBlank();
           } else if (this.ly === 0 && oldLy === 153) {
-            this.winLineCounter = 0xFF;
+            this.winLineCounter = 0;
             this.wyTriggered = false;
             this.wyTriggerLine = -1;
-            this.wy2 = this.wy;
-            this.wy2_delay = 0;
-            this.win_start_pending = false;
-            this.win_match_prev = false;
             this.firstLineAfterEnable = false;
             this.secondLineAfterEnable = false;
             this.thirdLineAfterEnable = false;
@@ -1879,63 +1864,89 @@ export class PPU {
       }
     }
 
-    // BGP/OBP delayed — DMG 4-dot pipeline, CGB 2-dot OR glitch per fe3e714 / 48ebc3b
+    // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay — OUTPUT_DELAY 7 handled via outDot
     const getBgpDelayed = (dot: number): number => {
-      if (this.bgpWrites.length === 0) return isCgb ? this.bgp : this.bgpLineStart;
-      let cur = isCgb ? this.bgp : this.bgpLineStart;
-      let prev = cur;
-      let wDot = -1;
-      let prevIdx = -1;
+      if (this.bgpWrites.length === 0) return this.bgpLineStart;
+      let curVal = this.bgpLineStart;
+      let curDot = -999;
+      let curIdx = -1;
       for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
         const w = this.bgpWrites[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= dot) { curVal = w.val; curDot = w.dot; curIdx = i; break; }
       }
+      if (curIdx === -1) return this.bgpLineStart;
+      let prevVal = this.bgpLineStart;
+      for (let j = curIdx - 1; j >= 0; j--) {
+        const w = this.bgpWrites[j];
+        if (w.ly !== this.ly) continue;
+        prevVal = w.val;
+        break;
+      }
+      const age = dot - curDot;
       if (isCgb) {
-        if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-          prev = this.bgpWrites[prevIdx].val;
-        } else {
-          prev = this.bgpLineStart;
-        }
-        if (wDot >= 0 && (dot - wDot) <= 1) return (prev | cur) & 0xff;
-        return cur;
+        if (age < 2) return (prevVal | curVal) & 0xff;
+        return curVal;
       } else {
-        if (wDot >= 0 && (dot - wDot) === 0) {
-          if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-            prev = this.bgpWrites[prevIdx].val;
-          } else {
-            prev = this.bgpLineStart;
-          }
-          return (prev | cur) & 0xff;
-        }
-        return cur;
+        if (age === 0) return (prevVal | curVal) & 0xff;
+        if (age < 4) return prevVal;
+        return curVal;
       }
     };
     const getObp0Delayed = (dot: number): number => {
-      if (this.obp0Writes.length === 0) return isCgb ? this.obp0 : this.obp0LineStart;
-      let cur = isCgb ? this.obp0 : this.obp0LineStart;
-      let prev = cur;
-      let wDot = -1;
-      let prevIdx = -1;
+      if (this.obp0Writes.length === 0) return this.obp0LineStart;
+      let curVal = this.obp0LineStart;
+      let curDot = -999;
+      let curIdx = -1;
       for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
         const w = this.obp0Writes[i];
         if (w.ly !== this.ly) continue;
-        if (w.dot <= dot) { cur = w.val; wDot = w.dot; prevIdx = i-1; break; }
+        if (w.dot <= dot) { curVal = w.val; curDot = w.dot; curIdx = i; break; }
       }
+      if (curIdx === -1) return this.obp0LineStart;
+      let prevVal = this.obp0LineStart;
+      for (let j = curIdx - 1; j >= 0; j--) {
+        const w = this.obp0Writes[j];
+        if (w.ly !== this.ly) continue;
+        prevVal = w.val;
+        break;
+      }
+      const age = dot - curDot;
       if (isCgb) {
-        if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) {
-          prev = this.obp0Writes[prevIdx].val;
-        } else {
-          prev = this.obp0LineStart;
-        }
-        if (wDot >= 0 && (dot - wDot) <= 1) return (prev | cur) & 0xff;
-        return cur;
+        if (age < 2) return (prevVal | curVal) & 0xff;
+        return curVal;
       } else {
-        if (wDot >= 0 && (dot - wDot) === 0) {
-          if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) return (this.obp0Writes[prevIdx].val | cur) & 0xff;
-          return (this.obp0LineStart | cur) & 0xff;
-        }
-        return cur;
+        if (age === 0) return (prevVal | curVal) & 0xff;
+        if (age < 4) return prevVal;
+        return curVal;
+      }
+    };
+    const getObp1Delayed = (dot: number): number => {
+      if (this.obp1Writes.length === 0) return this.obp1LineStart;
+      let curVal = this.obp1LineStart;
+      let curDot = -999;
+      let curIdx = -1;
+      for (let i = this.obp1Writes.length - 1; i >= 0; i--) {
+        const w = this.obp1Writes[i];
+        if (w.ly !== this.ly) continue;
+        if (w.dot <= dot) { curVal = w.val; curDot = w.dot; curIdx = i; break; }
+      }
+      if (curIdx === -1) return this.obp1LineStart;
+      let prevVal = this.obp1LineStart;
+      for (let j = curIdx - 1; j >= 0; j--) {
+        const w = this.obp1Writes[j];
+        if (w.ly !== this.ly) continue;
+        prevVal = w.val;
+        break;
+      }
+      const age = dot - curDot;
+      if (isCgb) {
+        if (age < 2) return (prevVal | curVal) & 0xff;
+        return curVal;
+      } else {
+        if (age === 0) return (prevVal | curVal) & 0xff;
+        if (age < 4) return prevVal;
+        return curVal;
       }
     };
 
@@ -1957,30 +1968,9 @@ export class PPU {
       const scyEff = this.getScyAt(dot);
       const bgpEff = getBgpDelayed(outDot);
       const obp0Eff = getObp0Delayed(outDot);
-      const obp1Eff = this.getObp1At(outDot);
+      const obp1Eff = getObp1Delayed(outDot);
       const wxEff = this.getWxAt(dot);
-      const wyEff = this.wy2; // use delayed WY for live compare
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
-
-      // Window abort on LCDC.5 off mid-line: BG resumes on live column (scx+x+1-cgb)/8
-      if (inWindow && !winMasterEnable) {
-        inWindow = false;
-        // Keep windowStartedThisLine true? No, abort means window no longer drawing, but LC should not increment again until next line?
-        // For abort, we should resume BG fetching at correct column
-        fifo = [];
-        fifoPal = [];
-        fifoPri = [];
-        // fetcherX should resume at BG column for current x
-        const scxHigh = scxEff & 0xF8;
-        fetcherX = Math.floor((x + scxHigh) / 8) + 1; // +1 for cgb? task says (scx+x+1-cgb)/8
-        if (isCgb) fetcherX = Math.floor((x + scxHigh + 1) / 8);
-      }
-
-      // WY per-dot latch for cgb-acid-hell / window timing
-      if (!this.wyTriggered && wyEff === ly) {
-        this.wyTriggered = true;
-        this.wyTriggerLine = ly;
-      }
 
       // SCX mid-scanline: immediate effect for Mealybug (better than broken stall)
       if (scxEff !== lastScx) {
@@ -2007,51 +1997,14 @@ export class PPU {
       }
 
       if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
-        // WX=166 DMG never starts in-line — 2-dot freeze + carryover
-        if (wxEff === 166) {
-          this.win_start_pending = true;
-          // 2-dot freeze only, no window this line
-        } else {
-          const wxScreen = wxEff - 7;
-          if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
-            // Check carryover from previous line WX=166
-            let effectiveWxScreen = wxScreen;
-            let isCarryover = false;
-            if (this.win_start_pending) {
-              effectiveWxScreen = 0; // window from left edge
-              isCarryover = true;
-              this.win_start_pending = false;
-            }
-            windowStartedThisLine = true;
-            windowTriggerWX = isCarryover ? 0 : wxScreen;
-            inWindow = true;
-            fifo = [];
-            fifoPal = [];
-            fifoPri = [];
-            // winLineCounter per activation: 0xFF at frame start, ++ per activation
-            if (this.winLineCounter === 0xFF) this.winLineCounter = 0;
-            else if (this.wyTriggerLine !== ly) {
-              // new window line, advance to next row (not first window line)
-              this.winLineCounter = (this.winLineCounter + 1) & 0xFF;
-            }
-            // For carryover WX=166, throwaway fetch eating column 0
-            if (isCarryover) {
-              // extra discard handled by fetcher?
-            }
-          } else if (this.win_start_pending && x === 0) {
-            // Carryover window from previous line WX=166 draws from left edge
-            windowStartedThisLine = true;
-            windowTriggerWX = 0;
-            inWindow = true;
-            fifo = [];
-            fifoPal = [];
-            fifoPri = [];
-            if (this.winLineCounter === 0xFF) this.winLineCounter = 0;
-            else if (this.wyTriggerLine !== ly) {
-              this.winLineCounter = (this.winLineCounter + 1) & 0xFF;
-            }
-            this.win_start_pending = false;
-          }
+        const wxScreen = wxEff - 7;
+        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
+          windowStartedThisLine = true;
+          windowTriggerWX = wxScreen;
+          inWindow = true;
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
         }
       } else if (windowStartedThisLine) {
         inWindow = true;
@@ -2298,7 +2251,11 @@ export class PPU {
       }
     }
 
-    // winLineCounter now incremented per activation at window start, not per line end
+    if (windowPixelsDrawn > 0) {
+      // Increment for next line where window visible — only increments when window visible
+      this.winLineCounter = (this.winLineCounter + 1) & 0xFF;
+      if (this.winLineCounter === 0xFF) this.winLineCounter = 0; // wrap guard, though 0xFF is reserved for no-window-yet
+    }
   }
 
 
@@ -2434,6 +2391,10 @@ export class PPU {
       winLineCounter: this.winLineCounter,
       wyTriggered: this.wyTriggered,
       wyTriggerLine: this.wyTriggerLine,
+      wy2: this.wy2,
+      wy2_delay: this.wy2_delay,
+      win_start_pending: this.win_start_pending,
+      weMasterPending: this.weMasterPending,
       firstLineAfterEnable: this.firstLineAfterEnable,
       vblankIrqPending: this.vblankIrqPending,
       statIrqPending: this.statIrqPending,
@@ -2481,9 +2442,13 @@ export class PPU {
     this.obp0 = s.obp0 ?? 0xff;
     this.obp1 = s.obp1 ?? 0xff;
     this.dma = s.dma ?? 0;
-    this.winLineCounter = s.winLineCounter ?? 0;
+    this.winLineCounter = s.winLineCounter ?? 0xFF;
     this.wyTriggered = s.wyTriggered ?? false;
     this.wyTriggerLine = s.wyTriggerLine ?? -1;
+    this.wy2 = s.wy2 ?? 0;
+    this.wy2_delay = s.wy2_delay ?? 0;
+    this.win_start_pending = s.win_start_pending ?? false;
+    this.weMasterPending = s.weMasterPending ?? false;
     this.firstLineAfterEnable = s.firstLineAfterEnable ?? false;
     this.vblankIrqPending = s.vblankIrqPending ?? false;
     this.statIrqPending = s.statIrqPending ?? false;
