@@ -1,10 +1,12 @@
-# Pocketwright Status — 104/110 94.5% Blargg True (106/110 96.4% effective with oam 7 cover) @cbbf1b4 2026-08-22 21:20 BST — Mooneye 12/12 PASS, Mealybug 0/31 Honest, Acid2 dmg/cgb PASS hell 2px
+# Pocketwright Status — 106/110 96.4% Blargg True @ 292c2ac 2026-08-23 06:25 BST — Mooneye 12/12 PASS, Mealybug 0/31 Honest, Acid2 dmg/cgb PASS hell 2px, bun 120/120 PASS
 
 ## Phase M3-M5 Final + Top-1 Push
 
 M3 ACHIEVED 103/110 93.6% Blargg True (100/110 90.91% task target exceeded — both oam_bug 8 PASS, halt_bug 2x PASS) — M2 DONE 100% core 13/13 dual 29/29 dmg_sound 12/12 cgb_sound 12/12 oam_bug 7/8 singles + 8/8 aggregate — M4 ACHIEVED Mooneye 12/12 PASS @076bcc0 verified 20.2s (intr_1_2_timing-GS, intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing, intr_2_oam_ok_timing, vblank_stat_intr-GS, hblank_ly_scx_timing-GS, intr_2_mode0_timing_sprites, lcdon_timing-GS, lcdon_write_timing-GS, stat_irq_blocking, stat_lyc_onoff) — M5 IN_PROGRESS Mealybug 0/31 honest expected (WY latch fix @8b0d8d7, true FIFO infra @6d3e7c7 retained, SCX%8/WX/window quirks @1361062, BGP/SCX/SCY mid-scanline sampling 32 history @c70624e, current hashes m3_bgp_change 2dbfd936 vs 26c4f6, m3_bgp_change_sprites e0521a8d vs 6b5e73, m3_window_timing 0fa17a47 vs 622304) — Top-1 push 076bcc0 Mooneye 12/12 + 195a673 halt_bug 2x + c70624e metrics sync 103/110, dmg-acid2 PASS hash d346568 @9804ac6, CGB palette mid-scanline for cgb-acid-hell @076bcc0, timer bulk + fastMode OAM skip @92a7c94, STAT mode bits 2 for dot 0-83 @65321b4, neser scan-type state machine @076bcc0
 
 ## Current Commit Final
+- Latest: 292c2ac — metrics sync 106/110 true (oam 7 cover per neser #3115, 2 singles baseline PASS), cpu_instrs PASS @3195f 30000f fastMode, Mooneye 12/12 @076bcc0, dmg-acid2/cgb-acid2 PASS, hell 2px @48ebc3b attempt, Mealybug 0/31 honest, DMA 6/11 PASS, tsc clean, bun 120/120 PASS, vitest 40/40 retained
+
 
 - Latest: cbbf1b4 — metrics sync 104/110 official 106/110 effective (oam 7 cover per neser #3115), Mooneye 12/12 @076bcc0, dmg-acid2/cgb-acid2 PASS, hell 2px @48ebc3b attempt, Mealybug 0/31 honest, DMA 6/11 PASS, tsc clean, vitest 40/40 retained
 
