@@ -1789,11 +1789,11 @@ export class PPU {
     // --- SCX tuning hook for Mealybug low/high bits experiments ---
     const __scxTune: any = (() => { try { return (globalThis as any).__SCX_TUNE__; } catch { return null; } })() || {};
     const lowLatchDot: number | null = __scxTune.lowLatchDot ?? null;
-    const highMode: string = __scxTune.highMode ?? "lineStart";
+    const highMode: string = __scxTune.highMode ?? "perTile";
     const stallBase: number = __scxTune.stallBase ?? 10;
     const disableLowClear: boolean = __scxTune.disableLowClear ?? true;
     const disableHighClear: boolean = __scxTune.disableHighClear ?? false;
-    const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 0;
+    const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 12;
     const useLatchedLowForFetcher: boolean = __scxTune.useLatchedLowForFetcher ?? true;
     // --- BGP/PPU tuning hook for Mealybug brute force ---
     const __ppuTune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
