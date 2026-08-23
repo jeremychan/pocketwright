@@ -8,21 +8,27 @@ class Fifo {
   constructor() { for (let i=0;i<16;i++) this.fifo[i]={pixel:0,pal:0,pri:false,bgPri:false}; }
   clear() { this.readEnd=0; this.size=0; }
   pop(): FifoItem {
+    if (this.size===0) throw new Error("FIFO pop size==0");
     const item=this.fifo[this.readEnd];
     this.readEnd=(this.readEnd+1)&15;
     this.size--;
     return item;
   }
   pushBgRow(low:number, high:number) {
+    if (this.size!==0) throw new Error("FIFO push size!=0");
     this.size=8;
-    let l=low, h=high;
+    let l=low&0xff, h=high&0xff;
     for (let i=0;i<8;i++) {
-      this.fifo[i]={pixel: ((l>>7)&1)|(((h>>7)&1)<<1), pal:0, pri:false, bgPri:false};
+      const idx=(this.readEnd+i)&15;
+      this.fifo[idx]={pixel: ((l>>7)&1)|(((h>>7)&1)<<1), pal:0, pri:false, bgPri:false};
       l=(l<<1)&0xff; h=(h<<1)&0xff;
     }
-    this.readEnd=0;
   }
+  // for line start dummy
+  pushDummy() { this.pushBgRow(0,0); }
 }
+
+function u8(v:number){ return v & 0xFF; }
 
 export function renderScanlineTrueDMG(
   ly:number,
@@ -43,15 +49,10 @@ export function renderScanlineTrueDMG(
   const getScyAt = (dot:number)=>{ if (ctx.getScyAt) return ctx.getScyAt(dot); return scyLineStart; };
   const getWxAt = (dot:number)=>{ if (ctx.getWxAt) return ctx.getWxAt(dot); return wxLineStart; };
   const getLcdcAt = (dot:number)=>{ if (ctx.getLcdcAt) return ctx.getLcdcAt(dot); return lcdcLineStart; };
-  const getBgpDelayed = (dot:number)=>{
+  const getBgpAt = (dot:number)=>{
     if (!ctx.bgpWrites || ctx.bgpWrites.length===0) return ctx.bgpLineStart;
-    let cur=ctx.bgpLineStart, curDot=-999, curIdx=-1;
-    for (let i=ctx.bgpWrites.length-1;i>=0;i--) { const w=ctx.bgpWrites[i]; if (w.ly!==ly) continue; if (w.dot<=dot){cur=w.val;curDot=w.dot;curIdx=i;break;} }
-    if (curIdx===-1) return ctx.bgpLineStart;
-    let prev=ctx.bgpLineStart;
-    for (let j=curIdx-1;j>=0;j--){ const w=ctx.bgpWrites[j]; if (w.ly!==ly) continue; prev=w.val;break;}
-    const age=dot-curDot;
-    if (age<4) return prev;
+    let cur=ctx.bgpLineStart;
+    for (let i=ctx.bgpWrites.length-1;i>=0;i--) { const w=ctx.bgpWrites[i]; if (w.ly!==ly) continue; if (w.dot<=dot){cur=w.val;break;} }
     return cur;
   };
 
@@ -68,12 +69,12 @@ export function renderScanlineTrueDMG(
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
   bg_fifo.clear();
-  bg_fifo.size=8; for (let i=0;i<8;i++) bg_fifo.fifo[i]={pixel:0,pal:0,pri:false,bgPri:false}; bg_fifo.readEnd=0;
+  bg_fifo.pushDummy();
 
   let fetcher_state=0;
   let fetcher_x = (scxLineStart>>3)&31;
   let window_tile_x=0;
-  let window_y=winLineCounter;
+  let window_y=(winLineCounter-1)&0xFF; // SameBoy starts -1
   let wx_triggered = wyTriggered && winEnLine;
   let window_is_being_fetched=false;
   let current_tile=0;
@@ -101,42 +102,56 @@ export function renderScanlineTrueDMG(
     const scxEff = getScxAt(dot);
     const scyEff = getScyAt(dot);
 
+    // WX trigger – SameBoy exact WX==pos+7, DMG late pos+6, WX=0 special, WX=166 inc-only, insert_bg_pixel glitch
     if (!wx_triggered && wyTriggered && winEnEff) {
       let should=false;
+      let insertGlitch=false;
       if (wxEff===0) {
         if (pos===-7) should=true;
         else if (pos===-16 && (scxEff&7)) should=true;
         else if (pos>=-15 && pos<=-8) should=true;
       } else if (wxEff<166) {
-        if (wxEff=== ((pos+7)&0xff)) should=true;
-        else if (!isCgb && wxEff=== ((pos+6)&0xff)) {
+        if (wxEff=== u8(pos+7)) should=true;
+        else if (!isCgb && wxEff=== u8(pos+6)) {
           let just=false;
           if (ctx.wxWrites) for (let i=ctx.wxWrites.length-1;i>=0;i--){ const w=ctx.wxWrites[i]; if (w.ly!==ly) continue; if (w.dot===dot||w.dot===dot-1){just=true;break;} if (w.dot<dot-1) break; }
           if (!just) should=true;
         }
+        // insert_bg_pixel glitch: WX==pos+7 && wx_triggered false but would trigger, fetcher==T1 && fifo.size==8
+        if (wxEff=== u8(pos+7) && !isCgb && fetcher_state===0 && bg_fifo.size===8) {
+          insertGlitch=true;
+        }
       }
-      if (should) {
-        window_y = (window_y+1)&0xff;
-        if (window_y===0xff) window_y=0;
+      if (insertGlitch) {
+        // SameBoy: insert 0 pixel into FIFO, size=1, break
+        const idx=(bg_fifo.readEnd+bg_fifo.size)&15;
+        bg_fifo.fifo[idx]={pixel:0,pal:0,pri:false,bgPri:false};
+        bg_fifo.size=1;
+        // don't trigger window yet, continue to pixel output
+      } else if (should) {
+        window_y = (window_y+1)&0xFF;
         window_tile_x=0;
         bg_fifo.clear();
-        bg_fifo.size=8; for (let i=0;i<8;i++) bg_fifo.fifo[i]={pixel:0,pal:0,pri:false,bgPri:false}; bg_fifo.readEnd=0;
+        bg_fifo.pushDummy();
         fetcher_state=0;
         wx_triggered=true;
         window_is_being_fetched=true;
         if (wxEff===0 && !isCgb && (scxEff&7)) { stallCycles++; }
-      } else if (!isCgb && wxEff===166 && wxEff=== ((pos+7)&0xff)) {
-        window_y=(window_y+1)&0xff;
+      } else if (!isCgb && wxEff===166 && wxEff=== u8(pos+7)) {
+        window_y=(window_y+1)&0xFF;
       }
     }
 
+    // SameBoy order: try to output pixel first if FIFO has data and pos in visible range handled later,
+    // then advance fetcher. Here we advance fetcher first then pop – closer to SameBoy after reordering.
+    // Fetcher state machine – each state 1T, T1 samples WX/LCDC, T2 does vram_read
     if (fetcher_state===0) {
       let map=bgMapEff;
       if (wx_triggered) map=winMapEff;
       let y = wx_triggered? window_y : (ly + scyEff)&0xff;
       let x=0;
       if (wx_triggered) x=window_tile_x;
-      else if ((pos+16)<8) x=scxEff>>3;
+      else if (u8(pos+16)<8) x=scxEff>>3;
       else x=(((scxEff + pos + 8)&0xff)/8|0)&31;
       last_tile_index_addr = map + x + ((y>>3)&31)*32;
       fetcher_y_temp=y;
@@ -179,12 +194,13 @@ export function renderScanlineTrueDMG(
       continue;
     }
 
-    if ((pos+16)<8) {
-      if (pos===-17) pos=-16;
-      else if ((pos&7)===(scxEff&7)) pos=-8;
-      else if (window_is_being_fetched && (pos&7)===6 && (scxEff&7)===7) pos=-8;
-      else if (pos===-9) { pos=-16; continue; }
-      else line_has_fractional=true;
+    // position_in_line unsigned handling – SameBoy uses u8(pos+16)<8 for -16..-9
+    if (u8(pos+16)<8) {
+      if (u8(pos)===u8(-17)) { pos=-16; }
+      else if (u8(pos & 7)===u8(scxEff & 7)) { pos=-8; }
+      else if (window_is_being_fetched && (u8(pos)&7)===6 && (scxEff&7)===7) { pos=-8; }
+      else if (u8(pos)===u8(-9)) { pos=-16; continue; } // stall, don't clear window_is_being_fetched, don't pop
+      else { line_has_fractional=true; }
     }
 
     window_is_being_fetched=false;
@@ -238,7 +254,8 @@ export function renderScanlineTrueDMG(
       }
     }
 
-    const bgpEff=getBgpDelayed(dot+7);
+    // BGP at pop time immediate – FIFO holds raw, palette applied now, affects up to 8 pre-fetched pixels
+    const bgpEff=getBgpAt(dot);
     const shade=(()=>{
       const pal=useSpr? (sprPal===0?ctx.obp0LineStart:ctx.obp1LineStart) : bgpEff;
       const bits=(pal>>((finalIdx&3)*2))&3;
@@ -255,7 +272,6 @@ export function renderScanlineTrueDMG(
   }
 
   if (windowPixelsDrawn>0) {
-    ctx.winLineCounter=(ctx.winLineCounter+1)&0xff;
-    if (ctx.winLineCounter===0xff) ctx.winLineCounter=0;
+    ctx.winLineCounter=(window_y+1)&0xff;
   }
 }
