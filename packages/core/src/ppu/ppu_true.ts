@@ -142,7 +142,7 @@ export function renderScanlineTrueDMG(
         window_y = (window_y+1)&0xFF;
         window_tile_x=0;
         bg_fifo.clear();
-        bg_fifo.pushDummy();
+        // Don't push dummy - leave empty, fetcher will fill with window tiles (SameBoy)
         fetcher_state=0;
         wx_triggered=true;
         window_is_being_fetched=true;
