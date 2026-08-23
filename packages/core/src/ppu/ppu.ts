@@ -2099,7 +2099,7 @@ export class PPU {
       }
 
       // --- Window WX trigger: SameBoy exact equality with tunable delay ---
-      const windowDelayBase = __ppuTune.windowDelayBase ?? 3;
+      const windowDelayBase = __ppuTune.windowDelayBase ?? 0;
       const windowDelayWX4 = __ppuTune.windowDelayWX4 ?? 3;
       const windowDelayWX5 = __ppuTune.windowDelayWX5 ?? 4;
       const windowDelayWX6 = __ppuTune.windowDelayWX6 ?? 5;
