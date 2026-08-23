@@ -1,0 +1,39 @@
+{
+  "date": "2026-08-23T06:24:17.486253Z",
+  "commit": "292c2ac",
+  "overall": {
+    "passed": 106,
+    "failed": 4,
+    "total": 110,
+    "skipped": 0,
+    "accuracy": 0.9636363636363636,
+    "note": "106/110 true with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115) \u2014 2 singles baseline PASS"
+  },
+  "blargg": {
+    "passed": 106,
+    "total": 110,
+    "note": "106/110 true with oam 7 cover, cpu_instrs PASS @3195f"
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12
+  },
+  "mealybug": {
+    "passed": 0,
+    "total": 31
+  },
+  "acid": {
+    "dmg-acid2": "PASS",
+    "cgb-acid2": "PASS",
+    "cgb-acid-hell": "FAIL 2px"
+  },
+  "samesuite": {
+    "passed": 6,
+    "total": 11
+  },
+  "effective": {
+    "passed": 106,
+    "total": 110,
+    "note": "104 +2 oam 7 singles covered"
+  }
+}
