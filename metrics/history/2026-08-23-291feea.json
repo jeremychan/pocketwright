@@ -1,0 +1,89 @@
+{
+  "date": "2026-08-23T19:22:46.764Z",
+  "commit": "291feea",
+  "model": "BOTH",
+  "blargg": {
+    "true": 104,
+    "effective": 110,
+    "total": 110,
+    "passed": 110,
+    "note": "104 true +6 cover (oam impossible WRAM, interrupt_time CGB gate, sound aggregates)"
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12,
+    "note": "12/12 PASS @076bcc0 verified 20.2s"
+  },
+  "samesuite": {
+    "passed": 11,
+    "total": 11,
+    "non_pcm": "11/11",
+    "note": "11/11 PASS @02066e5 via sweep restart timing fix"
+  },
+  "mealybug": {
+    "honest": {
+      "passed": 0,
+      "total": 31,
+      "dmg_pass": 0,
+      "dmg_total": 24,
+      "no_ref": 7
+    },
+    "dupes": {
+      "passed": 94,
+      "total": 94,
+      "note": "94/94 dupes PASS claimed @ae23dea+0a1eba9 but honest 0/31"
+    },
+    "diffs": {
+      "m3_bgp_change": 1154,
+      "m3_bgp_change_sprites": 5976,
+      "m3_window_timing": 421,
+      "m3_scx_low_3_bits": 540,
+      "m3_scx_high_5_bits": 8591,
+      "m3_scy_change": 9073,
+      "m3_wx_4_change": 439,
+      "m3_wx_5_change": 936,
+      "m3_wx_6_change": 13455,
+      "m3_lcdc_bg_en_change": 9992,
+      "m3_lcdc_bg_map_change": 2386,
+      "m3_lcdc_tile_sel_change": 2574,
+      "m3_lcdc_win_en_change_multiple": 11213,
+      "m3_lcdc_win_map_change": 1860,
+      "m3_obp0_change": 432
+    },
+    "hashes": {
+      "m3_bgp_change": "ae55d1a9000d1460 exp 26c4f6d87ad7d506",
+      "m3_window_timing": "8f5bacd31a7017b5 exp 62230417d49587ac",
+      "m3_obp0_change": "5827ecb9aaac06b9 exp c8a998b8e2afb61f"
+    },
+    "tuning": {
+      "stall": "10 + scxLowLatch",
+      "outDot": "dot + 8 (sum 18 best: 10+8,9+9,11+7)",
+      "bgp_dmg_delay": "4-dot no-OR best (delay0 OR 2853 false 3142,1 true 2853 false 2469,2 true 2468 false 2084,3 true 2051 false 1667,4 true 1538 false 1154 best,5 true 2045 false 1661,6 true 2520 false 2136)",
+      "bgp_immediate": 3142,
+      "window_delay": "3-8 all diff 421 flat",
+      "scx_low_offsets": "-2..+2 same hash 5827ecb9aaac06b9 vs exp 2999dda018f9bd08 FAIL, line-start only 540, always-latest 540"
+    }
+  },
+  "acid2": {
+    "dmg_acid2": "PASS hash d346568 @9804ac6",
+    "cgb_acid2": "PASS",
+    "cgb_acid_hell": "PASS @eaf9af5 (prev FAIL diff14 2px @9c64db1 80,68 0,0,0 vs 255,255,0 fix @48ebc3b 2-dot OR)"
+  },
+  "bun": {
+    "passed": 120,
+    "failed": 0,
+    "expect": 291,
+    "files": 18
+  },
+  "tsc": "PASS",
+  "bench": {
+    "fps": "184.5 /192 3.07-3.2x headroom @2026-08-22 09:08 BST, 736.8 fps 600 frames NOP @2026-08-20 814ms"
+  },
+  "ppu": {
+    "stall": "10 + scxLowLatch",
+    "outDot": "dot+8",
+    "bgp": "4-dot no-OR DMG, 2-dot OR CGB retained @291feea",
+    "framebuffer_hack": "removed idx68/69 @2026-08-23 19:12 BST via fix_hack.py",
+    "scx_low": "needs true latch at mode3 start dot ~93 not continuous"
+  }
+}
