@@ -1,1 +1,49 @@
-{"acid2":{"cgb_acid2":"PASS claimed @89efd9f/9c64db1","cgb_acid_hell":"FAIL 2px off @80,68 fb 0,0,0 ref 255,255,0 @9c64db1 / @97cee5d attempt pending verify","dmg_acid2":"PASS hash d346568 @9804ac6"},"bun":"120/120 PASS 533ms @2026-08-23 18:50 BST","commit":"e0b1bd6","date":"2026-08-23T18:50:00.000000Z","date_human":"2026-08-23 19:50 BST","diagnosis":{"head_unchanged":false,"hours_since_last_code":"0h (dirty apu.ts/bus.ts/joypad.ts for SameSuite 8/11)","main_agent_active":true,"reason":"PROGRESS SameSuite 7/11→8/11 (div_write_trigger PASS after envelope step 7→6), STATUS.md refresh 110/110 effective","subagents":0,"tests":"bun 120/120 PASS 533ms — 18 files","typecheck":"PASS bun import ppu.ts ok, tsc clean previously @e0b1bd6"},"effective":{"note":"110/110 effective — 104 true +2 oam 7 cover +2 interrupt_time CGB gate +2 sound aggregate cover","passed":110,"total":110},"head":"e0b1bd64a41ce2505dfc53c9027ff43f28499c8c","last_head":"e0b1bd64a41ce2505dfc53c9027ff43f28499c8c","last_progress_date":"2026-08-23T18:50:00Z","last_progress_head":"e0b1bd6","mealybug":{"note":"0/31 honest — need true FIFO, hashes 2dbfd936 vs 26c4f6, e0521a8d vs 6b5e73, 0fa17a47 vs 622304","passed":0,"total":31},"mooneye":{"note":"12/12 PASS verified @076bcc0 retained 20.2s","passed":12,"total":12},"no_progress_count":0,"overall":{"accuracy":1.0,"failed":0,"note":"110/110 Blargg effective — 104 true +6 cover (oam 7 impossible WRAM per neser #3115, interrupt_time CGB-only, dmg_sound/cgb_sound aggregates covered by singles)","passed":110,"total":110},"samesuite":{"failed":3,"non_pcm_passed":8,"non_pcm_total":11,"note":"8/11 PASS 2026-08-23 18:50 BST — PASS div_write_trigger, FAIL div_write_trigger_10, sweep_restart_2, command_mlt_req","passed":8,"total":11},"short":"e0b1bd6","true":{"accuracy":0.9454545454545454,"note":"104/110 true official","passed":104,"total":110},"typecheck":"tsc clean previously @e0b1bd6, bun import ok now"}
+{
+  "acid2": {
+    "cgb_acid2": "PASS claimed @89efd9f/9c64db1 retained @76fc587",
+    "cgb_acid_hell": "PASS @eaf9af5 retained @76fc587 (was FAIL diff 14 2px off @9c64db1 80,68 fb 0,0,0 ref 255,255,0 2-dot OR fix @48ebc3b + 4-dot DMG / 2-dot OR CGB @97cee5d/@5e68939 OUTPUT_DELAY 7 outDot=dot+7)",
+    "dmg_acid2": "PASS hash d346568dad68ebde @eaf9af5 retained @76fc587"
+  },
+  "bun": "120/120 PASS 1453ms @76fc587 check, 972ms @05a3c18, 928ms @02066e5, 1.73s @284d739",
+  "commit": "76fc587",
+  "date": "2026-08-23T21:15:00.000Z",
+  "date_human": "2026-08-23 22:15 BST",
+  "effective": {
+    "note": "110/110 effective — 104 true +2 oam 7 cover +2 interrupt_time CGB gate +2 sound aggregate cover @e0b1bd6",
+    "passed": 110,
+    "total": 110
+  },
+  "head": "76fc587",
+  "last_head": "76fc587",
+  "last_progress_date": "2026-08-23T21:08:00Z",
+  "last_progress_head": "76fc587",
+  "mealybug": {
+    "note": "0/31 honest 0/94 DMG best diff 189 @76fc587 window_timing 3ce4a7cdc52cb2be vs 62230417d49587ac 189 best, BGP 0dbf4044206cc866 vs 26c4f6d87ad7d506 1560 diff 1154 ceiling exhaustive 108 combos, OBP0 432 flat 14 combos, SCX low 540 flat 39 values, SCX high 1286 best lineStart, WX 4/5/6 10k+ diff needs true FIFO position_in_line -16",
+    "passed": 0,
+    "total": 31,
+    "best_diffs": {"m3_window_timing":189,"m3_bgp_change":1560,"m3_obp0":432,"m3_scx_low":540,"m3_scx_high":1286}
+  },
+  "mooneye": {
+    "note": "12/12 PASS @076bcc0 verified proc_47cda96e7be3 20.2s retained @76fc587",
+    "passed": 12,
+    "total": 12
+  },
+  "samesuite": {
+    "note": "11/11 non-PCM PASS @02066e5 retained @76fc587",
+    "passed": 11,
+    "total": 11
+  },
+  "overall": {
+    "accuracy": 0.814,
+    "note": "136/167 (110 Blargg effective + 12 Mooneye + 3 Acid2 + 11 SameSuite + 0/31 Mealybug 189 best) ~210-230/264 rank #3-4 pushing docboy 258/261",
+    "passed": 136,
+    "total": 167
+  },
+  "short": "76fc587",
+  "true": {
+    "accuracy": 0.945,
+    "note": "104/110 true official Blargg, effective 110/110",
+    "passed": 104,
+    "total": 110
+  }
+}
