@@ -176,12 +176,12 @@ export class APU {
   }
 
   private isLengthClockNext(): boolean {
-    // SameBoy: extra length clock when DIV-divider LSB is 1, but not during skip window
-    if (this.skipDivEvent !== 0 || this.divSkip) return false;
+    // Extra length clock gate is divider property only — not skip window.
+    // dingbat 2496dfe: skipped edge "performs no step at all — sequencer does not advance"
+    // so divider vs sequencer disagreement owns the extra-length decision.
     return (this.divDivider & 1) === 1;
   }
   private isEnvelopeClockNext(): boolean {
-    if (this.skipDivEvent !== 0 || this.divSkip) return false;
     return (this.divDivider & 7) === 7;
   }
 
@@ -210,20 +210,19 @@ export class APU {
   }
 
   public clockDivApu(): void {
-    // SameBoy + dingbat div_write_trigger_10
+    // SameBoy GB_apu_div_event (apu.c 673-683) + dingbat 2496dfe
     // Power-on with DIV high: skip=SKIP(1), divDivider=1, divSkip=true, firstHalf=true
-    // First event: divSkip true -> clear divSkip, keep firstHalf true, skip 1->2, return (no FS)
-    // Second event: skip 2->0, no divider inc, do FS tick, then firstHalf=false
+    // SameBoy: SKIP->SKIPPED returns (no FS), SKIPPED->INACTIVE ticks FS but no divider inc
+    // dingbat: div_skip = ((tdiv>>tap)&1), first_half = div_skip — cleared on first event
     if (this.divSkip) {
       this.divSkip = false;
-      this.firstHalf = true;
+      this.firstHalf = false;
       if (this.skipDivEvent === 1) this.skipDivEvent = 2;
       return;
     }
     if (this.skipDivEvent === 1) {
       this.skipDivEvent = 2;
-      this.divSkip = false;
-      this.firstHalf = true;
+      this.firstHalf = false;
       return;
     }
     if (this.skipDivEvent === 2) {
@@ -232,10 +231,6 @@ export class APU {
       this.divDivider = (this.divDivider + 1) & 0xFF;
     }
     this.tickFrameSequencer();
-    if (this.divDivider === 1 && this.skipDivEvent === 0) {
-      // After consuming SKIPPED, ensure firstHalf false for next length clock
-      this.firstHalf = false;
-    }
   }
 
   public tickFrameSequencerPublic(): void { this.clockDivApu(); }
