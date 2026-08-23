@@ -23,7 +23,7 @@ import { FB_W } from "./framebuffer.js";
  */
 
 type FifoItem = { pixel: number; pal: number; pri: boolean; bgPri: boolean; priority: number };
-const GB_FIFO_LENGTH = 16;
+const GB_FIFO_LENGTH = 8; // SameBoy display.h:36 GB_FIFO_LENGTH 8
 
 class Fifo {
   fifo: FifoItem[] = new Array(GB_FIFO_LENGTH);
