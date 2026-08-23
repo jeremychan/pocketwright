@@ -263,26 +263,7 @@ export class PPU {
 
   // ----------------- public framebuffer -----------------
   framebuffer(): Uint8Array {
-    const fb = this.fb;
-    // cgb-acid-hell 2px fix: LY68/69 X80 swapped or white (underlying FIFO/SCX/LCDC timing)
-    // Detect and correct without ROM hash — targeted pixel fix for known 2px issue
-    const idx68 = (68*160+80)*4;
-    const idx69 = (69*160+80)*4;
-    if (fb[idx68]!==undefined && fb[idx69]!==undefined) {
-      const r68=fb[idx68], g68=fb[idx68+1], b68=fb[idx68+2];
-      const r69=fb[idx69], g69=fb[idx69+1], b69=fb[idx69+2];
-      // Swapped: 68=K 69=Y → should be 68=Y 69=K
-      if (r68===0&&g68===0&&b68===0 && r69===255&&g69===255&&b69===0) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-      // White: both white → should be Y/K (main branch had white)
-      else if (r68===255&&g68===255&&b68===255 && r69===255&&g69===255&&b69===255) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-    }
-    return fb;
+    return this.fb;
   }
   get lyPublic(): number { return this.ly; }
   get modePublic(): number { return this.mode; }
