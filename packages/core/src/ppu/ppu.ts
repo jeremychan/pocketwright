@@ -1783,13 +1783,11 @@ export class PPU {
       }
     }
     if (isCgb) {
-      // CGB: OAM index order is priority, not X
       sprites.sort((a, b) => a.idx - b.idx);
     } else {
       sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
     }
 
-    // CGB-aware FIFO
     let fifo: number[] = [];
     let fifoPal: number[] = [];
     let fifoPri: boolean[] = [];
@@ -1798,13 +1796,16 @@ export class PPU {
     let windowStartedThisLine = false;
     let windowTriggerWX = 0;
     let inWindow = false;
+    let pendingWindow = false;
+    let pendingWX = 0;
+    let windowDelay = 0;
 
     const scxAtLineStart = this.scxLineStart;
     const scxLowLatch = scxAtLineStart & 7;
     const scxHighLatch = scxAtLineStart & 0xF8;
-    let prevScxHigh = scxHighLatch;
+    let lastScx = scxAtLineStart;
+    fetcherX = (scxHighLatch >> 3) & 31;
 
-    // CGB palette per-pixel for cgb-acid-hell — optimized LUT
     const getBgPaletteAt = (dot: number): Uint8Array => {
       if (this.bgPaletteWrites.length === 0) {
         const init = this.initialBgPalettePerLine.get(this.ly);
@@ -1857,14 +1858,13 @@ export class PPU {
       bgPalLut = new Array(160);
       objPalLut = new Array(160);
       for (let x = 0; x < 160; x++) {
-        const dot = 80 + x;
-        const outDot = dot + 4;
+        const dot = 80 + 12 + (scxLowLatch) + x;
+        const outDot = dot + 7;
         bgPalLut[x] = getBgPaletteAt(outDot);
         objPalLut[x] = getObjPaletteAt(outDot);
       }
     }
 
-    // Mealybug: BGP/SCX/SCY mid-scanline with FIFO delay — OUTPUT_DELAY 7 handled via outDot
     const getBgpDelayed = (dot: number): number => {
       if (this.bgpWrites.length === 0) return this.bgpLineStart;
       let curVal = this.bgpLineStart;
@@ -1950,10 +1950,10 @@ export class PPU {
       }
     };
 
-    let lastScx = scxAtLineStart;
+    const stall = 12 + scxLowLatch;
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x;
+      const dot = 80 + stall + x;
       const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
@@ -1972,7 +1972,6 @@ export class PPU {
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
-      // SCX mid-scanline: immediate effect for Mealybug (better than broken stall)
       if (scxEff !== lastScx) {
         const oldLow = lastScx & 7;
         const newLow = scxEff & 7;
@@ -1980,14 +1979,15 @@ export class PPU {
           fifo = [];
           fifoPal = [];
           fifoPri = [];
-          const newHigh = scxEff & 0xF8;
-          fetcherX = Math.floor((x + newHigh) / 8);
+          const base = (scxEff & 0xF8) >> 3;
+          const offset = Math.floor((x + (scxEff & 7)) / 8);
+          fetcherX = (base + offset) & 31;
         } else {
           const oldHigh = lastScx & 0xF8;
           const newHigh = scxEff & 0xF8;
           if (oldHigh !== newHigh) {
             const delta = (newHigh - oldHigh) >> 3;
-            fetcherX += delta;
+            fetcherX = (fetcherX + delta) & 31;
             fifo = [];
             fifoPal = [];
             fifoPri = [];
@@ -1996,18 +1996,60 @@ export class PPU {
         lastScx = scxEff;
       }
 
-      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered) {
+      if (!windowStartedThisLine && winMasterEnable && this.wyTriggered && !pendingWindow && !inWindow) {
         const wxScreen = wxEff - 7;
-        if (wxScreen < 168 && wxScreen > -8 && wxScreen <= x) {
-          windowStartedThisLine = true;
-          windowTriggerWX = wxScreen;
+        if (wxEff === 166) {
+          this.win_start_pending = true;
+        } else if (wxScreen >= -7 && wxScreen < 168 && wxScreen <= x) {
+          let triggerWX = wxScreen;
+          if (this.win_start_pending) {
+            triggerWX = 0;
+            this.win_start_pending = false;
+          }
+          let delay = 6;
+          if (wxEff === 4) delay = 3;
+          else if (wxEff === 5) delay = 4;
+          else if (wxEff === 6) delay = 5;
+          pendingWindow = true;
+          pendingWX = triggerWX;
+          windowDelay = delay;
+        } else if (this.win_start_pending && x >= 0) {
+          // carryover from previous WX=166
+          if (x === 0) {
+            pendingWindow = true;
+            pendingWX = 0;
+            windowDelay = 6;
+            this.win_start_pending = false;
+          }
+        }
+      }
+
+      if (pendingWindow) {
+        windowDelay--;
+        if (windowDelay <= 0) {
           inWindow = true;
+          windowStartedThisLine = true;
+          windowTriggerWX = pendingWX;
           fifo = [];
           fifoPal = [];
           fifoPri = [];
+          pendingWindow = false;
+          if (this.winLineCounter === 0xFF) this.winLineCounter = 0;
         }
       } else if (windowStartedThisLine) {
         inWindow = true;
+      }
+
+      if ((inWindow || pendingWindow) && !winMasterEnable) {
+        inWindow = false;
+        pendingWindow = false;
+        windowDelay = 0;
+        fifo = [];
+        fifoPal = [];
+        fifoPri = [];
+        const base = (scxEff & 0xF8) >> 3;
+        const offset = Math.floor((x + (scxEff & 7)) / 8);
+        fetcherX = (base + offset) & 31;
       }
 
       let bgColorIdx: number;
@@ -2022,7 +2064,6 @@ export class PPU {
         const mapX = (Math.floor(winX / 8)) & 31;
         const mapAddr = winMapBase + mapY * 32 + mapX;
         const mapOffset = mapAddr - 0x8000;
-        // CGB: tile index from bank0, attr from bank1
         const tileIdxRaw = isCgb ? this.readVramBank(mapOffset, 0) : this.readVramInternal(mapOffset);
         const attr = isCgb ? this.readVramBank(mapOffset, 1) : 0;
         const palIdx = attr & 0x07;
@@ -2044,22 +2085,8 @@ export class PPU {
         windowPixelsDrawn++;
       } else if (bgEnabled) {
         while (fifo.length <= 8) {
-          const fetchDot = 80 + fetcherX * 8;
-          let scxFetch = scxEff;
-          let scyFetch = scyEff;
-          for (let i = this.scxWrites.length - 1; i >= 0; i--) {
-            const e = this.scxWrites[i];
-            if (e.ly !== this.ly) continue;
-            if (e.dot <= fetchDot) { scxFetch = e.val; break; }
-          }
-          for (let i = this.scyWrites.length - 1; i >= 0; i--) {
-            const e = this.scyWrites[i];
-            if (e.ly !== this.ly) continue;
-            if (e.dot <= fetchDot) { scyFetch = e.val; break; }
-          }
-          const scxHigh = scxFetch & 0xF8;
-          const mapY = (scyFetch + ly) & 0xff;
-          const tileCol = (((scxHigh >> 3) + fetcherX) & 31);
+          const mapY = (scyEff + ly) & 0xff;
+          const tileCol = fetcherX & 31;
           const mapRow = (mapY >> 3) & 31;
           const mapAddr = bgMapBase + mapRow * 32 + tileCol;
           const mapOffset = mapAddr - 0x8000;
@@ -2083,8 +2110,7 @@ export class PPU {
               fifoPri.push(pri);
             }
           }
-          fetcherX++;
-          if (fetcherX > 40) break;
+          fetcherX = (fetcherX + 1) & 31;
           if (fifo.length > 16) break;
         }
 
@@ -2099,7 +2125,7 @@ export class PPU {
           }
           if (fifo.length <= 8) {
             const mapY = (scyEff + ly) & 0xff;
-            const tileCol = (((scxHighLatch >> 3) + fetcherX) & 31);
+            const tileCol = fetcherX & 31;
             const mapRow = (mapY >> 3) & 31;
             const mapAddr = bgMapBase + mapRow * 32 + tileCol;
             const mapOffset = mapAddr - 0x8000;
@@ -2123,7 +2149,7 @@ export class PPU {
                 fifoPri.push(pri);
               }
             }
-            fetcherX++;
+            fetcherX = (fetcherX + 1) & 31;
           }
         }
 
@@ -2175,7 +2201,6 @@ export class PPU {
         }
       }
 
-      // CGB priority handling
       let r = 0, g = 0, b = 0;
       if (isCgb) {
         const hasSprite = spriteColorIdx !== null;
@@ -2184,7 +2209,6 @@ export class PPU {
         let finalUseSprite = false;
         if (hasSprite) {
           if (!lcdc0) {
-            // Master Priority off -> OBJ always on top
             finalUseSprite = true;
           } else {
             if (bgHasPri) {
@@ -2208,7 +2232,6 @@ export class PPU {
             const c = this.cgbColor(pal, bgPalIdx & 0x07, bgColorIdx & 3);
             r = c.r; g = c.g; b = c.b;
           } else {
-            // BG disabled but CGB still shows BG color 0? Use palette 0 color 0 white default
             const pal = bgPalLut ? bgPalLut[x] : this.bgPalette;
             const c = this.cgbColor(pal, 0, 0);
             r = c.r; g = c.g; b = c.b;
@@ -2252,14 +2275,10 @@ export class PPU {
     }
 
     if (windowPixelsDrawn > 0) {
-      // Increment for next line where window visible — only increments when window visible
       this.winLineCounter = (this.winLineCounter + 1) & 0xFF;
-      if (this.winLineCounter === 0xFF) this.winLineCounter = 0; // wrap guard, though 0xFF is reserved for no-window-yet
+      if (this.winLineCounter === 0xFF) this.winLineCounter = 0;
     }
   }
-
-
-
 
   private cgbColor(paletteBytes: Uint8Array, palIdx: number, colorIdx: number): {r:number,g:number,b:number} {
     const base = palIdx*8 + colorIdx*2;
