@@ -176,10 +176,12 @@ export class APU {
   }
 
   private isLengthClockNext(): boolean {
-    // SameBoy: extra length clock when DIV-divider LSB is 1
+    // SameBoy: extra length clock when DIV-divider LSB is 1, but not during skip window
+    if (this.skipDivEvent !== 0 || this.divSkip) return false;
     return (this.divDivider & 1) === 1;
   }
   private isEnvelopeClockNext(): boolean {
+    if (this.skipDivEvent !== 0 || this.divSkip) return false;
     return (this.divDivider & 7) === 7;
   }
 
