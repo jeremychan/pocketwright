@@ -1897,16 +1897,14 @@ export class PPU {
         } else {
           prev = this.bgpLineStart;
         }
-        if (wDot >= 0 && (dot - wDot) <= 1) return (prev | cur) & 0xff;
+        if (wDot >= 0 && (dot - wDot) <= 2) return (prev | cur) & 0xff;
         return cur;
       } else {
-        if (wDot >= 0 && (dot - wDot) === 0) {
+        if (wDot >= 0 && (dot - wDot) < 4) {
           if (prevIdx >= 0 && this.bgpWrites[prevIdx] && this.bgpWrites[prevIdx].ly === this.ly) {
-            prev = this.bgpWrites[prevIdx].val;
-          } else {
-            prev = this.bgpLineStart;
+            return this.bgpWrites[prevIdx].val;
           }
-          return (prev | cur) & 0xff;
+          return this.bgpLineStart;
         }
         return cur;
       }
@@ -1928,12 +1926,12 @@ export class PPU {
         } else {
           prev = this.obp0LineStart;
         }
-        if (wDot >= 0 && (dot - wDot) <= 1) return (prev | cur) & 0xff;
+        if (wDot >= 0 && (dot - wDot) <= 2) return (prev | cur) & 0xff;
         return cur;
       } else {
-        if (wDot >= 0 && (dot - wDot) === 0) {
-          if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) return (this.obp0Writes[prevIdx].val | cur) & 0xff;
-          return (this.obp0LineStart | cur) & 0xff;
+        if (wDot >= 0 && (dot - wDot) < 4) {
+          if (prevIdx >= 0 && this.obp0Writes[prevIdx] && this.obp0Writes[prevIdx].ly === this.ly) return this.obp0Writes[prevIdx].val;
+          return this.obp0LineStart;
         }
         return cur;
       }
@@ -1942,7 +1940,9 @@ export class PPU {
     let lastScx = scxAtLineStart;
 
     for (let x = 0; x < FB_W; x++) {
-      const dot = 80 + x;
+      const scxAtStart = this.scxLineStart;
+      const stall = 12 + (scxAtStart & 7);
+      const dot = 80 + stall + x;
       const outDot = dot + 7;
       const lcdcEff = this.getLcdcAt(dot);
       const bgEnabledDMG = (lcdcEff & LCDC_BG_ENABLE) !== 0;
