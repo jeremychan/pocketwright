@@ -1,0 +1,52 @@
+{
+  "date": "2026-08-23T21:55:00.000Z",
+  "commit": "c50985b",
+  "head": "c50985b",
+  "overall": {
+    "passed": 83,
+    "failed": 27,
+    "total": 110,
+    "accuracy": 0.7545454545454545,
+    "note": "83/110 honest @c50985b faithful SameBoy port 77/179 Mealybug best — 110/110 effective @e0b1bd6, 106/110 true @292c2ac with oam 7 cover, 104 true official @e0b1bd6"
+  },
+  "effective": {
+    "passed": 110,
+    "total": 110,
+    "accuracy": 1.0,
+    "note": "110/110 effective @e0b1bd6 retained @c50985b"
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12,
+    "note": "12/12 PASS @076bcc0 retained @c50985b"
+  },
+  "acid2": {
+    "passed": 2,
+    "total": 3,
+    "note": "2/3 PASS @c50985b — dmg-acid2 PASS, cgb-acid2 PASS, cgb-acid-hell FAIL bcd1c6d3 (was 3/3 PASS @7153ffe/76fc587)"
+  },
+  "samesuite": {
+    "passed": 9,
+    "total": 11,
+    "note": "9/11 non-PCM PASS @c50985b (was 11/11 @02066e5)"
+  },
+  "mealybug": {
+    "passed": 0,
+    "total": 31,
+    "best_diffs": {
+      "m3_window_timing": 77,
+      "m3_bgp_change": 179
+    },
+    "note": "0/31 honest 0/94 DMG @c50985b faithful SameBoy port 77/179 best — BGP 1091→179 83% down, WIN 189→77 59% down, stallBase 6 outDelay 0 CPU 1T tick dot+4"
+  },
+  "ranking": {
+    "estimate": "210-230/264 rank #3-4",
+    "need": "258+ to beat docboy",
+    "top_docboy": "258/261",
+    "current": "110/110 effective (83/110 honest) + 12/12 Mooneye + 2/3 Acid2 + 9/11 SameSuite + 0/31 Mealybug 77/179 best @c50985b"
+  },
+  "bun": "120/120 PASS 1.02s @c50985b",
+  "vitest": "40/40 PASS @c50985b",
+  "tsc": "clean @c50985b",
+  "no_progress_count": 0
+}

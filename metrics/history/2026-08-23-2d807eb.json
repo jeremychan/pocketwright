@@ -1,0 +1,42 @@
+{
+  "date": "2026-08-23T20:15:00.000Z",
+  "commit": "2d807eb",
+  "prev_commit": "bd7b0ec",
+  "model": "BOTH",
+  "blargg": {
+    "passed": 110,
+    "total": 110,
+    "note": "110/110 effective @e0b1bd6 retained @2d807eb — CPU 1T tick @6bb63c0, true FIFO best stallBase 6 outDelay 0 BGP 1091→179 WIN 189→77"
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12
+  },
+  "acid2": {
+    "passed": 3,
+    "total": 3,
+    "note": "3/3 PASS retained @2d807eb"
+  },
+  "samesuite": {
+    "passed": 11,
+    "total": 11,
+    "note": "11/11 PASS @02066e5 retained @2d807eb"
+  },
+  "mealybug": {
+    "passed": 0,
+    "total": 31,
+    "best_diffs": {
+      "m3_window_timing": 77,
+      "m3_bgp_change": 179
+    },
+    "note": "0/31 honest @2d807eb true FIFO best outDelay 0 stallBase 6 BGP 1091→179 WIN 189→77 — brute stallBase 0..12 outDelay 0..8 best stall 6 od 0"
+  },
+  "overall": {
+    "passed": 136,
+    "total": 167,
+    "note": "136/167 @2d807eb 77/179 Mealybug best"
+  },
+  "bun": "120/120 PASS 1.78s @2d807eb after CPU 1T tick",
+  "vitest": "40/40 PASS",
+  "tsc": "clean"
+}

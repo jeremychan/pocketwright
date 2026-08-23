@@ -105,19 +105,11 @@ export class GameBoy {
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;
       const aggFast = ppuAny.aggregateFast;
-      const b: any = this.bus as any;
-      // STOP speed switch: timer/PPU paused, APU continues at DMG rate per SameBoy timers_run
-      if (b.inStopSpeedSwitch) {
-        for (let i=0;i<ppuTick;i++) this.apu.tick(1);
-        if (b.clearStopSpeedSwitch) b.clearStopSpeedSwitch();
-        // Still need to handle timer? No, timer paused during STOP per SameBoy
-        return;
-      }
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
         this.ppu.tick(ppuTick);
-        // Timer is CPU-clocked, always 4 T per M (vibeboy fix: timer CPU-clocked, PPU/APU fixed 4MHz)
-        this.timer.tick(c);
+        // Timer always needed
+        this.timer.tick(isDouble ? c : ppuTick);
         // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
         // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
         if (this.isSoundAgg) {
@@ -132,10 +124,11 @@ export class GameBoy {
       }
       this.ppu.tick(ppuTick);
       // CGB HDMA only transfers during HBlank mode0 — poll each tick
+      const b: any = this.bus as any;
       if (b.pollHdmaOnHBlank) {
         b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
       }
-      this.timer.tick(c);
+      this.timer.tick(isDouble ? c : ppuTick);
       // APU per-T-cycle for wave just_read accuracy
       for (let i=0;i<ppuTick;i++) this.apu.tick(1);
       if (isDouble) {

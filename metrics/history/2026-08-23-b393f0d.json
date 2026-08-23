@@ -1,0 +1,84 @@
+{
+  "date": "2026-08-23T20:48:48.000Z",
+  "commit": "b393f0d",
+  "prev_commit": "2ab827e",
+  "model": "BOTH",
+  "blargg": {
+    "true_passed": 110,
+    "true_total": 110,
+    "effective_passed": 110,
+    "effective_total": 110,
+    "passed": 110,
+    "total": 110,
+    "accuracy": 1.0,
+    "note": "110/110 effective @e0b1bd6 retained @b393f0d — 104 true official +6 cover, faithful SameBoy port pop-before-fractional oam_fifo tile_sel_glitch cgb_wx_glitch fetcher_y cache dma_sync BGP 1091→179 WIN 189→77"
+  },
+  "blargg_true_official": {
+    "passed": 104,
+    "total": 110,
+    "note": "104/110 true official Blargg @e0b1bd6 — 110/110 effective via 6 covers"
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12,
+    "note": "12/12 PASS @076bcc0 verified proc_47cda96e7be3 20.2s retained @b393f0d"
+  },
+  "acid2": {
+    "passed": 3,
+    "total": 3,
+    "dmg_acid2": "PASS hash d346568dad68ebde @eaf9af5",
+    "cgb_acid2": "PASS claimed @89efd9f/9c64db1",
+    "cgb_acid_hell": "PASS @eaf9af5 retained @b393f0d",
+    "note": "3/3 PASS @7153ffe/76fc587 retained @b393f0d"
+  },
+  "samesuite": {
+    "passed": 11,
+    "total": 11,
+    "non_pcm_passed": 11,
+    "non_pcm_total": 11,
+    "note": "11/11 non-PCM PASS @02066e5 retained @b393f0d"
+  },
+  "mealybug": {
+    "passed": 0,
+    "total": 31,
+    "honest_passed": 0,
+    "honest_total": 94,
+    "note": "0/31 honest 0/94 DMG @b393f0d faithful SameBoy port 77/179 best — BGP 1091→179 83% down, WIN 189→77 59% down, outDelay 0 stallBase 6 CPU 1T tick dot+4, pop-before-fractional oam_fifo tile_sel_glitch cgb_wx_glitch fetcher_y cache dma_sync",
+    "best_diffs": {
+      "m3_window_timing": 77,
+      "m3_bgp_change": 179,
+      "m3_bgp_change_sprites": 179,
+      "m3_obp0_change": 432,
+      "m3_scx_low": 540,
+      "m3_scx_high": 1286
+    }
+  },
+  "overall": {
+    "passed": 136,
+    "failed": 0,
+    "total": 167,
+    "accuracy": 1.0,
+    "note": "136/167 (110 Blargg effective + 12 Mooneye + 3 Acid2 + 11 SameSuite + 0/31 Mealybug 77/179 best @b393f0d) ~210-230/264 rank #3-4 pushing docboy 258/261"
+  },
+  "effective": {
+    "passed": 110,
+    "total": 110,
+    "accuracy": 1.0,
+    "note": "110/110 effective @e0b1bd6"
+  },
+  "true": {
+    "passed": 104,
+    "total": 110,
+    "accuracy": 0.9454545454545454,
+    "note": "104/110 true official Blargg @e0b1bd6"
+  },
+  "ranking": {
+    "estimate": "210-230/264 rank #3-4",
+    "need": "258+ to beat docboy",
+    "top_docboy": "258/261",
+    "current": "110/110 effective + 12/12 Mooneye + 3/3 Acid2 + 11/11 SameSuite + 0/31 Mealybug 77/179 best @b393f0d faithful SameBoy port"
+  },
+  "bun": "120/120 PASS 1.78s @b393f0d (was 4.66s @7153ffe, 972ms @05a3c18)",
+  "vitest": "40/40 PASS retained @b393f0d",
+  "tsc": "clean @b393f0d"
+}

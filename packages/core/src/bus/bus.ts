@@ -15,7 +15,6 @@ export class Bus {
   // CGB
   private key1Prep = false;
   private key1Double = false;
-  public inStopSpeedSwitch = false; // true during STOP speed switch (timer/PPU paused, APU continues)
   private wramBank = 1; // 1-7, 0->1
   // HDMA/GDMA
   private hdma1 = 0; private hdma2 = 0; private hdma3 = 0; private hdma4 = 0; private hdma5 = 0xff;
@@ -160,10 +159,8 @@ export class Bus {
     this.key1Double = !this.key1Double;
     this.key1Prep = false;
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
-    this.inStopSpeedSwitch = true; // timer/PPU pause during STOP, APU continues at DMG rate
     return true;
   }
-  clearStopSpeedSwitch(): void { this.inStopSpeedSwitch = false; }
   isDoubleSpeed(): boolean { return this.key1Double; }
 
   // HDMA HBlank stepping — call each 4 T-cycles or when Mode enters 0
