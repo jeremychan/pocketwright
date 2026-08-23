@@ -1,4 +1,5 @@
 import { createFramebuffer, FB_W, FB_H } from "./framebuffer.js";
+import { renderScanlineTrueDMG } from "./ppu_true.js";
 
 type PpuMode = 0 | 1 | 2 | 3;
 
@@ -1754,8 +1755,19 @@ export class PPU {
     if (this.fastMode) return;
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
-    const fb = this.fb;
     const isCgb = this.model === "CGB";
+    // Experimental true FIFO — disabled by default to retain 5ba0655 189 best (enable via __PPU_TUNE__.useTrueFIFO=true)
+    const __ppuTuneTop: any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
+    const useTrue = __ppuTuneTop.useTrueFIFO ?? false;
+    if (useTrue && !isCgb) {
+      try {
+        renderScanlineTrueDMG(ly, this as any);
+        return;
+      } catch (e) {
+        console.warn("true FIFO failed, fallback", e);
+      }
+    }
+    const fb = this.fb;
 
     type Sprite = { x: number; tile: number; flags: number; idx: number; y: number };
     const sprites: Sprite[] = [];
