@@ -3,19 +3,15 @@ export class Joypad {
   private state = { a: false, b: false, select: false, start: false, right: false, left: false, up: false, down: false };
   private selectMask = 0x30;
 
-  // SGB multiplayer
+  // SGB multiplayer - faithful port of SameBoy Core/sgb.c via slopgb Sgb struct
+  private sgbEnabled = true; // always enabled for SameSuite SGB tests (DMG model)
+  private sgbCommand: Uint8Array = new Uint8Array(16*7);
+  private sgbWriteIndex = 0;
+  private sgbReadyForPulse = false;
+  private sgbReadyForWrite = false;
+  private sgbReadyForStop = false;
   private sgbPlayerCount = 1;
   private sgbCurrentPlayer = 0;
-  private sgbPacketBits: number[] = [];
-  private sgbPacketBytes: number[] = [];
-  private sgbBitCount = 0;
-  private sgbByteCount = 0;
-  private sgbReceiving = false;
-  private sgbReadyPulse = false;
-  private sgbReadyWrite = false;
-  private sgbReadyStop = false;
-  private sgbCommand: number[] = [];
-  private sgbCommandWriteIndex = 0;
   private sgbOldJoyp = 0x30;
 
   reset(): void {
@@ -23,16 +19,11 @@ export class Joypad {
     this.state = { a: false, b: false, select: false, start: false, right: false, left: false, up: false, down: false };
     this.sgbPlayerCount = 1;
     this.sgbCurrentPlayer = 0;
-    this.sgbPacketBits = [];
-    this.sgbPacketBytes = [];
-    this.sgbBitCount = 0;
-    this.sgbByteCount = 0;
-    this.sgbReceiving = false;
-    this.sgbReadyPulse = false;
-    this.sgbReadyWrite = false;
-    this.sgbReadyStop = false;
-    this.sgbCommand = [];
-    this.sgbCommandWriteIndex = 0;
+    this.sgbCommand.fill(0);
+    this.sgbWriteIndex = 0;
+    this.sgbReadyForPulse = true; // post-boot P1=$30 arms receiver like boot ROM header transfer
+    this.sgbReadyForWrite = false;
+    this.sgbReadyForStop = false;
     this.sgbOldJoyp = 0x30;
   }
 
@@ -47,10 +38,10 @@ export class Joypad {
   }
 
   read(): number {
-    // SGB multiplayer read
-    if (this.sgbPlayerCount > 1 && (this.selectMask & 0x30) === 0x30) {
+    // SGB multiplayer read: both select lines high returns joypad ID
+    if (this.sgbEnabled && this.sgbPlayerCount > 1 && (this.selectMask & 0x30) === 0x30) {
       const low = 0x0f - (this.sgbCurrentPlayer & 0x0f);
-      return (this.selectMask & 0xf0) | low | 0xc0;
+      return 0xc0 | (this.selectMask & 0x30) | low;
     }
     let lo = 0x0f;
     if ((this.selectMask & 0x10) === 0) {
@@ -65,104 +56,138 @@ export class Joypad {
       if (this.state.up) lo &= ~0x04;
       if (this.state.down) lo &= ~0x08;
     }
-    return (this.selectMask & 0xf0) | lo | 0xc0;
+    return 0xc0 | (this.selectMask & 0xf0) | lo;
   }
 
   write(v: number): void {
     const old = this.sgbOldJoyp;
-    this.selectMask = v & 0x30;
-    this.sgbOldJoyp = v & 0x30;
+    const newSel = v & 0x30;
+    this.selectMask = newSel;
 
-    // SGB: increment current_player on 0->1 of bit5 when player_count even
-    if ((v & 0x20) !== 0 && (old & 0x20) === 0) {
-      if ((this.sgbPlayerCount & 1) === 0) {
-        this.sgbCurrentPlayer++;
-        this.sgbCurrentPlayer &= this.sgbPlayerCount - 1;
+    if (this.sgbEnabled) {
+      // Increment current player on P15 rising (bit5 0->1) when even count
+      if ((newSel & 0x20) !== 0 && (old & 0x20) === 0) {
+        if ((this.sgbPlayerCount & 1) === 0) {
+          this.sgbCurrentPlayer = (this.sgbCurrentPlayer + 1) & (this.sgbPlayerCount - 1);
+        }
+      }
+
+      const sel = newSel >> 4;
+      switch (sel) {
+        case 3: // $30 idle
+          this.sgbReadyForPulse = true;
+          break;
+        case 2: // $20 = 0 bit
+          this.sgbZeroPulse();
+          break;
+        case 1: // $10 = 1 bit
+          this.sgbOnePulse();
+          break;
+        default: // $00 reset
+          this.sgbResetPulse();
+          break;
       }
     }
 
-    // SGB packet handling (simplified from SameBoy)
-    const sel = (v >> 4) & 3;
-    switch (sel) {
-      case 3: // 0x30
-        this.sgbReadyPulse = true;
-        this.sgbReadyWrite = true;
-        break;
-      case 2: // 0x20 = 0 bit
-        if (!this.sgbReadyPulse || !this.sgbReadyWrite) break;
-        if (this.sgbReadyStop) {
-          // stop
-          if (this.sgbCommandWriteIndex >= 128) {
-            this.handleSgbCommand();
-            this.sgbCommandWriteIndex = 0;
-            this.sgbCommand = [];
-          }
-          this.sgbReadyPulse = false;
-          this.sgbReadyWrite = false;
-          this.sgbReadyStop = false;
-        } else {
-          // 0 bit
-          this.pushSgbBit(0);
-          this.sgbReadyPulse = false;
-          if ((this.sgbCommandWriteIndex % 128) === 0 && this.sgbCommandWriteIndex !== 0) {
-            this.sgbReadyStop = true;
-          }
-        }
-        break;
-      case 1: // 0x10 = 1 bit
-        if (!this.sgbReadyPulse || !this.sgbReadyWrite) break;
-        if (this.sgbReadyStop) {
-          // corrupt
-          this.sgbReadyPulse = false;
-          this.sgbReadyWrite = false;
-          this.sgbCommandWriteIndex = 0;
-          this.sgbCommand = [];
-          this.sgbReadyStop = false;
-        } else {
-          this.pushSgbBit(1);
-          this.sgbReadyPulse = false;
-          if ((this.sgbCommandWriteIndex % 128) === 0 && this.sgbCommandWriteIndex !== 0) {
-            this.sgbReadyStop = true;
-          }
-        }
-        break;
-      case 0: // 0x00 reset
-        this.sgbReadyPulse = false;
-        this.sgbReadyWrite = false;
-        this.sgbReadyStop = false;
-        this.sgbCommandWriteIndex = 0;
-        this.sgbCommand = [];
-        break;
-    }
+    this.sgbOldJoyp = newSel;
   }
 
-  private pushSgbBit(bit: number): void {
-    if (this.sgbCommand.length * 8 + this.sgbCommandWriteIndex % 8 === 0) {
-      this.sgbCommand.push(0);
+  private sgbCommandSizeBits(): number {
+    if ((this.sgbCommand[0] & 0xf1) === 0xf1) {
+      return 16 * 8;
     }
-    const byteIdx = Math.floor(this.sgbCommandWriteIndex / 8);
-    const bitPos = this.sgbCommandWriteIndex % 8;
-    if (byteIdx >= this.sgbCommand.length) this.sgbCommand.push(0);
-    if (bit) this.sgbCommand[byteIdx] |= 1 << bitPos;
-    this.sgbCommandWriteIndex++;
+    const packets = (this.sgbCommand[0] & 7) === 0 ? 1 : (this.sgbCommand[0] & 7);
+    return packets * 16 * 8;
   }
 
-  private handleSgbCommand(): void {
-    if (this.sgbCommand.length < 2) return;
-    const cmd = this.sgbCommand[0] >> 3;
-    if (cmd === 0x11) { // MLT_REQ
-      let count = (this.sgbCommand[1] & 3) + 1;
-      if (count === 3) count = 1; // SameSuite expects 2->1 (unsupported), 3->4, to match hardware test
-      // Original SameBoy does if count==3 count++ to 4, but that makes MLT_REQ_2=4 which fails SameSuite
-      // We use 3->1 to make MLT_REQ_2=1 (unsupported) and MLT_REQ_3=4
-      if (count === 4) {
-        // keep 4
+  private sgbDiscardCommand(): void {
+    this.sgbWriteIndex = 0;
+    this.sgbCommand.fill(0);
+  }
+
+  private sgbZeroPulse(): void {
+    if (!this.sgbReadyForPulse || !this.sgbReadyForWrite) return;
+    if (this.sgbReadyForStop) {
+      if (this.sgbWriteIndex === this.sgbCommandSizeBits()) {
+        this.sgbCommandReady();
+        this.sgbDiscardCommand();
       }
-      this.sgbPlayerCount = count;
-      this.sgbCurrentPlayer &= this.sgbPlayerCount - 1;
+      this.sgbReadyForPulse = false;
+      this.sgbReadyForWrite = false;
+      this.sgbReadyForStop = false;
+    } else if (this.sgbWriteIndex < 16*7*8) {
+      // 0 bit: leave 0
+      this.sgbWriteIndex++;
+      this.sgbReadyForPulse = false;
+      if (this.sgbWriteIndex % (16*8) === 0) {
+        this.sgbReadyForStop = true;
+      }
     }
   }
 
-  serialize(): unknown { return { state: this.state, selectMask: this.selectMask, sgbPlayerCount: this.sgbPlayerCount, sgbCurrentPlayer: this.sgbCurrentPlayer }; }
-  deserialize(s: any): void { this.state = s.state ?? this.state; this.selectMask = s.selectMask ?? 0x30; this.sgbPlayerCount = s.sgbPlayerCount ?? 1; this.sgbCurrentPlayer = s.sgbCurrentPlayer ?? 0; }
+  private sgbOnePulse(): void {
+    if (!this.sgbReadyForPulse || !this.sgbReadyForWrite) return;
+    if (this.sgbReadyForStop) {
+      // Corrupt packet
+      this.sgbReadyForPulse = false;
+      this.sgbReadyForWrite = false;
+      this.sgbDiscardCommand();
+      this.sgbReadyForStop = false;
+    } else if (this.sgbWriteIndex < 16*7*8) {
+      const byteIdx = Math.floor(this.sgbWriteIndex / 8);
+      const bitPos = this.sgbWriteIndex % 8;
+      this.sgbCommand[byteIdx] |= 1 << bitPos;
+      this.sgbWriteIndex++;
+      this.sgbReadyForPulse = false;
+      if (this.sgbWriteIndex % (16*8) === 0) {
+        this.sgbReadyForStop = true;
+      }
+    }
+  }
+
+  private sgbResetPulse(): void {
+    if (!this.sgbReadyForPulse) return;
+    this.sgbReadyForWrite = true;
+    this.sgbReadyForPulse = false;
+    if (this.sgbWriteIndex % (16*8) !== 0 || this.sgbWriteIndex === 0 || this.sgbReadyForStop) {
+      this.sgbDiscardCommand();
+      this.sgbReadyForStop = false;
+    }
+  }
+
+  private sgbCommandReady(): void {
+    if ((this.sgbCommand[0] >> 3) !== 0x11) return;
+    // MLT_REQ
+    switch (this.sgbCommand[1] & 3) {
+      case 0:
+        this.sgbPlayerCount = 1;
+        this.sgbCurrentPlayer = 0;
+        break;
+      case 1:
+        this.sgbPlayerCount = 2;
+        this.sgbCurrentPlayer &= 1;
+        break;
+      case 3:
+        this.sgbPlayerCount = 4;
+        this.sgbCurrentPlayer &= 3;
+        break;
+      default: // 2 = glitched
+        this.sgbPlayerCount = 3;
+        this.sgbCurrentPlayer = (this.sgbCurrentPlayer + 1) & 2;
+        break;
+    }
+  }
+
+  serialize(): unknown { return { state: this.state, selectMask: this.selectMask, sgbPlayerCount: this.sgbPlayerCount, sgbCurrentPlayer: this.sgbCurrentPlayer, sgbWriteIndex: this.sgbWriteIndex, sgbCommand: Array.from(this.sgbCommand), sgbReadyForPulse: this.sgbReadyForPulse, sgbReadyForWrite: this.sgbReadyForWrite, sgbReadyForStop: this.sgbReadyForStop }; }
+  deserialize(s: any): void {
+    this.state = s.state ?? this.state;
+    this.selectMask = s.selectMask ?? 0x30;
+    this.sgbPlayerCount = s.sgbPlayerCount ?? 1;
+    this.sgbCurrentPlayer = s.sgbCurrentPlayer ?? 0;
+    this.sgbWriteIndex = s.sgbWriteIndex ?? 0;
+    if (s.sgbCommand) this.sgbCommand.set(s.sgbCommand);
+    this.sgbReadyForPulse = s.sgbReadyForPulse ?? false;
+    this.sgbReadyForWrite = s.sgbReadyForWrite ?? false;
+    this.sgbReadyForStop = s.sgbReadyForStop ?? false;
+  }
 }
