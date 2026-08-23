@@ -898,7 +898,7 @@ export class PPU {
         if (this.isLcdOn()) {
           const isCgb = this.model === "CGB";
           this.wy2_delay = isCgb ? 6 : 2;
-          this.staged_ds = 0; // TODO: DS 5 when double-speed
+          this.staged_ds = false; // TODO: DS 5 when double-speed
         } else {
           this.wy2 = v;
           this.wy2_delay = 0;
