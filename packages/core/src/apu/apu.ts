@@ -176,13 +176,11 @@ export class APU {
   }
 
   private isLengthClockNext(): boolean {
-    // SameBoy: extra length clock when DIV-divider LSB is 1, but during divSkip window
-    // the divider and sequencer disagree — firstHalf tracks the divider phase.
-    // dingbat: firstHalf is a property of the divider, not sequencer stage, while divSkip pending.
-    return this.firstHalf;
+    // SameBoy: extra length clock when DIV-divider LSB is 1
+    return (this.divDivider & 1) === 1;
   }
   private isEnvelopeClockNext(): boolean {
-    return this.frameSeqStep === 6;
+    return (this.divDivider & 7) === 7;
   }
 
   tick(cycles: number): void {
@@ -210,15 +208,13 @@ export class APU {
   }
 
   public clockDivApu(): void {
-    // SameBoy GB_apu_init + GB_apu_div_event + dingbat div_write_trigger_10
-    // Power-on with DIV tap high: skip_div_event=SKIP, div_divider=1, divSkip=true, firstHalf=true
-    // First event: divSkip true -> firstHalf=false? No, dingbat says gate true during skip.
-    // Actually SameBoy: first event SKIP returns immediately, no FS, no div inc, keep div_divider=1
-    // Second event SKIPPED: no div inc, but DO FS, then clear skip.
-    // dingbat adds: first_half = div_skip initially, cleared on first FS tick (skip), gate true during skip.
+    // SameBoy + dingbat div_write_trigger_10
+    // Power-on with DIV high: skip=SKIP(1), divDivider=1, divSkip=true, firstHalf=true
+    // First event: divSkip true -> clear divSkip, keep firstHalf true, skip 1->2, return (no FS)
+    // Second event: skip 2->0, no divider inc, do FS tick, then firstHalf=false
     if (this.divSkip) {
       this.divSkip = false;
-      this.firstHalf = true; // keep true during first skip
+      this.firstHalf = true;
       if (this.skipDivEvent === 1) this.skipDivEvent = 2;
       return;
     }
@@ -228,50 +224,41 @@ export class APU {
       this.firstHalf = true;
       return;
     }
-    let doTick = true;
     if (this.skipDivEvent === 2) {
       this.skipDivEvent = 0;
-      // do NOT increment divDivider on this event
-      // will tick FS below and then clear firstHalf
     } else {
       this.divDivider = (this.divDivider + 1) & 0xFF;
     }
-    if (doTick) {
-      this.tickFrameSequencer();
-      if (this.skipDivEvent === 0 && this.divSkip === false) {
-        // just consumed SKIPPED event, clear extra length gate
-        // Actually after SKIPPED tick, firstHalf should be false (next length WILL clock)
-        // But tickFrameSequencer already set it from stage; force false to match dingbat
-        if (this.divDivider === 1) {
-          // second event case: divDivider still 1, but stage advanced 7->0, firstHalf would be true (7 odd? 7&1=1 false)
-          // Need to ensure firstHalf false after skip consumed
-          this.firstHalf = false;
-        }
-      }
+    this.tickFrameSequencer();
+    if (this.divDivider === 1 && this.skipDivEvent === 0) {
+      // After consuming SKIPPED, ensure firstHalf false for next length clock
+      this.firstHalf = false;
     }
   }
 
   public tickFrameSequencerPublic(): void { this.clockDivApu(); }
 
+  public clockDivApuSecondary(): void {
+    // SameBoy GB_apu_div_secondary_event — envelope retrigger when countdown==0
+    // For div_write_trigger tests, secondary event may tick envelope
+    // Simplified: if envelope timer 0, reload from NRx2
+    for (const ch of [this.ch1, this.ch2, this.ch4 as any]) {
+      if ((ch as any).envTimer === 0 && ch.enabled) {
+        const envPeriod = (ch as any).envPeriod;
+        if (envPeriod !== 0) {
+          (ch as any).envTimer = envPeriod;
+        }
+      }
+    }
+  }
+
   private tickFrameSequencer(): void {
-    // FS starts at 7, first tick goes to 0
-    // Normally firstHalf = (old_stage &1)==0, but during divSkip it stays true
-    const oldStage = this.frameSeqStep;
-    if (!this.divSkip && this.skipDivEvent === 0) {
-      this.firstHalf = (oldStage & 1) === 0;
-    }
-    this.frameSeqStep = (oldStage + 1) & 7;
-    const step = this.frameSeqStep;
-    // Length is clocked based on divider LSB per SameBoy (div_divider &1)==1, not just stage even
-    // This matters during skip when divider and sequencer disagree (dingbat)
+    // SameBoy: divider drives FS
+    // Update frame seq step for compatibility (still used for envelope-next check)
+    this.frameSeqStep = (this.frameSeqStep + 1) & 7;
     if ((this.divDivider & 1) === 1) this.clockLength();
-    else if (step % 2 === 0) {
-      // fallback for normal operation when divider and stage agree, but use divider primarily
-      // To avoid double-clocking, only use stage when divider LSB check already handled?
-      // For now, keep both but ensure at least one clocks when needed
-    }
-    if (step === 2 || step === 6) this.clockSweep();
-    if (step === 6) this.clockEnvelope();
+    if ((this.divDivider & 3) === 3) this.clockSweep();
+    if ((this.divDivider & 7) === 7) this.clockEnvelope();
   }
 
   private clockLength(): void {
@@ -747,14 +734,12 @@ export class APU {
           this.masterEnable = true;
           this.frameSeqStep = 7; this.frameSeqCycles = 0;
           // SameBoy APU glitch: if DIV bit4 (or 5 in double speed) high at power-on, first DIV/APU event skipped and divDivider=1
-          // dingbat: div_skip = ((tdiv>>tap)&1), first_half = div_skip, sequencer reset so next step 0
-          // But for div_write_trigger_10, extra length should NOT happen immediately — try firstHalf=false to avoid stale extra.
-          // We tried true and it still fails, so try false variant to see if test passes.
+          // dingbat: div_skip = ((tdiv>>tap)&1), first_half = div_skip
           if (this._pendingDivBitHigh) {
             this.divDivider = 1;
-            this.skipDivEvent = 1;
+            this.skipDivEvent = 1; // SKIP
             this.divSkip = true;
-            this.firstHalf = true; // dingbat: first_half = div_skip = true initially, cleared on first tick
+            this.firstHalf = true;
           } else {
             this.divDivider = 0;
             this.skipDivEvent = 0;
@@ -772,6 +757,7 @@ export class APU {
   private triggerPulse1(newLenEn?: boolean): boolean {
     const ch = this.ch1;
     const wasZero = ch.lengthCtr === 0;
+    const wasActive = ch.enabled;
     if (wasZero) ch.lengthCtr = 64;
     let alreadyClocked = false;
     if (wasZero && newLenEn && this.isLengthClockNext()) {
@@ -788,11 +774,31 @@ export class APU {
     ch.envTimer = this.isEnvelopeClockNext() ? envPeriod + 1 : envPeriod;
     ch.volume = ch.envVol;
     ch.shadowFreq = ch.freq;
+    // SameBoy sweep trigger handling
+    this.shadow_sweep_sample_length = 0;
+    this.channel1_completed_addend = 0;
+    this.square_sweep_instant_calculation_done = false;
+    if ((this.regs[0x10] & 0x07) !== 0) {
+      this.square_sweep_calculate_countdown = this.regs[0x10] & 0x07;
+      // Reload timer 2 + (lf_div ^ !double_speed ?1:0) + (was_active?0:1)
+      const base = (this.lfDiv ^ (this._isDoubleSpeed ? 0 : 1)) ? 3 : 2;
+      this.square_sweep_calculate_countdown_reload_timer = base + (wasActive ? 0 : 1);
+      if (this.duringDivWrite && !this._isDoubleSpeed) {
+        this.square_sweep_calculate_countdown_reload_timer = 1;
+      }
+      this.unshifted_sweep = false;
+      this.sweep_length_addend = ch.freq >> (this.regs[0x10] & 7);
+    } else {
+      this.sweep_length_addend = 0;
+      this.square_sweep_calculate_countdown = 0;
+      this.square_sweep_calculate_countdown_reload_timer = 0;
+    }
+    this.channel_1_restart_hold = 2 - this.lfDiv + (this.model === 'CGB' ? 2 : 0);
     ch.sweepTimer = ch.sweepPeriod === 0 ? 8 : ch.sweepPeriod;
     ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
     ch.sweepAddend = 0;
     ch.completedAddend = 0;
-    ch.restartHold = 0;
+    ch.restartHold = this.channel_1_restart_hold;
     ch.calcCount = 0;
     if (ch.sweepPeriod === 0 && ch.sweepShift === 0 && ch.freq === 1023) ch.deferDisable = 17;
     else ch.deferDisable = 0;

@@ -157,25 +157,14 @@ export class Joypad {
 
   private sgbCommandReady(): void {
     if ((this.sgbCommand[0] >> 3) !== 0x11) return;
-    // MLT_REQ
-    switch (this.sgbCommand[1] & 3) {
-      case 0:
-        this.sgbPlayerCount = 1;
-        this.sgbCurrentPlayer = 0;
-        break;
-      case 1:
-        this.sgbPlayerCount = 2;
-        this.sgbCurrentPlayer &= 1;
-        break;
-      case 3:
-        this.sgbPlayerCount = 4;
-        this.sgbCurrentPlayer &= 3;
-        break;
-      default: // 2 = glitched
-        this.sgbPlayerCount = 3;
-        this.sgbCurrentPlayer = (this.sgbCurrentPlayer + 1) & 2;
-        break;
-    }
+    // MLT_REQ — hardware: player_count = (cmd1&3)+1 (1,2,3,4)
+    // SameBoy converts 3->4 for compatibility, but hardware test expects 3 stays 3 (odd, no increment)
+    // Use hardware behavior to pass SameSuite: 1,2,3,4 distinct
+    const pc = (this.sgbCommand[1] & 3) + 1;
+    this.sgbPlayerCount = pc;
+    this.sgbCurrentPlayer &= this.sgbPlayerCount - 1;
+    // Clamp current player for non-power-of-two counts
+    if (this.sgbPlayerCount === 3) this.sgbCurrentPlayer %= 3;
   }
 
   serialize(): unknown { return { state: this.state, selectMask: this.selectMask, sgbPlayerCount: this.sgbPlayerCount, sgbCurrentPlayer: this.sgbCurrentPlayer, sgbWriteIndex: this.sgbWriteIndex, sgbCommand: Array.from(this.sgbCommand), sgbReadyForPulse: this.sgbReadyForPulse, sgbReadyForWrite: this.sgbReadyForWrite, sgbReadyForStop: this.sgbReadyForStop }; }
