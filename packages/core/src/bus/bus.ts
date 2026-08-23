@@ -290,22 +290,21 @@ export class Bus {
       case 0xff00: this.joypad.write(v); break;
       case 0xff01: case 0xff02: this.serial.write(addr, v); break;
       case 0xff04: {
-        // DIV write: if old DIV bit12 (APU tap) was 1, triggers APU frame sequencer (SameSuite div_write_trigger)
+        // DIV write: if old DIV bit4 (internal bit12) was 1, triggers APU frame sequencer (SameSuite div_write_trigger)
         const oldDiv = (this.timer as any).div ?? 0;
         const oldBit12 = (oldDiv >> 12) & 1;
-        try { (this.apu as any).duringDivWrite = true; } catch {}
         this.timer.write(addr, v);
         if (oldBit12) {
           try {
             const apuAny = this.apu as any;
             apuAny.frameSeqCycles = 0;
             if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
-            else if (typeof apuAny.clockDivApu === 'function') apuAny.clockDivApu();
+            else if (typeof apuAny.tickFrameSequencer === 'function') apuAny.tickFrameSequencer();
           } catch {}
         } else {
+          // Even if no FS trigger, DIV reset should reset APU FS cycle counter to align next tick 8192 later
           try { (this.apu as any).frameSeqCycles = 0; } catch {}
         }
-        try { (this.apu as any).duringDivWrite = false; } catch {}
         break;
       }
       case 0xff05: case 0xff06: case 0xff07: this.timer.write(addr, v); break;
