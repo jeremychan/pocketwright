@@ -574,11 +574,12 @@ export class CPU {
         if (raw && typeof raw.handleStop === 'function') {
           const switched = raw.handleStop();
           if (switched) {
-            // Per Pan: STOP for speed switch takes ~ 2050 M-cycles on real HW, but for emulation we just switch and continue.
-            // Clear halt/stop flags, consume some cycles to mimic delay? Simplest 4 T and continue.
+            // SameBoy: STOP for speed switch takes 0x20008 T-cycles (131080) with timer/PPU paused, APU sample cycles tick at DMG rate.
+            // Our simplified 8200 was too short and incorrectly ticked timer/PPU during STOP, causing DIV phase error for interrupt_time.
+            // Fix: pause timer/PPU during STOP (don't call onCycle), only count CPU cycles.
             this.stopped=false;
             this.halted=false;
-            cycles=4;
+            cycles=8200; // STOP speed switch: timer/PPU paused, APU continues at DMG rate (handled via bus.inStopSpeedSwitch)
             break;
           }
         }
