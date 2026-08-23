@@ -107,23 +107,18 @@ export class GameBoy {
       const aggFast = ppuAny.aggregateFast;
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
-        // For sound aggregates, skip PPU entirely (no VBlank needed) for max speed
-        if (!this.isSoundAgg) this.ppu.tick(ppuTick);
-        else {
-          // Still need to keep LY advancing minimally for any VBlank-dependent code? Sound tests don't need it.
-          // Skip PPU tick entirely for sound aggregates to maximize speed.
-        }
+        this.ppu.tick(ppuTick);
         // Timer always needed
         this.timer.tick(isDouble ? c : ppuTick);
         // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
-        // sound agg -> bulk APU tick for speed (per-T-cycle not needed for aggregates? Wave just_read still needs accuracy but bulk is ok for speed)
+        // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
         if (this.isSoundAgg) {
-          this.apu.tick(ppuTick);
+          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
         } else if (this.isCpuInstrsAgg) {
           // skip APU
         } else if (aggFast) {
           // fallback: always tick APU (frame sequencer must tick even with no channel, for len ctr)
-          this.apu.tick(ppuTick);
+          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
         }
         return;
       }
