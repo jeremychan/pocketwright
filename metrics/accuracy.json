@@ -46195,5 +46195,1172 @@
         }
       }
     }
+  },
+  {
+    "date": "2026-08-23T20:28:41.992Z",
+    "commit": "594cb3e",
+    "model": "BOTH",
+    "totals": {
+      "Mealybug": {
+        "passed": 0,
+        "failed": 94,
+        "total": 94,
+        "skipped": 0
+      }
+    },
+    "overall": {
+      "passed": 0,
+      "failed": 94,
+      "total": 94,
+      "skipped": 0,
+      "accuracy": 0
+    },
+    "results": [
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612",
+        "details": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e",
+        "details": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e ref json",
+        "frames": 10,
+        "framebufferHash": "c61f51b3d89b9d99"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506",
+        "details": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506 ref json",
+        "frames": 10,
+        "framebufferHash": "0dbf4044206cc866"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6",
+        "details": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6 ref json",
+        "frames": 10,
+        "framebufferHash": "c1f45bd56b817a44"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 77d0e29a61098e35 vs expected 3de926183c660f58",
+        "details": "fb 77d0e29a61098e35 vs expected 3de926183c660f58 ref json",
+        "frames": 10,
+        "framebufferHash": "77d0e29a61098e35"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1",
+        "details": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1 ref json",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e",
+        "details": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e ref json",
+        "frames": 10,
+        "framebufferHash": "545d3c8650c9a26a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f",
+        "details": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f ref json",
+        "frames": 10,
+        "framebufferHash": "649e03ce13e4d9ac"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 234e56078b96f51d vs expected b9ea93154f5679d6",
+        "details": "fb 234e56078b96f51d vs expected b9ea93154f5679d6 ref json",
+        "frames": 10,
+        "framebufferHash": "234e56078b96f51d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b75feb84637caf74 vs expected 443e2d8f0013f166",
+        "details": "fb b75feb84637caf74 vs expected 443e2d8f0013f166 ref json",
+        "frames": 10,
+        "framebufferHash": "b75feb84637caf74"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24",
+        "details": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24 ref json",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7e5213015c290946 vs expected 4b456d3d7755510b",
+        "details": "fb 7e5213015c290946 vs expected 4b456d3d7755510b ref json",
+        "frames": 10,
+        "framebufferHash": "7e5213015c290946"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e",
+        "details": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e ref json",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57",
+        "details": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57 ref json",
+        "frames": 10,
+        "framebufferHash": "05cd8ce41d518757"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4d700faee3718545 vs expected c239e33342c1dab3",
+        "details": "fb 4d700faee3718545 vs expected c239e33342c1dab3 ref json",
+        "frames": 10,
+        "framebufferHash": "4d700faee3718545"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 63533421050422aa vs expected ad722fd5153743cd",
+        "details": "fb 63533421050422aa vs expected ad722fd5153743cd ref json",
+        "frames": 10,
+        "framebufferHash": "63533421050422aa"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7",
+        "details": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7 ref json",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ece1012f7062b929 vs expected 0f4a208428ff08db",
+        "details": "fb ece1012f7062b929 vs expected 0f4a208428ff08db ref json",
+        "frames": 10,
+        "framebufferHash": "ece1012f7062b929"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f",
+        "details": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 49885decd75fbbbf vs expected 221753304c5041f9",
+        "details": "fb 49885decd75fbbbf vs expected 221753304c5041f9 ref json",
+        "frames": 10,
+        "framebufferHash": "49885decd75fbbbf"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de",
+        "details": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de ref json",
+        "frames": 10,
+        "framebufferHash": "db42e04fa2d8f0a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb d11ed450b838a194 vs expected abb21c4545a8e42a",
+        "details": "fb d11ed450b838a194 vs expected abb21c4545a8e42a ref json",
+        "frames": 10,
+        "framebufferHash": "d11ed450b838a194"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fdcd948a6e29e490 vs expected a6f104843b02454a",
+        "details": "fb fdcd948a6e29e490 vs expected a6f104843b02454a ref json",
+        "frames": 10,
+        "framebufferHash": "fdcd948a6e29e490"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 1047e79602299432 vs expected e854b8e39eabb0e3",
+        "details": "fb 1047e79602299432 vs expected e854b8e39eabb0e3 ref json",
+        "frames": 10,
+        "framebufferHash": "1047e79602299432"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac",
+        "details": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac ref json",
+        "frames": 10,
+        "framebufferHash": "3ce4a7cdc52cb2be"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8",
+        "details": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8 ref json",
+        "frames": 10,
+        "framebufferHash": "2c5ac3127a41e629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849",
+        "details": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849 ref json",
+        "frames": 10,
+        "framebufferHash": "0a662d9826ed53f7"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8235214912f26041 vs expected a7f5197d52a3165b",
+        "details": "fb 8235214912f26041 vs expected a7f5197d52a3165b ref json",
+        "frames": 10,
+        "framebufferHash": "8235214912f26041"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132",
+        "details": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132 ref json",
+        "frames": 10,
+        "framebufferHash": "7f92ebaff9b09ecd"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612",
+        "details": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e",
+        "details": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e ref json",
+        "frames": 10,
+        "framebufferHash": "c61f51b3d89b9d99"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506",
+        "details": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506 ref json",
+        "frames": 10,
+        "framebufferHash": "0dbf4044206cc866"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6",
+        "details": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6 ref json",
+        "frames": 10,
+        "framebufferHash": "c1f45bd56b817a44"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 77d0e29a61098e35 vs expected 3de926183c660f58",
+        "details": "fb 77d0e29a61098e35 vs expected 3de926183c660f58 ref json",
+        "frames": 10,
+        "framebufferHash": "77d0e29a61098e35"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1",
+        "details": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1 ref json",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e",
+        "details": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e ref json",
+        "frames": 10,
+        "framebufferHash": "545d3c8650c9a26a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f",
+        "details": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f ref json",
+        "frames": 10,
+        "framebufferHash": "649e03ce13e4d9ac"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 234e56078b96f51d vs expected b9ea93154f5679d6",
+        "details": "fb 234e56078b96f51d vs expected b9ea93154f5679d6 ref json",
+        "frames": 10,
+        "framebufferHash": "234e56078b96f51d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b75feb84637caf74 vs expected 443e2d8f0013f166",
+        "details": "fb b75feb84637caf74 vs expected 443e2d8f0013f166 ref json",
+        "frames": 10,
+        "framebufferHash": "b75feb84637caf74"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24",
+        "details": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24 ref json",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7e5213015c290946 vs expected 4b456d3d7755510b",
+        "details": "fb 7e5213015c290946 vs expected 4b456d3d7755510b ref json",
+        "frames": 10,
+        "framebufferHash": "7e5213015c290946"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e",
+        "details": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e ref json",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57",
+        "details": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57 ref json",
+        "frames": 10,
+        "framebufferHash": "05cd8ce41d518757"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4d700faee3718545 vs expected c239e33342c1dab3",
+        "details": "fb 4d700faee3718545 vs expected c239e33342c1dab3 ref json",
+        "frames": 10,
+        "framebufferHash": "4d700faee3718545"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 63533421050422aa vs expected ad722fd5153743cd",
+        "details": "fb 63533421050422aa vs expected ad722fd5153743cd ref json",
+        "frames": 10,
+        "framebufferHash": "63533421050422aa"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7",
+        "details": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7 ref json",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ece1012f7062b929 vs expected 0f4a208428ff08db",
+        "details": "fb ece1012f7062b929 vs expected 0f4a208428ff08db ref json",
+        "frames": 10,
+        "framebufferHash": "ece1012f7062b929"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f",
+        "details": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 49885decd75fbbbf vs expected 221753304c5041f9",
+        "details": "fb 49885decd75fbbbf vs expected 221753304c5041f9 ref json",
+        "frames": 10,
+        "framebufferHash": "49885decd75fbbbf"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de",
+        "details": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de ref json",
+        "frames": 10,
+        "framebufferHash": "db42e04fa2d8f0a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08 ref json",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb d11ed450b838a194 vs expected abb21c4545a8e42a",
+        "details": "fb d11ed450b838a194 vs expected abb21c4545a8e42a ref json",
+        "frames": 10,
+        "framebufferHash": "d11ed450b838a194"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fdcd948a6e29e490 vs expected a6f104843b02454a",
+        "details": "fb fdcd948a6e29e490 vs expected a6f104843b02454a ref json",
+        "frames": 10,
+        "framebufferHash": "fdcd948a6e29e490"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 1047e79602299432 vs expected e854b8e39eabb0e3",
+        "details": "fb 1047e79602299432 vs expected e854b8e39eabb0e3 ref json",
+        "frames": 10,
+        "framebufferHash": "1047e79602299432"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac",
+        "details": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac ref json",
+        "frames": 10,
+        "framebufferHash": "3ce4a7cdc52cb2be"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8",
+        "details": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8 ref json",
+        "frames": 10,
+        "framebufferHash": "2c5ac3127a41e629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849",
+        "details": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849 ref json",
+        "frames": 10,
+        "framebufferHash": "0a662d9826ed53f7"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8235214912f26041 vs expected a7f5197d52a3165b",
+        "details": "fb 8235214912f26041 vs expected a7f5197d52a3165b ref json",
+        "frames": 10,
+        "framebufferHash": "8235214912f26041"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132",
+        "details": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132 ref json",
+        "frames": 10,
+        "framebufferHash": "7f92ebaff9b09ecd"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612",
+        "details": "fb 5827ecb9aaac06b9 vs expected 3ea86ccd913a0612 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m2_win_en_toggle_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e",
+        "details": "fb c61f51b3d89b9d99 vs expected 6b5e735656f3868e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "c61f51b3d89b9d99"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506",
+        "details": "fb 0dbf4044206cc866 vs expected 26c4f6d87ad7d506 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "0dbf4044206cc866"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6",
+        "details": "fb c1f45bd56b817a44 vs expected 1e916ea033e8f5b6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "c1f45bd56b817a44"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 77d0e29a61098e35 vs expected 3de926183c660f58",
+        "details": "fb 77d0e29a61098e35 vs expected 3de926183c660f58 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "77d0e29a61098e35"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1",
+        "details": "fb 7a64bbd52e4dc569 vs expected 496ce7a79f66f3a1 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e",
+        "details": "fb 545d3c8650c9a26a vs expected b3f44954e48ec55e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "545d3c8650c9a26a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f",
+        "details": "fb 649e03ce13e4d9ac vs expected c43bac9d8a6e1e0f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "649e03ce13e4d9ac"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2d5b103c8b5cca47 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 234e56078b96f51d vs expected b9ea93154f5679d6",
+        "details": "fb 234e56078b96f51d vs expected b9ea93154f5679d6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "234e56078b96f51d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b75feb84637caf74 vs expected 443e2d8f0013f166",
+        "details": "fb b75feb84637caf74 vs expected 443e2d8f0013f166 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "b75feb84637caf74"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24",
+        "details": "fb 7a64bbd52e4dc569 vs expected b32789013e5dda24 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "7a64bbd52e4dc569"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7e5213015c290946 vs expected 4b456d3d7755510b",
+        "details": "fb 7e5213015c290946 vs expected 4b456d3d7755510b ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "7e5213015c290946"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e",
+        "details": "fb beaeec809bc859e2 vs expected bf2f4b3543123c2e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57",
+        "details": "fb 05cd8ce41d518757 vs expected dd5947bf78fe0f57 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "05cd8ce41d518757"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4d700faee3718545 vs expected c239e33342c1dab3",
+        "details": "fb 4d700faee3718545 vs expected c239e33342c1dab3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "4d700faee3718545"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 63533421050422aa vs expected ad722fd5153743cd",
+        "details": "fb 63533421050422aa vs expected ad722fd5153743cd ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "63533421050422aa"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7",
+        "details": "fb beaeec809bc859e2 vs expected 1ed1d922e37c6da7 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "beaeec809bc859e2"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ece1012f7062b929 vs expected 0f4a208428ff08db",
+        "details": "fb ece1012f7062b929 vs expected 0f4a208428ff08db ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "ece1012f7062b929"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f",
+        "details": "fb 5827ecb9aaac06b9 vs expected c8a998b8e2afb61f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 49885decd75fbbbf vs expected 221753304c5041f9",
+        "details": "fb 49885decd75fbbbf vs expected 221753304c5041f9 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "49885decd75fbbbf"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de",
+        "details": "fb db42e04fa2d8f0a4 vs expected 0a4a0565c9c907de ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "db42e04fa2d8f0a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08",
+        "details": "fb 5827ecb9aaac06b9 vs expected 2999dda018f9bd08 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_low_3_bits_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "5827ecb9aaac06b9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb d11ed450b838a194 vs expected abb21c4545a8e42a",
+        "details": "fb d11ed450b838a194 vs expected abb21c4545a8e42a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "d11ed450b838a194"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fdcd948a6e29e490 vs expected a6f104843b02454a",
+        "details": "fb fdcd948a6e29e490 vs expected a6f104843b02454a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "fdcd948a6e29e490"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 1047e79602299432 vs expected e854b8e39eabb0e3",
+        "details": "fb 1047e79602299432 vs expected e854b8e39eabb0e3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "1047e79602299432"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac",
+        "details": "fb 3ce4a7cdc52cb2be vs expected 62230417d49587ac ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "3ce4a7cdc52cb2be"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8",
+        "details": "fb 2c5ac3127a41e629 vs expected 12e07b3bcf61fbe8 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "2c5ac3127a41e629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849",
+        "details": "fb 0a662d9826ed53f7 vs expected c9c2cf921e1d3849 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "0a662d9826ed53f7"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8235214912f26041 vs expected a7f5197d52a3165b",
+        "details": "fb 8235214912f26041 vs expected a7f5197d52a3165b ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_5_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "8235214912f26041"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132",
+        "details": "fb 7f92ebaff9b09ecd vs expected c2876b107af82132 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "7f92ebaff9b09ecd"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/win_without_bg.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "no-reference",
+        "details": "fb hash e7c38a5590ff050a, no ref for win_without_bg.gb",
+        "frames": 10,
+        "framebufferHash": "e7c38a5590ff050a"
+      }
+    ],
+    "models": {
+      "DMG": {
+        "Mealybug": {
+          "passed": 0,
+          "failed": 94,
+          "total": 94,
+          "skipped": 0
+        }
+      },
+      "CGB": {
+        "Mealybug": {
+          "passed": 0,
+          "failed": 0,
+          "total": 0,
+          "skipped": 0
+        }
+      }
+    }
+  },
+  {
+    "date": "2026-08-23T20:33:20.680Z",
+    "commit": "ff48e2f",
+    "model": "BOTH",
+    "totals": {
+      "Acid": {
+        "passed": 2,
+        "failed": 3,
+        "total": 5,
+        "skipped": 0
+      }
+    },
+    "overall": {
+      "passed": 2,
+      "failed": 3,
+      "total": 5,
+      "skipped": 0,
+      "accuracy": 0.4
+    },
+    "results": [
+      {
+        "suite": "Acid",
+        "rom": "tools/shootout-reference/testroms/acid/cgb-acid-hell.gbc",
+        "model": "CGB",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb mismatch vs 2 ref PNG(s)",
+        "details": "computed fb hash bcd1c6d30bcd7381 model=CGB best cgb-acid-hell.png diff=2 first diff at 80,68 fb=0,0,0 ref=255,255,0 diff~2 refs=[cgb-acid-hell.png,cgb-acid-hell.png]",
+        "frames": 90,
+        "framebufferHash": "bcd1c6d30bcd7381"
+      },
+      {
+        "suite": "Acid",
+        "rom": "tools/shootout-reference/testroms/acid/cgb-acid2.gbc",
+        "model": "CGB",
+        "passed": true,
+        "skipped": false,
+        "details": "fb matches cgb-acid2.png model=CGB hash=541a846b28382759",
+        "frames": 60,
+        "framebufferHash": "541a846b28382759"
+      },
+      {
+        "suite": "Acid",
+        "rom": "tools/shootout-reference/testroms/acid/dmg-acid2.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "details": "fb matches dmg-acid2.png model=DMG hash=d346568dad68ebde",
+        "frames": 60,
+        "framebufferHash": "d346568dad68ebde"
+      },
+      {
+        "suite": "Acid",
+        "rom": "tools/shootout-reference/testroms/ashiepaws/bully.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb mismatch vs 2 ref PNG(s)",
+        "details": "computed fb hash c71919c79ef515c3 model=DMG best bully.png diff=101 first diff at 9,8 fb=0,0,0 ref=255,255,255 diff~101 refs=[bully.png,bully.png]",
+        "frames": 60,
+        "framebufferHash": "c71919c79ef515c3"
+      },
+      {
+        "suite": "Acid",
+        "rom": "tools/shootout-reference/testroms/ashiepaws/strikethrough.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb mismatch vs 2 ref PNG(s)",
+        "details": "computed fb hash 1955b16d7230936f model=DMG best strikethrough.png diff=7 first diff at 71,68 fb=255,255,255 ref=0,0,0 diff~7 refs=[strikethrough.png,strikethrough.png]",
+        "frames": 60,
+        "framebufferHash": "1955b16d7230936f"
+      }
+    ],
+    "models": {
+      "DMG": {
+        "Acid": {
+          "passed": 1,
+          "failed": 2,
+          "total": 3,
+          "skipped": 0
+        }
+      },
+      "CGB": {
+        "Acid": {
+          "passed": 1,
+          "failed": 1,
+          "total": 2,
+          "skipped": 0
+        }
+      }
+    }
   }
 ]
