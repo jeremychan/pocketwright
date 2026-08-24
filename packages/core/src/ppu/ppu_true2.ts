@@ -97,6 +97,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
+  const OUTPUT_DELAY_PROPER = isCgb ? 0 : 3;
   const useOutputDelay = tune.useOutputDelay ?? false;
   const outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
@@ -109,36 +110,135 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
 
-  // BGP raw with delay modes (legacy, kept for non-output-delay path)
-  const getBgpAtRaw = (dot: number) => {
+  const BGP_DMG_DELAY = tune.bgpDmgDelay ?? 4;
+  const BGP_CGB_DELAY = tune.bgpCgbDelay ?? 2;
+  const BGP_DELAY_MODE = tune.bgpDelayMode ?? 1;
+  const getBgpAt32 = (dot: number): number => {
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
-    let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
+    const delay = isCgb ? BGP_CGB_DELAY : BGP_DMG_DELAY;
+    if (delay === 0) {
+      for (let i = ctx.bgpWrites.length - 1; i >= 0; i--) {
+        const w = ctx.bgpWrites[i];
+        if (w.ly !== ly) continue;
+        if (w.dot <= dot) return w.val;
+      }
+      return ctx.bgpLineStart ?? 0xfc;
+    }
+    let curIdx = -1;
     for (let i = ctx.bgpWrites.length - 1; i >= 0; i--) {
       const w = ctx.bgpWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+      if (w.dot <= dot) { curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
-    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-    if (delay === 0 || useDirectBgp) return cur;
-    let prev = ctx.bgpLineStart ?? 0xfc;
-    for (let j = curIdx - 1; j >= 0; j--) {
-      const w = ctx.bgpWrites[j];
+    let idx = curIdx;
+    for (let depth = 0; depth < 32; depth++) {
+      const w = ctx.bgpWrites[idx];
+      const age = dot - w.dot;
+      if (age === 0 && BGP_DELAY_MODE === 1) {
+        let prevVal = ctx.bgpLineStart ?? 0xfc;
+        for (let j = idx - 1; j >= 0; j--) {
+          const pw = ctx.bgpWrites[j];
+          if (pw.ly !== ly) continue;
+          prevVal = pw.val;
+          break;
+        }
+        return (prevVal | w.val) & 0xff;
+      }
+      if (BGP_DELAY_MODE === 1) {
+        if (age < delay) {
+          let found = false
+          for (let j = idx - 1; j >= 0; j--) {
+            const pw = ctx.bgpWrites[j];
+            if (pw.ly !== ly) continue;
+            idx = j;
+            found = true
+            break;
+          }
+          if (!found) return ctx.bgpLineStart ?? 0xfc;
+          continue;
+        } else {
+          return w.val;
+        }
+      } else if (BGP_DELAY_MODE === 2) {
+        if (age < delay) {
+          let prevVal = ctx.bgpLineStart ?? 0xfc;
+          for (let j = idx - 1; j >= 0; j--) {
+            const pw = ctx.bgpWrites[j];
+            if (pw.ly !== ly) continue;
+            prevVal = pw.val;
+            break;
+          }
+          return (prevVal | w.val) & 0xff;
+        }
+        return w.val;
+      } else {
+        if (age < delay) {
+          let found = false
+          for (let j = idx - 1; j >= 0; j--) {
+            const pw = ctx.bgpWrites[j];
+            if (pw.ly !== ly) continue;
+            idx = j;
+            found = true
+            break;
+          }
+          if (!found) return ctx.bgpLineStart ?? 0xfc;
+          continue;
+        }
+        return w.val;
+      }
+    }
+    return ctx.bgpLineStart ?? 0xfc;
+  };
+  const getObp0At32 = (dot: number): number => {
+    if (!ctx.obp0Writes || ctx.obp0Writes.length === 0) return ctx.obp0LineStart ?? 0xff;
+    let cur = ctx.obp0LineStart ?? 0xff, curDot = -9999, curIdx = -1;
+    for (let i = ctx.obp0Writes.length - 1; i >= 0; i--) {
+      const w = ctx.obp0Writes[i];
       if (w.ly !== ly) continue;
-      prev = w.val; break;
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
+    if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
+    const delay = isCgb ? BGP_CGB_DELAY : BGP_DMG_DELAY;
+    if (delay === 0) return cur;
+    let prev = ctx.obp0LineStart ?? 0xff;
+    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
     const age = dot - curDot;
-    if (bgpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (bgpDelayMode === 1) {
-      if (age === 0) return (prev | cur) & 0xff;
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
+    if (age === 0) return (prev | cur) & 0xff;
+    if (age < delay) return prev;
+    return cur;
+  };
+  const getObp1At32 = (dot: number): number => {
+    if (!ctx.obp1Writes || ctx.obp1Writes.length === 0) return ctx.obp1LineStart ?? 0xff;
+    let cur = ctx.obp1LineStart ?? 0xff, curDot = -9999, curIdx = -1;
+    for (let i = ctx.obp1Writes.length - 1; i >= 0; i--) {
+      const w = ctx.obp1Writes[i];
+      if (w.ly !== ly) continue;
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
+    if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
+    const delay = isCgb ? BGP_CGB_DELAY : BGP_DMG_DELAY;
+    if (delay === 0) return cur;
+    let prev = ctx.obp1LineStart ?? 0xff;
+    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
+    const age = dot - curDot;
+    if (age === 0) return (prev | cur) & 0xff;
+    if (age < delay) return prev;
+    return cur;
+  };
+
+  // BGP raw with delay modes (legacy, kept for non-output-delay path)
+  const getBgpAtRaw = (dot: number) => {
+    if (useDirectBgp) {
+      if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
+      for (let i = ctx.bgpWrites.length - 1; i >= 0; i--) {
+        const w = ctx.bgpWrites[i];
+        if (w.ly !== ly) continue;
+        if (w.dot <= dot) return w.val;
+      }
+      return ctx.bgpLineStart ?? 0xfc;
+    }
+    return getBgpAt32(dot);
   };
   const getObp0AtRaw = (dot: number) => {
     if (!ctx.obp0Writes || ctx.obp0Writes.length === 0) return ctx.obp0LineStart ?? 0xff;
@@ -442,9 +542,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let safety = 0;
   while (lcd_x < 160) {
     if (++safety > 5000) break;
-    const dotBase = 80 + mode3Cycles;
-    const dot = dotBase + outDelay; // fetcher dot
-    const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
+    const fetcherDot = 80 + mode3Cycles;
+    const outputDot = fetcherDot + OUTPUT_DELAY_PROPER;
+    const dotBase = fetcherDot;
+    const dot = fetcherDot + outDelay; // fetcher dot
+
 
     // Flush delay line from previous pushes (output stage advances every T-cycle)
     // Match old true2 timing: outputTicks increments at start of loop
@@ -685,7 +787,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             q.push({ x: lcd_x, bgPix: bgPixRaw & 3, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks });
             pos++; lcd_x++;
           } else {
-            // Direct path (no delay) - original mixing at fetcher dot
+            // Direct path — OUTPUT_DELAY 3 proper + fetcherDot/outputDot separation
             let bgIdx = bgPixRaw;
             if (!bgEnEff && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
@@ -695,13 +797,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               else if (sprBgPri && bgIdx !== 0) { useSpr = false; finalIdx = bgIdx; }
               else { useSpr = true; finalIdx = sprPix; }
             }
-            const bgpEff = getBgpAtSample(dot, mode3Cycles, getScxAt(dot), lcd_x);
-            const palVal = useSpr ? (sprPal === 0 ? getObp0AtRaw(dot) : getObp1AtRaw(dot)) : bgpEff;
-            // Try OBP delay variants if useDirectObp false
-            const obp0Eff = getObpAtSample(dot,0,mode3Cycles,getScxAt(dot),lcd_x);
-            const obp1Eff = getObpAtSample(dot,1,mode3Cycles,getScxAt(dot),lcd_x);
+            const scxForDot = getScxAt(fetcherDot);
+            const directDot = 80 + lcd_x + (scxForDot & 7) + OUTPUT_DELAY_PROPER;
+            const bgpEff = getBgpAt32(outputDot);
+            const obp0Eff = getObp0At32(outputDot);
+            const obp1Eff = getObp1At32(outputDot);
+            const bgpDirect = getBgpAt32(directDot);
             const finalPalVal = useSpr ? (sprPal===0 ? obp0Eff : obp1Eff) : bgpEff;
-            const bits = (finalPalVal >> ((finalIdx & 3) * 2)) & 3;
+            const bgPalForRightEdge = bgpDirect;
+            const palToUse = useSpr ? finalPalVal : (lcd_x >= 158 ? bgPalForRightEdge : finalPalVal);
+            const bits = (palToUse >> ((finalIdx & 3) * 2)) & 3;
             let shade = 0;
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
             const off = (ly * FB_W + lcd_x) * 4;
