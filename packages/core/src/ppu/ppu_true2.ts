@@ -72,13 +72,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
   const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
-  const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
+  const bgpDmgDelay = tune.bgpDmgDelay ?? 1;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
-  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
+  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 1;
   const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
   const bgpSampleMode = tune.bgpSampleMode ?? "dot";
-  const bgpDelayMode = tune.bgpDelayMode ?? 0;
-  const obpDelayMode = tune.obpDelayMode ?? 0;
+  const bgpDelayMode = tune.bgpDelayMode ?? 1;
+  const obpDelayMode = tune.obpDelayMode ?? 1;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
