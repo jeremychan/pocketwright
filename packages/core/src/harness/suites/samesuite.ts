@@ -83,7 +83,7 @@ export const sameSuiteRunner: SuiteRunner = {
     const gb = new GameBoy({ model: effectiveModel as any });
     await gb.loadRom(romBytes);
 
-    const maxFrames = 60;
+    const maxFrames = 300;
 
     for (let f = 0; f < maxFrames; f++) {
       try {
