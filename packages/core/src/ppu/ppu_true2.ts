@@ -532,7 +532,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
-  let prev_tile_sel_eff = false;
   let tile_sel_glitch_timer = 0;
   let data_for_sel_glitch = 0;
   let cgb_wx_glitch = false;
@@ -724,22 +723,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     // BG_MAP/WIN_MAP mid-scanline: sampled at GET_TILE_T1, flush when conditions met (tunable)
+    // SameBoy faithful: map sampled at GET_TILE_T1 dot 80+mode3Cycles, flush FIFO only if fetcher_state==GET_TILE_T1
+    // Preserve lastBgMapEff until flush at tile boundary, otherwise we miss flush
     {
       const curLcdcMap = getLcdcExact(80 + mode3Cycles);
       const curBgMap = (curLcdcMap & 0x08) ? 0x1C00 : 0x1800;
       const curWinMap = (curLcdcMap & 0x40) ? 0x1C00 : 0x1800;
       let needFlushBg = false;
       let needFlushWin = false;
-      if (curBgMap !== lastBgMapEff) {
-        needFlushBg = true;
-        lastBgMapEff = curBgMap;
-        lastBgMap = curBgMap;
-      }
-      if (curWinMap !== lastWinMapEff) {
-        needFlushWin = true;
-        lastWinMapEff = curWinMap;
-        lastWinMap = curWinMap;
-      }
+      if (curBgMap !== lastBgMapEff) needFlushBg = true;
+      if (curWinMap !== lastWinMapEff) needFlushWin = true;
       if (needFlushBg && bgMapFlushEnable && !window_is_being_fetched) {
         if (fetcher_state === FS.GET_TILE_T1 || (tune as any).bgMapFlushImmediate) {
           bg_fifo.clear();
@@ -747,6 +740,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_T1;
           fetcher_y_cached = false;
           if (bgMapClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+          lastBgMapEff = curBgMap;
+          lastBgMap = curBgMap;
         }
       }
       if (needFlushWin && winMapFlushEnable && (window_is_being_fetched || wx_triggered)) {
@@ -756,7 +751,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_T1;
           fetcher_y_cached = false;
           if (winMapClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+          lastWinMapEff = curWinMap;
+          lastWinMap = curWinMap;
         }
+      }
+      if (needFlushBg && window_is_being_fetched) {
+        lastBgMapEff = curBgMap;
+        lastBgMap = curBgMap;
+      }
+      if (needFlushWin && !window_is_being_fetched && !wx_triggered) {
+        lastWinMapEff = curWinMap;
+        lastWinMap = curWinMap;
       }
     }
     // BG_EN mid-scanline: tunable flush
@@ -882,33 +887,41 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (wy_just_checked) { wy_just_checked = false; }
     else if (!wx_triggered && wyTriggered && winEnEff) {
-      let should_activate = false;
-      if (wx0Special && wxEff === 0) {
-        const scxForWx0 = getScxDirect(dotBase) & 7;
-        if (pos === -7) should_activate = true;
-        else if (pos === -16 && (scxForWx0 & 7)) should_activate = true;
-        else if (pos >= -15 && pos <= -8) should_activate = true;
-      } else if (wxEff < 166 + (isCgb ? 1 : 0)) {
-        if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
-        else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !wx_just_changed) {
-          should_activate = true;
-          if (lcd_x > 0) lcd_x--;
+      if (!isCgb && !bgEnEff) {
+        // BG_EN off on DMG gates window off
+      } else {
+        let should_activate = false;
+        if (wx0Special && wxEff === 0) {
+          const scxForWx0 = getScxDirect(dotBase) & 7;
+          if (pos === -7) should_activate = true;
+          else if (pos === -16 && (scxForWx0 & 7)) should_activate = true;
+          else if (pos >= -15 && pos <= -8) should_activate = true;
+        } else if (wxEff < 166 + (isCgb ? 1 : 0)) {
+          if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
+          else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !wx_just_changed) {
+            should_activate = true;
+            if (lcd_x > 0) lcd_x--;
+          }
+        }
+        if (should_activate) {
+          window_y = (window_y + 1) & 0xFF;
+          window_tile_x = 0;
+          bg_fifo.clear();
+          const scxDirectForStall = getScxDirect(dotBase) & 7;
+          if (wxEff === 0 && (scxDirectForStall & 7) && !isCgb) { mode3Cycles++; }
+          else if (wxEff === 166) { wx_166_interrupt_glitch = true; }
+          wx_triggered = true;
+          fetcher_state = FS.GET_TILE_T1;
+          window_is_being_fetched = true;
+          fetcher_y_cached = false;
+        } else if (!isCgb && wxEff === 166 && wxEff === u8(pos + wxTriggerOffset)) {
+          window_y = (window_y + 1) & 0xFF;
         }
       }
-      if (should_activate) {
-        window_y = (window_y + 1) & 0xFF;
-        window_tile_x = 0;
-        bg_fifo.clear();
-        const scxDirectForStall = getScxDirect(dotBase) & 7;
-        if (wxEff === 0 && (scxDirectForStall & 7) && !isCgb) { mode3Cycles++; }
-        else if (wxEff === 166) { wx_166_interrupt_glitch = true; }
-        wx_triggered = true;
-        fetcher_state = FS.GET_TILE_T1;
-        window_is_being_fetched = true;
-        fetcher_y_cached = false;
-      } else if (!isCgb && wxEff === 166 && wxEff === u8(pos + wxTriggerOffset)) {
-        window_y = (window_y + 1) & 0xFF;
-      }
+    } else if (!isCgb && !bgEnEff && wx_triggered) {
+      wx_triggered = false;
+      window_is_being_fetched = false;
+      fetcher_y_cached = false;
     }
     if (wxEff === u8(pos + 7) && (!isCgb || wxEff === 0) && wx_triggered && !window_is_being_fetched && fetcher_state === FS.GET_TILE_T1 && bg_fifo.size_() === 8) {
       insert_bg_pixel = true;
@@ -1054,24 +1067,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle (like SCX high) — no flush, just cache invalidate
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
-            if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            }
+            if (!window_is_being_fetched) fetcher_y_cached = false;
             lastScyEff = curScyExact;
           }
         }
-        // SCX high change2: continuous tracking per T-cycle - use direct SCX
+        // SCX high change2: continuous tracking per T-cycle - use direct SCX, only at tile boundary
         {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
-          if (curHigh !== lastScxHigh) {
+          if (curHigh !== lastScxHigh && fetcher_state === FS.GET_TILE_T1) {
             fetcher_x = curHigh & 31;
             lastScxHigh = curHigh;
           }
@@ -1096,7 +1104,35 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
       if (isCgb && (objFlags & 0x08)) lineAddr += 0x2000;
       const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
+      // continuous tracking during sprite data fetch (2T)
+      {
+        const curScyExact = getScyExact(80 + mode3Cycles);
+        if (curScyExact !== lastScyEff) {
+          if (!window_is_being_fetched) fetcher_y_cached = false;
+          lastScyEff = curScyExact;
+        }
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh && fetcher_state === FS.GET_TILE_T1) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+      }
       const high = vramRead((lineAddr + 1) & 0x1fff); mode3Cycles += 1;
+      // continuous tracking during sprite data fetch (1T)
+      {
+        const curScyExact = getScyExact(80 + mode3Cycles);
+        if (curScyExact !== lastScyEff) {
+          if (!window_is_being_fetched) fetcher_y_cached = false;
+          lastScyEff = curScyExact;
+        }
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh && fetcher_state === FS.GET_TILE_T1) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+      }
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;
