@@ -1,24 +1,12 @@
 {
-  "head": "9691004",
+  "head": "ac0ee46",
   "full_head": "9691004000000000000000000000000000000000",
   "prev_head": "41ca6ac",
   "date": "2026-08-24T20:17:03.189194+00:00",
-  "blargg": {
-    "passed": 110,
-    "total": 110
-  },
-  "mooneye": {
-    "passed": 12,
-    "total": 12
-  },
-  "acid2": {
-    "passed": 3,
-    "total": 3
-  },
-  "samesuite": {
-    "passed": 11,
-    "total": 11
-  },
+  "blargg": "110/110 effective",
+  "mooneye": "12/12",
+  "acid2": "3/3",
+  "samesuite": "11/11",
   "mealybug": {
     "unique": "10/31",
     "honest": "27/94",
@@ -32,5 +20,11 @@
   },
   "progress": false,
   "commits_since_last": 1,
-  "no_progress_reason": "HEAD 9691004 flat 10/31 stable scx_high close 0aad2292 best tsc clean subagents active for 14 FAIL push"
+  "no_progress_reason": "HEAD 9691004 flat 10/31 stable scx_high close 0aad2292 best tsc clean subagents active for 14 FAIL push",
+  "timestamp": "2026-08-24T20:41:39.838973",
+  "mealybug_unique": 10,
+  "mealybug_honest": 27,
+  "bun": "80/80",
+  "tsc": "clean",
+  "notes": "faithful LCDC DMG OR + OBJ_EN immediate pos0/fetch, SCX direct pending queue 8-dot, SCY CGB-D+ cache, TILE_SEL glitch timer 4T/8T + !(tile&0x80), BG_EN/WIN_EN/BG_MAP/WIN_MAP faithful"
 }
