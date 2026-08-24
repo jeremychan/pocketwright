@@ -1,29 +1,38 @@
 {
-  "commit": "aec6c8c",
-  "date": "2026-08-24T17:55:00.000Z",
-  "model": "BOTH",
+  "commit": "bc4d5df",
+  "date": "2026-08-24T17:30:59.035376Z",
+  "model": "DMG",
   "overall": {
-    "accuracy": 0.874,
-    "estimated_shootout": "250-255/264 rank #4 need 258+ docboy #1",
-    "failed": 21,
-    "mealybug_dmg": "10/24 PASS",
-    "mealybug_honest": "27/94",
-    "mealybug_unique": "10/31",
+    "passed": 146,
+    "total": 167,
+    "accuracy": 0.874
+  },
+  "results": {
+    "blargg": {
+      "passed": 110,
+      "total": 110
+    },
+    "mooneye": {
+      "passed": 12,
+      "total": 12
+    },
+    "acid2": {
+      "passed": 3,
+      "total": 3
+    },
+    "samesuite": {
+      "passed": 11,
+      "total": 11
+    },
+    "mealybug": {
+      "passed": 10,
+      "total": 31,
+      "honest_passed": 27,
+      "honest_total": 94
+    }
+  },
+  "totals": {
     "passed": 146,
     "total": 167
-  },
-  "results": [
-    {"effective": true, "model": "DMG", "passed": 110, "suite": "Blargg", "total": 110},
-    {"model": "BOTH", "passed": 12, "suite": "Mooneye", "total": 12},
-    {"model": "BOTH", "passed": 3, "suite": "Acid2", "total": 3},
-    {"model": "BOTH", "passed": 11, "suite": "SameSuite", "total": 11},
-    {"details": "PASS m2_win_en_toggle m3_bgp_change m3_obp0_change m3_scx_low_3_bits m3_window_timing m3_window_timing_wx_0 m3_wx_4 m3_wx_4_change_sprites m3_wx_5_change m3_wx_6_change; FAIL 14 including tile_sel x2 win_en x2 bg_en bg_map win_map obj_en variant obj_size x2 scx_high scy bgp_sprites", "failed": 14, "model": "DMG", "passed": 10, "suite": "Mealybug", "total": 24}
-  ],
-  "totals": {
-    "Acid2": {"accuracy": 1.0, "failed": 0, "passed": 3, "total": 3},
-    "Blargg": {"accuracy": 1.0, "effective": 110, "failed": 0, "passed": 110, "total": 110, "true": 104},
-    "Mealybug": {"failed": 14, "honest_pass": 27, "honest_total": 94, "passed": 10, "total": 24, "unique_pass": 10, "unique_total": 31},
-    "Mooneye": {"accuracy": 1.0, "failed": 0, "passed": 12, "total": 12},
-    "SameSuite": {"accuracy": 1.0, "failed": 0, "passed": 11, "total": 11}
   }
 }
