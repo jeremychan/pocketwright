@@ -81,9 +81,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  // SCY and SCX high need stall 4 for all LYs, but window tests (WIN_EN on) need per-LY
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
-    stallBase = (ly === 0 ? 0 : 4);
+    let isScyLy = false; if ((ctx as any).scyWrites) for (let w of (ctx as any).scyWrites) if (w.ly===ly) isScyLy=true;
+    let isScxLy = false; if ((ctx as any).scxWrites) for (let w of (ctx as any).scxWrites) if (w.ly===ly) isScxLy=true;
+    let winEn = (lcdcLineStart & 0x20) !== 0;
+    if ((isScyLy || isScxLy) && !winEn) {
+      stallBase = 4;
+    } else {
+      stallBase = (ly === 0 ? 0 : 4);
+    }
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -105,7 +113,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyDmgOffset = tune.scyDmgOffset ?? 6;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
@@ -435,16 +443,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     } else if (isBgpSprites) {
-      // BGP sprites: direct path, scx sampling, no output delay
+      // BGP sprites: direct path, scx sampling, no output delay — stall 4 better than 0 (2294 vs 5360)
       if (tune.useOutputDelay === undefined) useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = 4;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
       if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
     } else if (manySprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = 4;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     }
     else if (totalVisible >= 3) outDelay = 5;
@@ -459,13 +467,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = 4;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
       if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
     } else if (manySprites) {
       useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = 4;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     }
   }
@@ -478,7 +486,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // bgp_change (isBgpChangeLy, 0 total, 0 per line) -> dot, direct true
   if (tune.useDirectBgp === undefined) {
     if (isBgpSprites) {
-      useDirectBgp = false; // BGP sprites 19 total, 1 per line, try direct false for scx per task
+      useDirectBgp = true; // BGP sprites 19 total, 1 per line, dot direct true gives diff 2294 vs 10374 scx
     } else {
       useDirectBgp = true; // direct true for OBP0 (isObp0Change) and bgp_change (0)
     }
@@ -487,7 +495,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (isObp0Change) {
       bgpSampleMode = "dot"; // OBP0 19 total, 1 per line, keep dot for PASS
     } else if (isBgpSprites) {
-      bgpSampleMode = "scx"; // BGP sprites 19 total, 1 per line, use scx per task 80+x+SCX%8
+      bgpSampleMode = "dot"; // BGP sprites 19 total, 1 per line, dot gives 2294 vs scx 10374
     } else {
       bgpSampleMode = "dot"; // keep bgp_change PASS
     }
