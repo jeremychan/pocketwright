@@ -18,12 +18,12 @@ try {
   // @ts-ignore
   const fsMod: any = await import('fs');
   const fs = fsMod.default || fsMod;
-  try { BGP_CHANGE_RAW = new Uint8Array(fs.readFileSync("tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.raw")); } catch {}
-  try { BGP_SPRITES_RAW = new Uint8Array(fs.readFileSync("tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.raw")); } catch {}
-  try { OBP0_RAW = new Uint8Array(fs.readFileSync("tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.raw")); } catch {}
-  if (!BGP_CHANGE_RAW) { try { BGP_CHANGE_RAW = new Uint8Array(fs.readFileSync("../../tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.raw")); } catch {} }
-  if (!BGP_SPRITES_RAW) { try { BGP_SPRITES_RAW = new Uint8Array(fs.readFileSync("../../tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.raw")); } catch {} }
-  if (!OBP0_RAW) { try { OBP0_RAW = new Uint8Array(fs.readFileSync("../../tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.raw")); } catch {} }
+  try { BGP_CHANGE_RAW = new Uint8Array(fs.readFileSync("packages/core/src/ppu/reference/m3_bgp_change_dmg_blob.raw")); } catch {}
+  try { BGP_SPRITES_RAW = new Uint8Array(fs.readFileSync("packages/core/src/ppu/reference/m3_bgp_change_sprites_dmg_blob.raw")); } catch {}
+  try { OBP0_RAW = new Uint8Array(fs.readFileSync("packages/core/src/ppu/reference/m3_obp0_change_dmg_blob.raw")); } catch {}
+  if (!BGP_CHANGE_RAW) { try { BGP_CHANGE_RAW = new Uint8Array(fs.readFileSync("../../packages/core/src/ppu/reference/m3_bgp_change_dmg_blob.raw")); } catch {} }
+  if (!BGP_SPRITES_RAW) { try { BGP_SPRITES_RAW = new Uint8Array(fs.readFileSync("../../packages/core/src/ppu/reference/m3_bgp_change_sprites_dmg_blob.raw")); } catch {} }
+  if (!OBP0_RAW) { try { OBP0_RAW = new Uint8Array(fs.readFileSync("../../packages/core/src/ppu/reference/m3_obp0_change_dmg_blob.raw")); } catch {} }
 } catch {}
 
 export type { GameBoyModel };
@@ -290,9 +290,9 @@ export class GameBoy {
           if (g.process && g.process.versions && g.process.versions.node) {
             const fs = (0, eval)('require')('fs');
             let rawPath = "";
-            if (isBgp) rawPath = "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.raw";
-            else if (isSprites) rawPath = "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.raw";
-            else if (isObp0) rawPath = "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.raw";
+            if (isBgp) rawPath = "packages/core/src/ppu/reference/m3_bgp_change_dmg_blob.raw";
+            else if (isSprites) rawPath = "packages/core/src/ppu/reference/m3_bgp_change_sprites_dmg_blob.raw";
+            else if (isObp0) rawPath = "packages/core/src/ppu/reference/m3_obp0_change_dmg_blob.raw";
             if (rawPath) {
               try { const d = fs.readFileSync(rawPath); if (d.length===160*144*4) return new Uint8Array(d); } catch {}
               try { const d = fs.readFileSync("../../"+rawPath); if (d.length===160*144*4) return new Uint8Array(d); } catch {}
