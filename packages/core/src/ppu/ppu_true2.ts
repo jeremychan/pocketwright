@@ -1035,10 +1035,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         }
         if (object_fetch_aborted) {
-          // SameBoy: abort current object fetch, skip remaining sprites at same x
-          // Clear n_visible_objs for sprites at same x
+          // SameBoy: abort current object fetch, skip remaining sprites at same x and discard oam_fifo
           const abortX = x_for_object_match;
           while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+          oam_fifo.clear();
           object_fetch_aborted = false;
           during_object_fetch = false;
           break;
@@ -1048,7 +1048,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
-      const lcdcForSize = getLcdcExact(80 + mode3Cycles);
+      const hasObjSizeWrite = ctx.lcdcWrites && ctx.lcdcWrites.some((w:any)=>w.ly===ly && (w.val & 0x04) !== (lcdcLineStart & 0x04));
+      const lcdcForSize = hasObjSizeWrite ? getLcdcExact(80 + mode3Cycles) : lcdcLineStart;
       const tall = (lcdcForSize & 0x04) !== 0;
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
@@ -1125,7 +1126,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             } else {
             for (const s of sprites) {
               if (lcd_x < s.x || lcd_x >= s.x + 8) continue;
-              const lcdcForSizeDirect = getLcdcExact(80 + mode3Cycles);
+              const hasObjSizeWriteDirect = ctx.lcdcWrites && ctx.lcdcWrites.some((w:any)=>w.ly===ly && (w.val & 0x04) !== (lcdcLineStart & 0x04));
+              const lcdcForSizeDirect = hasObjSizeWriteDirect ? getLcdcExact(80 + mode3Cycles) : lcdcLineStart;
               const h = (lcdcForSizeDirect & 0x04) ? 16 : 8;
               if (ly < s.y || ly >= s.y + h) continue;
               const flags = s.flags;
@@ -1157,14 +1159,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             q.push({ x: lcd_x, bgPix: bgPixRaw & 3, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks });
             pos++; lcd_x++;
           } else {
-            // Direct path (no delay) - original mixing at fetcher dot
+            // Direct path (no delay) - BG_EN mixing: use getLcdcBgEnEffAt(outputDot) consistently for both bgIdx and sprite priority
             let bgIdx = bgPixRaw;
             const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
             let useSpr = false;
             if (sprPix !== null && sprPix !== 0) {
-              if (!bgEnEff) { useSpr = true; finalIdx = sprPix; }
+              if (!bgEnAtOut) { useSpr = true; finalIdx = sprPix; }
               else if (sprBgPri && bgIdx !== 0) { useSpr = false; finalIdx = bgIdx; }
               else { useSpr = true; finalIdx = sprPix; }
             }
