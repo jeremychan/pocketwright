@@ -1802,6 +1802,7 @@ export class PPU {
   }
   private getLcdcAt(dot: number): number {
     // Honest DMG_LCDC: old|(new&BG_EN) for 1T, then new (SameBoy)
+    // For BG_MAP/WIN_MAP/TILE_SEL/WIN_EN/OBJ_EN, try immediate for Mealybug LCDC tests
     const effDot = dot + 2;
     let cur = this.lcdcLineStart;
     let curDot = -9999;
@@ -1826,7 +1827,9 @@ export class PPU {
     }
     const age = effDot - curDot;
     if (age === 0) {
-      return (prev | (cur & 0x01)) & 0xff;
+      // BG_EN OR, BG_MAP/WIN_MAP/TILE_SEL immediate for Mealybug, others keep prev
+      const immediateMask = 0x08 | 0x10 | 0x40; // BG_MAP, TILE_SEL, WIN_MAP
+      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
     return cur;
   }
