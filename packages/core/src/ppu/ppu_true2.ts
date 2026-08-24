@@ -109,16 +109,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcEffAt = (dot: number, posVal?: number, duringFetch?: boolean): number => {
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return lcdcLineStart;
+    const effDot = dot + 2; // SameBoy pending-2, honest DMG LCDC 2-dot early
     let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+      if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return lcdcLineStart;
     let prev = lcdcLineStart;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const age = dot - curDot;
+    const age = effDot - curDot;
     if (age === 0) {
       let eff = (prev | (cur & 0x01)) & 0xff;
       if ((prev & 0x02) && !(cur & 0x02)) {
@@ -305,6 +306,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let current_tile_attributes = 0;
   let fetcher_wait = 0;
   let during_object_fetch = false;
+  let lastWinEnEff = (lcdcLineStart & 0x20) !== 0;
+  let disable_window_pixel_insertion_glitch = false;
 
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
@@ -479,15 +482,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
 
-    const lcdcEff = getLcdcAt(dot, pos, during_object_fetch);
+    const lcdcEff = getLcdcAt(dotBase, pos, during_object_fetch); // fetcherDot for SameBoy per-dot timing
     const winEnEff = (lcdcEff & 0x20) !== 0;
+    // WIN_EN disable glitch while window_is_being_fetched (SameBoy)
+    if (lastWinEnEff && !winEnEff && window_is_being_fetched) {
+      disable_window_pixel_insertion_glitch = true;
+    }
+    lastWinEnEff = winEnEff;
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEff & 0x10) !== 0;
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
     const winMapEff = (lcdcEff & 0x40) ? 0x1C00 : 0x1800;
-    const wxEff = getWxAt(dot);
-    const scxEff = getScxAt(dot);
-    const scyEff = getScyAt(dot);
+    const wxEff = getWxAt(dotBase);
+    const scxEff = getScxAt(dotBase);
+    const scyEff = getScyAt(dotBase);
 
     if (!winEnEff && wx_triggered) {
       wx_triggered = false;
@@ -498,7 +506,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (tileSelGlitchEnable && tileSelEff !== last_tileset && (fetcher_state as number) >= (FS.GET_TILE_DATA_LOW_T1 as number) && (fetcher_state as number) <= (FS.GET_TILE_DATA_HIGH_T2 as number)) tile_sel_glitch = true;
     wx_166_interrupt_glitch = false;
     if (wy_just_checked) { wy_just_checked = false; }
-    else if (!wx_triggered && wyTriggered && winEnEff) {
+    else if (!wx_triggered && wyTriggered && winEnEff && !disable_window_pixel_insertion_glitch) {
       let should_activate = false;
       if (wx0Special && wxEff === 0) {
         if (pos === -7) should_activate = true;
