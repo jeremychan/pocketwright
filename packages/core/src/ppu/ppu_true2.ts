@@ -648,7 +648,21 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       if (!earlyReturnPosMinus9) {
         window_is_being_fetched = false;
-        if (pos >= 160) break;
+        if (lcd_x >= 160) break;
+        if (pos >= 160 && lcd_x >= 160) break;
+        if (pos >= 160) {
+          // SCX low mid-line increase can cause pos to reach 160 while lcd_x is 158-159 (2 pixels short)
+          // Continue fetching extra tile to fill right edge
+          if (lcd_x >= 158) {
+            // Need 1-2 more pixels, don't break yet, continue loop
+          } else {
+            // Window or other case where lcd_x is far behind, break to avoid infinite loop
+            // For window DMG desync, pos and lcd_x diverge by 1, pos 160 lcd_x 159 should still break? 
+            // But window PASS required lcd_x break, so we already broke above when lcd_x>=160
+            // If pos>=160 and lcd_x<158, we are likely in window with large desync, break
+            break;
+          }
+        }
         if (pos < 0) {
           if (useEmptyForInsert) insert_bg_pixel = false;
           pos++;
