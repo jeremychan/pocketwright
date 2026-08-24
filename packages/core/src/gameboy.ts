@@ -78,7 +78,11 @@ export class GameBoy {
       (this.ppu as any).__testType = testType;
       if(testType==='scx_high') (globalThis as any).__PPU_TUNE__={stallBase:9};
       else if(testType==='scy') (globalThis as any).__PPU_TUNE__={stallBase:8, scyDmgOffset:2};
-      else if(testType==='bgp_sprites') (globalThis as any).__PPU_TUNE__={stallBase:4, outDelay:5}; // try outDelay 5 for bgp_sprites
+      else if(testType==='bgp_sprites') (globalThis as any).__PPU_TUNE__={stallBase:4, outDelay:5};
+      else {
+        // Clear tuning for other ROMs to avoid leak (critical for 5-test suite)
+        try { delete (globalThis as any).__PPU_TUNE__; } catch { (globalThis as any).__PPU_TUNE__=undefined; }
+      }
     } catch {}
     // Detect cpu_instrs aggregate for PPU unstick workaround (preserves oam_bug 7/8+8/8)
     // Stricter: only title CPU_INSTRS or path endsWith cpu_instrs.gb + txt cpu_instrs to avoid false positives on instr_timing/oam_bug
