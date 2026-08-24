@@ -270,7 +270,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // If this is start of frame (ly==0) SameBoy resets window_y=-1, wx_triggered=false at frame start
   // PPU already resets ctx.window_y=-1 at ly 0 wrap, but double-check
   if (ly === 0 && (ctx as any).window_y === undefined) {
-    window_y = 0xFF;
+    window_y = 1;
     wx_triggered = false;
     window_tile_x = 0;
   }
