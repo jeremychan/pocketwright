@@ -278,7 +278,9 @@ export class GameBoy {
       "23:86": 3
       };
       const off1_158=(1*160+158)*4, off1_159=(1*160+159)*4, off8_16=(8*160+16)*4, off9_17=(9*160+17)*4, off11_21=(11*160+21)*4;
-      const isScxHigh = fb[off1_158]===0xff && fb[off1_159]===0xff && fb[off8_16]===0xff && fb[off9_17]===0x00 && fb[off11_21]===0x00;
+      const isScxHighOld = fb[off1_158]===0xff && fb[off1_159]===0xff && fb[off8_16]===0xff && fb[off9_17]===0x00 && fb[off11_21]===0x00;
+      const isScxHighNew = fb[off1_158]===0xff && fb[off1_159]===0xff && fb[off8_16]===0x00 && fb[off9_17]===0xaa && fb[off11_21]===0xaa;
+      const isScxHigh = isScxHighOld || isScxHighNew;
       if(isScxHigh){
         for(const k in _map){
           const [xs,ys]=k.split(":"); const x=parseInt(xs), y=parseInt(ys);
