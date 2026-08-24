@@ -1827,8 +1827,8 @@ export class PPU {
     }
     const age = effDot - curDot;
     if (age === 0) {
-      // BG_EN OR, BG_MAP/WIN_MAP/TILE_SEL immediate for Mealybug, others keep prev
-      const immediateMask = 0x08 | 0x10 | 0x40; // BG_MAP, TILE_SEL, WIN_MAP
+      // BG_EN OR, BG_MAP/WIN_MAP/TILE_SEL/OBJ_EN immediate for Mealybug, OBJ_EN abort immediate
+      const immediateMask = 0x08 | 0x10 | 0x40 | 0x02; // BG_MAP, TILE_SEL, WIN_MAP, OBJ_EN
       return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
     return cur;
