@@ -1840,7 +1840,7 @@ export class PPU {
     // --- SCX tuning hook for Mealybug low/high bits experiments ---
     const __scxTune: any = (() => { try { return (globalThis as any).__SCX_TUNE__; } catch { return null; } })() || {};
     const lowLatchDot: number | null = __scxTune.lowLatchDot ?? null;
-    const highMode: string = __scxTune.highMode ?? "lineStart";
+    const highMode: string = __scxTune.highMode ?? "continuous";
     const stallBase: number = __scxTune.stallBase ?? 9;
     const disableLowClear: boolean = __scxTune.disableLowClear ?? true;
     const disableHighClear: boolean = __scxTune.disableHighClear ?? false;
@@ -1858,10 +1858,18 @@ export class PPU {
     const _obpCgbDelay = __ppuTune.obpCgbDelay ?? 2;
 
     const scxAtLineStart = this.scxLineStart;
+    const isFirstLine = (this as any).firstLineAfterEnable ?? (this.ly === 0 && (this as any).secondLineAfterEnable === undefined ? true : false);
+    const mode3StartDot = isFirstLine ? 84 : 80;
+    let scxAtMode3Start = scxAtLineStart;
+    for (let i = this.scxWrites.length - 1; i >= 0; i--) {
+      const e = this.scxWrites[i];
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= mode3StartDot) { scxAtMode3Start = e.val; break; }
+    }
     let scxLowLatch: number;
     let scxLatchedAtMode3: number;
     if (lowLatchDot !== null) {
-      let v = scxAtLineStart;
+      let v = scxAtMode3Start;
       for (let i = this.scxWrites.length - 1; i >= 0; i--) {
         const e = this.scxWrites[i];
         if (e.ly !== this.ly) continue;
@@ -1870,11 +1878,11 @@ export class PPU {
       scxLatchedAtMode3 = v;
       scxLowLatch = v & 7;
     } else {
-      scxLatchedAtMode3 = scxAtLineStart;
-      scxLowLatch = scxAtLineStart & 7;
+      scxLatchedAtMode3 = scxAtMode3Start;
+      scxLowLatch = scxAtMode3Start & 7;
     }
-    const scxHighLatch = scxAtLineStart & 0xF8;
-    let lastScx = scxAtLineStart;
+    const scxHighLatch = scxAtMode3Start & 0xF8;
+    let lastScx = scxAtMode3Start;
     let lastHighSample = scxHighLatch;
     fetcherX = (scxHighLatch >> 3) & 31;
     if (__scxTune.logLatch && (this.ly === 70 || this.ly === 72)) {
