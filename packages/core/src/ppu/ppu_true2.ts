@@ -109,7 +109,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
 
-  // BGP raw with 32-history OR glitch (DMG 4-dot, CGB 2-dot) — faithful SameBoy
+  // BGP raw with delay modes (legacy, kept for non-output-delay path)
   const getBgpAtRaw = (dot: number) => {
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
     let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
@@ -119,32 +119,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
-    // 32-history OR glitch: when BGP written at D, pixels D..D+3 (DMG) / D..D+1 (CGB) show prev|cur
-    if (!useDirectBgp) {
-      // fallback to delay modes if tuned
-      const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-      if (delay !== 0 && bgpDelayMode !== undefined) {
-        let prev = ctx.bgpLineStart ?? 0xfc;
-        for (let j = curIdx - 1; j >= 0; j--) {
-          const w = ctx.bgpWrites[j];
-          if (w.ly !== ly) continue;
-          prev = w.val; break;
-        }
-        const age = dot - curDot;
-        if (bgpDelayMode === 2) {
-          if (age < delay) return (prev | cur) & 0xff;
-          return cur;
-        } else if (bgpDelayMode === 1) {
-          if (age === 0) return (prev | cur) & 0xff;
-          if (age < delay) return prev;
-          return cur;
-        } else {
-          if (age < delay) return prev;
-          return cur;
-        }
-      }
-    }
-    // Direct path with OR glitch window (faithful)
+    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
+    if (delay === 0 || useDirectBgp) return cur;
     let prev = ctx.bgpLineStart ?? 0xfc;
     for (let j = curIdx - 1; j >= 0; j--) {
       const w = ctx.bgpWrites[j];
@@ -152,12 +128,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       prev = w.val; break;
     }
     const age = dot - curDot;
-    const orWindow = isCgb ? 2 : 4; // DMG 4-dot, CGB 2-dot per SameBoy 32-history
-    if (age >= 0 && age < orWindow) {
-      // During write and next 3 dots, bus shows OR of old and new (open bus glitch)
-      return (prev | cur) & 0xff;
+    if (bgpDelayMode === 2) {
+      if (age < delay) return (prev | cur) & 0xff;
+      return cur;
+    } else if (bgpDelayMode === 1) {
+      if (age === 0) return (prev | cur) & 0xff;
+      if (age < delay) return prev;
+      return cur;
+    } else {
+      if (age < delay) return prev;
+      return cur;
     }
-    return cur;
   };
   const getObp0AtRaw = (dot: number) => {
     if (!ctx.obp0Writes || ctx.obp0Writes.length === 0) return ctx.obp0LineStart ?? 0xff;
