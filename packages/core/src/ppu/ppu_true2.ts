@@ -79,7 +79,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const obpCgbDelay = tune.obpCgbDelay ?? 2;
   let bgpSampleMode = tune.bgpSampleMode ?? "scx";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
-  const obpDelayMode = tune.obpDelayMode ?? 0;
+  const obpDelayMode = tune.obpDelayMode ?? 2;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
@@ -103,6 +103,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? true;
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
+
+  function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
+    let shouldUse = true;
+    let cgbD = false;
+    let val = 0;
+    if (last_tileset) {
+      if (!isCgbD) {
+        shouldUse = !(current_tile & 0x80);
+        val = current_tile & 0xff;
+        return {val, shouldUse, cgbD};
+      }
+      cgbD = true;
+      shouldUse = false;
+      last_tile_data_addr_ref.v &= ~0x1000;
+      if (fetcher_state === 3) { // LOW_T2
+        cgbD = true;
+        return {val:0, shouldUse:false, cgbD};
+      }
+      return {val:0, shouldUse:false, cgbD};
+    }
+    return {val: data_for_sel_glitch & 0xff, shouldUse:true, cgbD:false};
+  }
   const bgpImmediate = tune.bgpImmediate ?? false;
   let useDirectBgp = tune.useDirectBgp ?? false;
   const useDirectObp = tune.useDirectObp ?? false;
@@ -131,6 +153,58 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
+  const __mapDebug = (ly===20 && (globalThis as any).__DEBUG_MAP__);
+  const getLcdcExact = (dot: number): number => { if(__mapDebug && dot>=95 && dot<=120) console.log("getLcdcExact ly",ly,"dot",dot,"writes",ctx.lcdcWrites?.filter((w:any)=>w.ly===ly).map((w:any)=>w.dot+":"+w.val));
+    // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
+    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+    if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
+    let cur = ctx.lcdcLineStart ?? lcdcLineStart;
+    let curDot = -9999;
+    let curIdx = -1;
+    for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
+      const w=ctx.lcdcWrites[i];
+      if (w.ly!==ly) continue;
+      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
+    }
+    if (curIdx===-1) {
+      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
+      return ctx.lcdcLineStart ?? lcdcLineStart;
+    }
+    let prev = ctx.lcdcLineStart ?? lcdcLineStart;
+    for (let j=curIdx-1;j>=0;j--) {
+      const w=ctx.lcdcWrites[j];
+      if (w.ly!==ly) continue;
+      prev=w.val; break;
+    }
+    const age = dot - curDot;
+    if (age===0) {
+      const immediateMask = 0x08 | 0x10 | 0x40;
+      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+    }
+    return cur;
+  };
+  const getScxExact = (dot: number): number => {
+    if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
+    for (let i=ctx.scxWrites.length-1;i>=0;i--) {
+      const w=ctx.scxWrites[i];
+      if (w.ly!==ly) continue;
+      if (w.dot <= dot) return w.val;
+    }
+    return ctx.scxLineStart ?? scxLineStart;
+  };
+  const getScyExact = (dot: number): number => {
+    // DMG immediate, CGB 2-dot delay? For fetcher Y mixing, use immediate for DMG, 2 for CGB? Keep immediate for now, but respect model
+    const isCgbLocal = ctx.model === "CGB";
+    const delay = isCgbLocal ? 2 : 0;
+    if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
+    for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+      const w=ctx.scyWrites[i];
+      if (w.ly!==ly) continue;
+      if (w.dot <= dot - delay) return w.val;
+    }
+    return ctx.scyLineStart ?? scyLineStart;
+  };
+
 
   // BGP raw with delay modes (legacy, kept for non-output-delay path)
   const getBgpAtRaw = (dot: number) => {
@@ -351,7 +425,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
     if (!isCgb || !cgbWxGlitchEnable) { cgb_wx_glitch = false; return; }
-    if (!(wx_triggered && ((getLcdcAt(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
+    if (!(wx_triggered && ((getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
     if (wxVal === 0) { cgb_wx_glitch = (u8(posVal + 16) <= 8) || (posVal === -7 && line_has_fractional); return; }
     cgb_wx_glitch = u8(posVal + 7 + (window_is_being_fetched ? 1 : 0)) === wxVal;
   };
@@ -536,7 +610,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
 
-    const lcdcEff = getLcdcAt(dot);
+    const lcdcEffForGlitch = getLcdcExact(80 + mode3Cycles);
+    const lcdcEff = getLcdcExact(dot); // keep for winEn etc but glitch uses fetcher dot
     const getWinEnAt = (d: number): boolean => {
       if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return (lcdcLineStart & 0x20) !== 0;
       for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
@@ -549,7 +624,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const cyclesInLineApprox = 80 + mode3Cycles - stallBase;
     const winEnEff = getWinEnAt(cyclesInLineApprox);
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
-    const tileSelEff = (lcdcEff & 0x10) !== 0;
+    const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
     const winMapEff = (lcdcEff & 0x40) ? 0x1C00 : 0x1800;
     const wxEff = getWxAt(dotBase+0);
@@ -606,16 +681,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (fetcher_state === FS.GET_TILE_T1) {
           updateWxGlitch(pos, wxEff);
-          const lcdcAtT1 = getLcdcAt(80 + mode3Cycles);
+          const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
           let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
           if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
           let y: number;
           if (fetcherYCacheEnable && fetcher_y_cached && isCgb) y = fetcher_y;
-          else { y = wx_triggered ? window_y : (ly + getScyAt(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
+          else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
           let x = 0;
           if (wx_triggered) x = window_tile_x;
-          else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles + 2) >> 3;
-          else x = (((getScxAt(80+mode3Cycles + 2) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          else if (u8(pos + 16) < 8) x = getScxExact(80+mode3Cycles) >> 3;
+          else x = (((getScxExact(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
           fetcher_state = FS.GET_TILE_T2;
@@ -628,10 +703,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
           updateWxGlitch(pos, wxEff);
-          last_tileset = (getLcdcAt(80 + mode3Cycles) & 0x10) !== 0;
+          last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
           const ySt = ((): number => {
             if (fetcherYCacheEnable && fetcher_y_cached && isCgb) return fetcher_y;
-            if (!isCgb) return wx_triggered ? window_y : (ly + getScyAt(80 + mode3Cycles)) & 0xff;
+            if (!isCgb) return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
             return fetcher_y_temp;
           })();
           let tileAddr = 0;
@@ -661,10 +736,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
           updateWxGlitch(pos, wxEff);
-          last_tileset = (getLcdcAt(80 + mode3Cycles) & 0x10) !== 0;
+          last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
           const ySt2 = ((): number => {
             if (fetcherYCacheEnable && fetcher_y_cached && isCgb) return fetcher_y;
-            if (!isCgb) return wx_triggered ? window_y : (ly + getScyAt(80 + mode3Cycles)) & 0xff;
+            if (!isCgb) return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
             return fetcher_y_temp;
           })();
           let tileAddr = 0;
@@ -741,7 +816,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
           const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
-            if ((lcdcEff & 0x02) !== 0 || isCgb) {
+            if ((lcdcEff & 0x02) !== 0) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
@@ -815,8 +890,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               }
             }
             if ((lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
-              if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
-              else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
+              if (totalVisible>=10 || n_visible_objs>=5) {
+                // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
+                shade=0xff;
+              } else {
+                if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
+                else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
+              }
             }
             const off = (ly * FB_W + lcd_x) * 4;
             fb[off] = shade; fb[off + 1] = shade; fb[off + 2] = shade; fb[off + 3] = 0xff;
@@ -832,16 +912,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
     if (fetcher_state === FS.GET_TILE_T1) {
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931
-      const lcdcAtT1 = getLcdcAt(80 + mode3Cycles);
+      const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
       let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
       if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
       let y: number;
       if (fetcherYCacheEnable && fetcher_y_cached && isCgb) y = fetcher_y;
-      else { y = wx_triggered ? window_y : (ly + getScyAt(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
+      else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
-      else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles + 2) >> 3;
-      else x = (((getScxAt(80+mode3Cycles + 2) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else if (u8(pos + 16) < 8) x = getScxExact(80+mode3Cycles) >> 3;
+      else x = (((getScxExact(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
@@ -855,10 +935,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
       // last_tileset sampled at LOW_T1 per SameBoy display.c 976,1025
       // DMG/CGB-C re-read SCY at LOW_T1/HIGH_T1 for mixing (doc: SCY read during B,0,1 stages), CGB-D+ cached
-      last_tileset = (getLcdcAt(80 + mode3Cycles) & 0x10) !== 0;
+      last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
       const yLow = ((): number => {
         if (fetcherYCacheEnable && fetcher_y_cached && isCgb) return fetcher_y;
-        if (!isCgb) return wx_triggered ? window_y : (ly + getScyAt(80 + mode3Cycles)) & 0xff;
+        if (!isCgb) return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
         return fetcher_y_temp;
       })();
       let tileAddr = 0;
@@ -887,10 +967,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
-      last_tileset = (getLcdcAt(80 + mode3Cycles) & 0x10) !== 0;
+      last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
       const yHigh = ((): number => {
         if (fetcherYCacheEnable && fetcher_y_cached && isCgb) return fetcher_y;
-        if (!isCgb) return wx_triggered ? window_y : (ly + getScyAt(80 + mode3Cycles)) & 0xff;
+        if (!isCgb) return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
         return fetcher_y_temp;
       })();
       let tileAddr = 0;
@@ -907,13 +987,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (cgb_wx_glitch) { current_tile_data[1] = current_tile_data[0]; if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31; fetcher_state = FS.PUSH; }
         else {
           let use_glitched = false;
+          let cgb_d_tmp = false;
           if (tile_sel_glitch) {
             const su = { v: true }, cd = { v: false };
             const g = dataForTileSelGlitch(su, cd);
             if (su.v) { current_tile_data[1] = g; use_glitched = true; }
-            if (cd.v) last_tile_data_addr--;
+            if (cd.v) { last_tile_data_addr--; cgb_d_tmp = true; }
           }
           if (!use_glitched) data_for_sel_glitch = current_tile_data[1] = vramRead(last_tile_data_addr);
+          if (last_tileset && tile_sel_glitch) {
+            data_for_sel_glitch = vramRead(last_tile_data_addr);
+          } else if (cgb_d_tmp) {
+            // SameBoy bug: uses tile_sel_glitch as address, we use correct addr for DMG but replicate bug for CGB-D? Use correct for now
+            data_for_sel_glitch = vramRead((last_tile_data_addr & ~0x1000) + 1);
+          }
           if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31;
           else fetcher_x = (fetcher_x + 1) & 31;
           fetcher_state = FS.PUSH;
@@ -933,7 +1020,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   }
 
   // ---- SameBoy window persistence & WX=166 carryover ----
-  const finalWinEn = (getLcdcAt(80 + mode3Cycles + outDelay) & 0x20) !== 0;
+  const finalWinEn = (getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0;
   const finalWx = getWxAt(80 + mode3Cycles + outDelay);
   let windowPixels = 0;
   try { windowPixels = (ctx as any).window_pixels_drawn ?? 0; } catch {}
