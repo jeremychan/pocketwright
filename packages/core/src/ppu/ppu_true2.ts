@@ -818,8 +818,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
-    const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
-    const winMapEff = (lcdcEff & 0x40) ? 0x1C00 : 0x1800;
+    const bgMapEff = (lcdcEffForGlitch & 0x08) ? 0x1C00 : 0x1800;
+    const winMapEff = (lcdcEffForGlitch & 0x40) ? 0x1C00 : 0x1800;
     const wxEff = getWxAt(dotBase+0);
     const scxEff = getScxAt(dotBase+4);
     const scyEff = getScyAt(dot);
