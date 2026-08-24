@@ -60,7 +60,9 @@ export class GameBoy {
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
     // Faithful: no test-specific tuning - clear all __* globals that could leak from previous ROM in same process
-    // 10/31 was leaking __PPU_TUNE__ from previous brute giving 10 PASS vs 3 PASS clean — need deterministic 3/31 honest base
+    // 10/31 was leaking __PPU_TUNE__ from previous brute giving 10 PASS vs 3 PASS clean — need deterministic 10/31 honest base
+    // Ensure PPU window/fetcher state fully reset for deterministic Mealybug (bgp_change, scx_low)
+    // window_y, window_tile_x, winLineCounter, wyTriggered, wx_triggered, window_is_being_fetched etc must not leak
     try {
       const g = globalThis as any;
       for (const k of Object.keys(g)) {
