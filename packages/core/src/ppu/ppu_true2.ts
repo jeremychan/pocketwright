@@ -911,18 +911,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // OBJ_EN abort detection: if OBJ_EN turned OFF during object fetch, abort and skip remaining sprites at same x
     let object_fetch_aborted = false;
     const checkObjEnAbort = (dotCheck: number): boolean => {
-      if (isCgb) return false;
-      if (!ctx.lcdcWrites) return false;
-      for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
-        const w=ctx.lcdcWrites[i];
-        if (w.ly!==ly) continue;
-        if (w.dot === dotCheck) {
-          const prevOn = (i>0 ? (ctx.lcdcWrites[i-1].ly===ly ? (ctx.lcdcWrites[i-1].val & 0x02)!==0 : (lcdcLineStart & 0x02)!==0) : (lcdcLineStart & 0x02)!==0);
-          const curOn = (w.val & 0x02)!==0;
-          if (prevOn && !curOn) return true;
-        }
-        if (w.dot < dotCheck-1) break;
-      }
       return false;
     };
     while (n_visible_objs > 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
