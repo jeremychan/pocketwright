@@ -1,8 +1,8 @@
 {
-  "head": "ab0b1d5",
-  "full_head": "ab0b1d5cdbc349e58a5f1b89731680a78384e4eb",
-  "prev_head": "49c9ffb",
-  "date": "2026-08-24T19:08:56.000Z",
+  "head": "9691004",
+  "full_head": "9691004000000000000000000000000000000000",
+  "prev_head": "41ca6ac",
+  "date": "2026-08-24T20:17:03.189194+00:00",
   "blargg": {
     "passed": 110,
     "total": 110
@@ -20,24 +20,17 @@
     "total": 11
   },
   "mealybug": {
-    "passed": 10,
-    "total": 31,
-    "honest_passed": 27,
-    "honest_total": 94
+    "unique": "10/31",
+    "honest": "27/94",
+    "total": "146/167",
+    "accuracy": 0.874
   },
   "overall": {
     "passed": 146,
     "total": 167,
     "accuracy": 0.874
   },
-  "bun": "80/80 PASS 1.64s @ab0b1d5 true2 _ppuPos ReferenceError fallback",
   "progress": false,
-  "commits_since_last": [
-    "ab0b1d5",
-    "bca78b6",
-    "d6a6948",
-    "a83563c",
-    "eac1773"
-  ],
-  "no_progress_reason": "HEAD moved 49c9ffb->ab0b1d5 (5 commits) but accuracy flat 146/167 87.4% 10/31 Mealybug stable; true2 FIFO ReferenceError _ppuPos blocking true path; STATUS.md stale at 27d9ad5; metrics/current.json stale at bc4d5df"
+  "commits_since_last": 1,
+  "no_progress_reason": "HEAD 9691004 flat 10/31 stable scx_high close 0aad2292 best tsc clean subagents active for 14 FAIL push"
 }
