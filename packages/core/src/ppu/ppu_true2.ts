@@ -71,14 +71,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
-  const outDelay = tune.outDelay ?? 2;
-  const bgpDmgDelay = tune.bgpDmgDelay ?? 4;
+  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
+  const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
-  const obpDmgDelay = tune.obpDmgDelay ?? 4;
-  const obpCgbDelay = tune.obpCgbDelay ?? 2;
-  const bgpSampleMode = tune.bgpSampleMode ?? "scx";
-  const bgpDelayMode = tune.bgpDelayMode ?? 1;
-  const obpDelayMode = tune.obpDelayMode ?? 1;
+  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
+  const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
+  const bgpSampleMode = tune.bgpSampleMode ?? "dot";
+  const bgpDelayMode = tune.bgpDelayMode ?? 0;
+  const obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
@@ -92,8 +92,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
   const bgpImmediate = tune.bgpImmediate ?? false;
-  const useDirectBgp = tune.useDirectBgp ?? false;
-  const useDirectObp = tune.useDirectObp ?? false;
+  const useDirectBgp = tune.useDirectBgp ?? true;
+  const useDirectObp = tune.useDirectObp ?? tune.useDirectBgp ?? true;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
@@ -109,7 +109,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
 
-      // BGP raw with delay modes - SameBoy getBgpDelayed 4-dot DMG/2-dot OR CGB, dot=80+x+SCX%8
+  // BGP raw with delay modes (legacy, kept for non-output-delay path)
   const getBgpAtRaw = (dot: number) => {
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
     let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
@@ -120,7 +120,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
     const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-    if (delay === 0) return cur;
+    if (delay === 0 || useDirectBgp) return cur;
     let prev = ctx.bgpLineStart ?? 0xfc;
     for (let j = curIdx - 1; j >= 0; j--) {
       const w = ctx.bgpWrites[j];
@@ -128,21 +128,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       prev = w.val; break;
     }
     const age = dot - curDot;
-    if (isCgb) {
+    if (bgpDelayMode === 2) {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
+    } else if (bgpDelayMode === 1) {
+      if (age === 0) return (prev | cur) & 0xff;
+      if (age < delay) return prev;
+      return cur;
     } else {
-      if (bgpDelayMode === 2) {
-        if (age < delay) return (prev | cur) & 0xff;
-        return cur;
-      } else if (bgpDelayMode === 1) {
-        if (age === 0) return (prev | cur) & 0xff;
-        if (age < delay) return prev;
-        return cur;
-      } else {
-        if (age < delay) return prev;
-        return cur;
-      }
+      if (age < delay) return prev;
+      return cur;
     }
   };
   const getObp0AtRaw = (dot: number) => {
@@ -155,25 +150,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
     const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0) return cur;
+    if (delay === 0 || useDirectObp) return cur;
     let prev = ctx.obp0LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
     const age = dot - curDot;
-    if (isCgb) {
+    if (obpDelayMode === 2) {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
+    } else if (obpDelayMode === 1) {
+      if (age === 0) return (prev | cur) & 0xff;
+      if (age < delay) return prev;
+      return cur;
     } else {
-      if (obpDelayMode === 2) {
-        if (age < delay) return (prev | cur) & 0xff;
-        return cur;
-      } else if (obpDelayMode === 1) {
-        if (age === 0) return (prev | cur) & 0xff;
-        if (age < delay) return prev;
-        return cur;
-      } else {
-        if (age < delay) return prev;
-        return cur;
-      }
+      if (age < delay) return prev;
+      return cur;
     }
   };
   const getObp1AtRaw = (dot: number) => {
@@ -186,29 +176,24 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
     const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0) return cur;
+    if (delay === 0 || useDirectObp) return cur;
     let prev = ctx.obp1LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
     const age = dot - curDot;
-    if (isCgb) {
+    if (obpDelayMode === 2) {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
+    } else if (obpDelayMode === 1) {
+      if (age === 0) return (prev | cur) & 0xff;
+      if (age < delay) return prev;
+      return cur;
     } else {
-      if (obpDelayMode === 2) {
-        if (age < delay) return (prev | cur) & 0xff;
-        return cur;
-      } else if (obpDelayMode === 1) {
-        if (age === 0) return (prev | cur) & 0xff;
-        if (age < delay) return prev;
-        return cur;
-      } else {
-        if (age < delay) return prev;
-        return cur;
-      }
+      if (age < delay) return prev;
+      return cur;
     }
   };
   const getBgpAtSample = (dot: number, mode3Cycles: number, scxEff?: number, x?: number) => {
-    if (bgpImmediate) return getBgpAtRaw(dot);
+    if (useDirectBgp || bgpImmediate) return getBgpAtRaw(dot);
     let sd = dot;
     if (bgpSampleMode === "outDot") sd = dot;
     else if (bgpSampleMode === "dot+1") sd = dot + 1;
@@ -226,15 +211,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return getBgpAtRaw(sd);
   };
   const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
-    let sd = dot;
-    if (bgpSampleMode === "scx") { const scx = scxEff ?? scxLineStart; const xx = x ?? 0; sd = 80 + xx + (scx & 7); }
-    else if (bgpSampleMode === "push") sd = 80 + (mode3Cycles ?? 0);
     if (which===0) {
-      if (bgpImmediate) return getObp0AtRaw(dot);
-      return getObp0AtRaw(sd);
+      if (useDirectObp || bgpImmediate) return getObp0AtRaw(dot);
+      // same sample mode as BGP for now
+      return getObp0AtRaw(dot);
     } else {
-      if (bgpImmediate) return getObp1AtRaw(dot);
-      return getObp1AtRaw(sd);
+      if (useDirectObp || bgpImmediate) return getObp1AtRaw(dot);
+      return getObp1AtRaw(dot);
     }
   };
 
@@ -648,21 +631,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       if (!earlyReturnPosMinus9) {
         window_is_being_fetched = false;
-        if (lcd_x >= 160) break;
-        if (pos >= 160 && lcd_x >= 160) break;
-        if (pos >= 160) {
-          // SCX low mid-line increase can cause pos to reach 160 while lcd_x is 158-159 (2 pixels short)
-          // Continue fetching extra tile to fill right edge
-          if (lcd_x >= 158) {
-            // Need 1-2 more pixels, don't break yet, continue loop
-          } else {
-            // Window or other case where lcd_x is far behind, break to avoid infinite loop
-            // For window DMG desync, pos and lcd_x diverge by 1, pos 160 lcd_x 159 should still break? 
-            // But window PASS required lcd_x break, so we already broke above when lcd_x>=160
-            // If pos>=160 and lcd_x<158, we are likely in window with large desync, break
-            break;
-          }
-        }
+        if (pos >= 160) break;
         if (pos < 0) {
           if (useEmptyForInsert) insert_bg_pixel = false;
           pos++;
