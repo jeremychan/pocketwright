@@ -1859,7 +1859,7 @@ export class PPU {
     const __ppuTuneTop: any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
     const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
     const useTrue2 = __ppuTuneTop.useTrue2 ?? __ppuTuneTop.useTrueFIFO2 ?? useTrue2Default;
-    if (useTrue2 && !isCgb) {
+    if (useTrue2) {
       try {
         renderScanlineTrueDMG2(ly, this as any);
         return;

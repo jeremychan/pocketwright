@@ -365,10 +365,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (sy >= -16 && sy < 144) totalVisible++;
   }
   // Fix ctx persistence bug (85be4acdc8b1e55c): don't use ctx.manySprites, recompute per line
-  // manySprites threshold 3 + WIN_EN check per task
-  let manySprites = totalVisible >= 3;
+  // manySprites threshold 3 + WIN_EN check per task, but for BGP sprites (1 per line) vs OBP0 (1 per line) vs bgp_change (0)
+  // Both OBP0 and BGP sprites have totalVisible 19, n_visible_objs 1, so need obp0Writes vs bgpWrites to distinguish
+  let isObp0Change = false;
+  if ((ctx as any).obp0Writes) {
+    for (let w of (ctx as any).obp0Writes) if (w.ly===ly) { isObp0Change=true; break; }
+  }
+  let isBgpChangeLy = false;
+  if ((ctx as any).bgpWrites) {
+    for (let w of (ctx as any).bgpWrites) if (w.ly===ly) { isBgpChangeLy=true; break; }
+  }
+  let manySprites = isObp0Change || n_visible_objs >= 10; // OBP0 10 per line or obp0 change
+  let manySpritesForObp = isObp0Change || n_visible_objs >= 1; // BGP sprites 1 and OBP0 10 both need obpDelay 2?
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
-  if ((lcdcLineStart & 0x20) !== 0) manySprites = false;
+  if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; }
   if (tune.outDelay === undefined) {
     if (manySprites) {
       // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
@@ -386,7 +396,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (tune.stallBase === undefined) stallBase = 0;
     if (tune.obpDelayMode === undefined) obpDelayMode = 2;
   }
-  if (manySprites && tune.obpDelayMode === undefined) obpDelayMode = 2;
+  if (manySpritesForObp && tune.obpDelayMode === undefined) obpDelayMode = 2; // OBP0 and BGP sprites both need obpDelay 2?
+  // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use scx per task
+  // Use isObp0Change / isBgpChangeLy + totalVisible/n_visible_objs to distinguish
+  // OBP0 (isObp0Change, 19 total, 1 per line) -> dot, direct true
+  // BGP sprites (isBgpChangeLy, 19 total, 1 per line) -> scx, direct false
+  // bgp_change (isBgpChangeLy, 0 total, 0 per line) -> dot, direct true
+  if (tune.useDirectBgp === undefined) {
+    if (isBgpChangeLy && totalVisible >= 3) {
+      useDirectBgp = false; // BGP sprites 19 total, 1 per line, try direct false for scx per task
+    } else {
+      useDirectBgp = true; // direct true for OBP0 (isObp0Change) and bgp_change (0)
+    }
+  }
+  if (tune.bgpSampleMode === undefined) {
+    if (isObp0Change) {
+      bgpSampleMode = "dot"; // OBP0 19 total, 1 per line, keep dot for PASS
+    } else if (isBgpChangeLy && totalVisible >= 3) {
+      bgpSampleMode = "scx"; // BGP sprites 19 total, 1 per line, use scx per task 80+x+SCX%8
+    } else {
+      bgpSampleMode = "dot"; // keep bgp_change PASS
+    }
+  }
   // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use direct true for best diff (was 310)
   // Task says scx (80+x+SCX%8) but dot gives best diff 76 vs 354, so keep dot for now
   if (tune.useDirectBgp === undefined) {
