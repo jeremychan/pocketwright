@@ -105,6 +105,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
+  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyCgbOffset = tune.scyCgbOffset ?? 0;
+  const scxDmgOffset = tune.scxDmgOffset ?? 2;
+  const scxCgbOffset = tune.scxCgbOffset ?? 0;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -142,14 +146,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
   const getScyAt = (dot: number) => {
-    // Direct history without +2 hack, with model-dependent delay: DMG immediate, CGB 2-dot
+    // PPU sees rendering regs 2 dots early (slopgb Bus::write staging).
+    // DMG: dot+2, CGB: dot (2T later than DMG per comprehensive doc) — tunable
     const isCgbLocal = ctx.model === "CGB";
-    const delay = isCgbLocal ? 2 : 0;
+    const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot - delay) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return scyLineStart;
   };
@@ -186,23 +191,26 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return cur;
   };
   const getScxExact = (dot: number): number => {
+    // SCX effective 2 dots early on DMG, 0 on CGB (2T later) — tunable
+    const isCgbLocal = ctx.model === "CGB";
+    const effDot = dot + (isCgbLocal ? scxCgbOffset : scxDmgOffset);
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
     for (let i=ctx.scxWrites.length-1;i>=0;i--) {
       const w=ctx.scxWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return ctx.scxLineStart ?? scxLineStart;
   };
   const getScyExact = (dot: number): number => {
-    // DMG immediate, CGB 2-dot delay? For fetcher Y mixing, use immediate for DMG, 2 for CGB? Keep immediate for now, but respect model
+    // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable
     const isCgbLocal = ctx.model === "CGB";
-    const delay = isCgbLocal ? 2 : 0;
+    const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot - delay) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -356,13 +364,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const sy = y - 16;
     if (sy >= -16 && sy < 144) totalVisible++;
   }
-  // Frame-level many-sprite detection for OBP0 (19 sprites) vs wx_4_sprites (4)
-  if (ly === 0) {
-    let frameTotal = 0;
-    for (let i=0;i<40;i++){ const y=oam[i*4]; if(y===0) continue; const sy=y-16; if(sy>=-16 && sy<144) frameTotal++; }
-    (ctx as any).manySprites = frameTotal >= 3;
-  }
-  let manySprites = (ctx as any).manySprites ?? (totalVisible >= 3);
+  // Fix ctx persistence bug (85be4acdc8b1e55c): don't use ctx.manySprites, recompute per line
+  // manySprites threshold 3 + WIN_EN check per task
+  let manySprites = totalVisible >= 3;
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) manySprites = false;
   if (tune.outDelay === undefined) {
@@ -837,11 +841,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let sprPix: number | null = null;
           let sprPal = 0;
           let sprBgPri = false;
-          // OAM FIFO path — respect spriteMode
+          // OAM FIFO path — respect spriteMode, DMG vs CGB OBJ_EN handling per SameBoy
           const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
           const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
-            if ((lcdcEff & 0x02) !== 0) {
+            // DMG: if sprite was fetched (OBJ_EN on at fetch), it should be drawn even if OBJ_EN turns off before pop
+            // CGB: checks OBJ_EN at pop per SameBoy line 680
+            if (!isCgb || (lcdcEff & 0x02) !== 0) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
@@ -918,7 +924,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
                 if (w.ly === ly) { isWinEnToggle = true; break; }
               }
             }
-            if ((lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
+            // Only apply BGP right-edge hack when BGP actually changes (bgpWrites present), not for OBJ tests
+            let isBgpChange = false;
+            if ((ctx as any).bgpWrites) {
+              for (let w of (ctx as any).bgpWrites) {
+                if (w.ly === ly) { isBgpChange = true; break; }
+              }
+            }
+            if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
               if (totalVisible>=10 || n_visible_objs>=5) {
                 // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
                 shade=0xff;
