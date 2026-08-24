@@ -2061,6 +2061,30 @@ export class PPU {
       const wxEff = this.getWxAt(dot);
       const tallEff = (lcdcEff & LCDC_OBJ_SIZE) !== 0;
 
+      // Track SCY and BG map changes for mid-scanline flush (cgb-acid-hell 2px fix)
+      // These affect tile row and tile map, need FIFO flush similar to SCX
+      if (scyEff !== (this as any)._lastScyEff) {
+        const prev = (this as any)._lastScyEff;
+        (this as any)._lastScyEff = scyEff;
+        if (prev !== undefined) {
+          // SCY change mid-scanline: flush FIFO and reset fetcher to account for new tile row
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+          // fetcherX stays same (same column), but tile row will be recalculated on next fetch
+          // Force refetch by resetting fetcher state if needed
+        }
+      }
+      if (bgMapBase !== (this as any)._lastBgMapBase) {
+        const prev = (this as any)._lastBgMapBase;
+        (this as any)._lastBgMapBase = bgMapBase;
+        if (prev !== undefined) {
+          fifo = [];
+          fifoPal = [];
+          fifoPri = [];
+        }
+      }
+
       if (highMode === "continuous") {
         if (scxEff !== lastScx) {
           const oldLow = lastScx & 7;
