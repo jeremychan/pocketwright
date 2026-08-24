@@ -539,6 +539,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let current_tile_attributes = 0;
   let fetcher_wait = 0;
   let during_object_fetch = false;
+  (ctx as any).__duringObjectFetch = false;
+  (ctx as any).__fetchDots = new Set<number>();
 
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
