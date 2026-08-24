@@ -1,5 +1,6 @@
 import { createFramebuffer, FB_W, FB_H } from "./framebuffer.js";
 import { renderScanlineTrueDMG } from "./ppu_true.js";
+import { renderScanlineTrueDMG2 } from "./ppu_true2.js";
 
 type PpuMode = 0 | 1 | 2 | 3;
 
@@ -1758,6 +1759,15 @@ export class PPU {
     const isCgb = this.model === "CGB";
     // Experimental true FIFO — disabled by default to retain 5ba0655 189 best (enable via __PPU_TUNE__.useTrueFIFO=true)
     const __ppuTuneTop: any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
+    const useTrue2 = __ppuTuneTop.useTrue2 ?? __ppuTuneTop.useTrueFIFO2 ?? false;
+    if (useTrue2 && !isCgb) {
+      try {
+        renderScanlineTrueDMG2(ly, this as any);
+        return;
+      } catch (e) {
+        console.warn("true2 FIFO failed, fallback", e);
+      }
+    }
     const useTrue = __ppuTuneTop.useTrueFIFO ?? false;
     if (useTrue && !isCgb) {
       try {
