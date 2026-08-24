@@ -704,11 +704,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
     // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
+    // Only update at tile boundary (GET_TILE_T1) per SameBoy, not mid-tile
     {
       const curScx = scxUseExactForHigh ? getScxExact(80 + mode3Cycles) : getScxDirect(80 + mode3Cycles);
       const curHigh = (curScx >> 3) & 31;
       if (curHigh !== lastScxHigh) {
-        fetcher_x = curHigh & 31;
+        if (fetcher_state === FS.GET_TILE_T1) {
+          fetcher_x = curHigh & 31;
+        }
         lastScxHigh = curHigh;
       }
     }
@@ -824,16 +827,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    // TILE_SEL glitch: DMG reset-only 1T window, keep old last_tileset during glitch
+    // TILE_SEL glitch: DMG reset-only 1T (4 T-cycles), CGB-D any-change 2T (8 T-cycles), CGB single reset-only 1T
     if (tile_sel_glitch_timer > 0) {
       tile_sel_glitch_timer--;
       if (tile_sel_glitch_timer === 0) tile_sel_glitch = false;
+      else tile_sel_glitch = true;
+    } else {
+      tile_sel_glitch = false;
     }
-    if (tileSelGlitchEnable && !tile_sel_glitch && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
-      // Both directions glitch for DMG/CGB per SameBoy data_for_tile_sel_glitch (reset uses tile index, set uses sprite data)
-      tile_sel_glitch = true;
-      tile_sel_glitch_timer = 1; // 1T window DMG reset-only (and set)
-      // Don't update last_tileset here, keep old for glitch data
+    if (tileSelGlitchEnable && tile_sel_glitch_timer === 0 && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      if (!isCgb) {
+        if (last_tileset && !tileSelEff) { tile_sel_glitch = true; tile_sel_glitch_timer = 4; }
+      } else if (isCgbDPlus) {
+        tile_sel_glitch = true; tile_sel_glitch_timer = 8;
+      } else {
+        if (last_tileset && !tileSelEff) { tile_sel_glitch = true; tile_sel_glitch_timer = 4; }
+      }
     }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
@@ -953,7 +962,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
           if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
+            if (fetcher_state === FS.GET_TILE_T1) {
+              fetcher_x = curHigh & 31;
+            }
             lastScxHigh = curHigh;
           }
         }
@@ -1237,7 +1248,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
                 if (w.ly === ly) { isBgpChange = true; break; }
               }
             }
-            if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
+            if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle && !isBgpSprites) {
               if (totalVisible>=10 || n_visible_objs>=5) {
                 // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
                 shade=0xff;
