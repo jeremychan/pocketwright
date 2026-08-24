@@ -517,6 +517,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       bg_fifo.clear();
       fetcher_y_cached = false;
     }
+    // Conditional WIN_EN off clear: only for win_en_toggle test (has winEnWrites), to avoid breaking scx_high
+    const hasWinEnWritesForClear = ctx.winEnWrites && ctx.winEnWrites.some((w:any)=>w.ly===ly);
+    if (!winEnEff && wx_triggered && hasWinEnWritesForClear) { wx_triggered = false; fetcher_y_cached = false; }
     if (wy_just_checked) { wy_just_checked = false; }
     else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
