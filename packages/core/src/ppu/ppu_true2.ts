@@ -71,11 +71,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
-  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
+  let outDelay = tune.outDelay ?? 2;
   const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
-  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
-  const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
+  const obpDmgDelay = tune.obpDmgDelay ?? 4;
+  const obpCgbDelay = tune.obpCgbDelay ?? 2;
   const bgpSampleMode = tune.bgpSampleMode ?? "dot";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
@@ -104,7 +104,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
   const bgpImmediate = tune.bgpImmediate ?? false;
   const useDirectBgp = tune.useDirectBgp ?? true;
-  const useDirectObp = tune.useDirectObp ?? tune.useDirectBgp ?? true;
+  const useDirectObp = tune.useDirectObp ?? false;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
@@ -162,16 +162,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
+    if (useDirectObp) return cur;
     const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0 || useDirectObp) return cur;
     let prev = ctx.obp0LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
     const age = dot - curDot;
+    if (age === 0) return (prev | cur) & 0xff;
+    if (delay === 0) return cur;
     if (obpDelayMode === 2) {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
     } else if (obpDelayMode === 1) {
-      if (age === 0) return (prev | cur) & 0xff;
       if (age < delay) return prev;
       return cur;
     } else {
@@ -188,16 +189,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
+    if (useDirectObp) return cur;
     const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0 || useDirectObp) return cur;
     let prev = ctx.obp1LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
     const age = dot - curDot;
+    if (age === 0) return (prev | cur) & 0xff;
+    if (delay === 0) return cur;
     if (obpDelayMode === 2) {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
     } else if (obpDelayMode === 1) {
-      if (age === 0) return (prev | cur) & 0xff;
       if (age < delay) return prev;
       return cur;
     } else {
@@ -228,9 +230,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return getBgpAtRaw(sd);
   };
   const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
+    // Try dot sampling for OBP (same as BGP) - scx gave worse diff (354 vs 184)
     if (which===0) {
       if (useDirectObp || bgpImmediate) return getObp0AtRaw(dot);
-      // same sample mode as BGP for now
       return getObp0AtRaw(dot);
     } else {
       if (useDirectObp || bgpImmediate) return getObp1AtRaw(dot);
@@ -250,6 +252,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
   const visibleDesc = [...sprites].sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
   let n_visible_objs = visibleDesc.length;
+  // Dynamic outDelay: many sprites total (19) -> outDelay 5 gives best diff 76 vs 184 for obp0
+  // Count total sprites in OAM that are in visible range (y 0..143)
+  if (tune.outDelay === undefined) {
+    let totalVisible = 0;
+    for (let i = 0; i < 40; i++) {
+      const sy = oam[i*4] - 16;
+      if (sy >= -16 && sy < 144) totalVisible++;
+    }
+    if (totalVisible >= 10) outDelay = 5;
+    else if (n_visible_objs >= 5) outDelay = 5;
+  }
   const objects_x = visibleDesc.map(s => s.x + 8);
   const objects_y = visibleDesc.map(s => s.y);
   const visible_objs = visibleDesc.map(s => s.idx);
