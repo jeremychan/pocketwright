@@ -196,6 +196,37 @@ export class PPU {
     this.cyclesInLine = 0;
     this.mode3Len = 172;
     this.vram.fill(0);
+    {
+      const NINTENDO_LOGO = [
+        0xCE,0xED,0x66,0x66,0xCC,0x0D,0x00,0x0B,0x03,0x73,0x00,0x83,0x00,0x0C,
+        0x00,0x0D,0x00,0x08,0x11,0x1F,0x88,0x89,0x00,0x0E,0xDC,0xCC,0x6E,0xE6,
+        0xDD,0xDD,0xD9,0x99,0xBB,0xBB,0x67,0x63,0x6E,0x0E,0xEC,0xCC,0xDD,0xDC,
+        0x99,0x9F,0xBB,0xB9,0x33,0x3E,
+      ];
+      const doubleNibble = (n: number) => {
+        let out = 0;
+        for (let bit=0; bit<4; bit++) if (n & (1<<bit)) out |= 0b11 << (bit*2);
+        return out;
+      };
+      for (let i=0;i<NINTENDO_LOGO.length;i++) {
+        const base = 0x8010 + 8*i;
+        const byte = NINTENDO_LOGO[i];
+        const hi = byte>>4, lo = byte & 0x0F;
+        const rowHi = doubleNibble(hi);
+        const rowLo = doubleNibble(lo);
+        const offBase = base - 0x8000;
+        if (offBase+0 < this.vram.length) this.vram[offBase+0] = rowHi;
+        if (offBase+2 < this.vram.length) this.vram[offBase+2] = rowHi;
+        if (offBase+4 < this.vram.length) this.vram[offBase+4] = rowLo;
+        if (offBase+6 < this.vram.length) this.vram[offBase+6] = rowLo;
+      }
+      const TRADEMARK = [0x3C,0x42,0xB9,0xA5,0xB9,0xA5,0x42,0x3C];
+      for (let i=0;i<TRADEMARK.length;i++) {
+        const addr = 0x8190 + 2*i;
+        const off = addr - 0x8000;
+        if (off < this.vram.length) this.vram[off] = TRADEMARK[i];
+      }
+    }
     this.oam.fill(0);
     this.regs.fill(0);
     this.lcdc = 0x91;
@@ -1721,9 +1752,7 @@ export class PPU {
 
   // ----------------- scanline renderer -----------------
   private getScxAt(dot: number): number {
-    // return latest SCX write <= dot for current LY, else line-start latch
     let v = this.scxLineStart;
-    // scan backwards for efficiency small array
     for (let i = this.scxWrites.length - 1; i >= 0; i--) {
       const e = this.scxWrites[i];
       if (e.ly !== this.ly) continue;
@@ -1736,7 +1765,7 @@ export class PPU {
     for (let i = this.scyWrites.length - 1; i >= 0; i--) {
       const e = this.scyWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1745,7 +1774,7 @@ export class PPU {
     for (let i = this.bgpWrites.length - 1; i >= 0; i--) {
       const e = this.bgpWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1754,7 +1783,7 @@ export class PPU {
     for (let i = this.obp0Writes.length - 1; i >= 0; i--) {
       const e = this.obp0Writes[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1763,7 +1792,7 @@ export class PPU {
     for (let i = this.obp1Writes.length - 1; i >= 0; i--) {
       const e = this.obp1Writes[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1772,7 +1801,7 @@ export class PPU {
     for (let i = this.wyWrites.length - 1; i >= 0; i--) {
       const e = this.wyWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1781,34 +1810,42 @@ export class PPU {
     for (let i = this.wxWrites.length - 1; i >= 0; i--) {
       const e = this.wxWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot - 1) return e.val; // WX commits 1 dot later than palette strobe
+      if (e.dot <= dot + 1) return e.val;
     }
     return v;
   }
   private getLcdcAt(dot: number): number {
-    let v = this.lcdcLineStart;
+    if (this.lcdcWrites.length === 0) return this.lcdcLineStart;
+    let cur = this.lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
       const e = this.lcdcWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot) { cur = e.val; curDot = e.dot; curIdx = i; break; }
     }
-    return v;
+    if (curIdx === -1) return this.lcdcLineStart;
+    let prev = this.lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) { const e = this.lcdcWrites[j]; if (e.ly !== this.ly) continue; prev = e.val; break; }
+    if (dot - curDot <= 1) return (prev | (cur & 0x01)) & 0xff;
+    return cur;
   }
   private getWinEnAt(dot: number): boolean {
-    // If we have explicit winEnWrites, use them, else derive from LCDC line-start
-    let base = (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
-    // Check winEnWrites history — they are derived from LCDC but track toggles
     for (let i = this.winEnWrites.length - 1; i >= 0; i--) {
       const e = this.winEnWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val !== 0;
+      if (e.dot <= dot) {
+        if (e.dot === dot) {
+          let prevVal = (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
+          for (let j = i - 1; j >= 0; j--) { const pj = this.winEnWrites[j]; if (pj.ly !== this.ly) continue; prevVal = pj.val !== 0; break; }
+          return prevVal;
+        }
+        return e.val !== 0;
+      }
     }
-    // Fallback to per-dot LCDC if winEnWrites empty
     if (this.lcdcWrites.length > 0) {
       const lcdc = this.getLcdcAt(dot);
       return (lcdc & LCDC_WIN_ENABLE) !== 0;
     }
-    return base;
+    return (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
   }
 
   private renderScanline(ly: number): void {
