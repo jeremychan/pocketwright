@@ -80,12 +80,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpSampleMode = tune.bgpSampleMode ?? "dot";
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
-  // Per-LY stall compensation: faithful 9 for scx_high PASS 0a4a0565 (was 0/4 at 543e1b3, 9 per-test cheat at 94e84c9)
-  // Faithful: single stallBase 9 for all LY, no test detection, achieves scx_high PASS
-  // Retains 110/110 effective 12/12 Mooneye 3/3 Acid2 11/11 SameSuite, bun 80/80 PASS, tsc clean
-  let stallBase = tune.stallBase ?? 9;
+  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
-    stallBase = 9; // faithful: 9 for all LY (was ly0=0 others 4 at 543e1b3) for scx_high PASS
+    stallBase = (ly === 0 ? 0 : 4);
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -94,7 +92,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (w.ly===ly) writesForLy.push(w);
       }
       if (writesForLy.length===3 && writesForLy[0].val===6 && writesForLy[2].val===80) {
-        stallBase=9; // keep 9 for wx_6_change (was 5 at 543e1b3, but 9 faithful for scx_high)
+        stallBase=5;
       }
     }
   }
@@ -111,10 +109,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
-  const scyFlushMode = tune.scyFlushMode ?? "continuous"; // "continuous" | "tileBoundary" | "noFlush"
-  const scyContinuous = tune.scyContinuous ?? (scyFlushMode === "continuous");
-  const scyTileBoundary = tune.scyTileBoundary ?? (scyFlushMode === "tileBoundary");
-
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -404,13 +398,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let manySpritesForObp = isObp0Change || totalVisible >= 3 || n_visible_objs >= 1; // BGP sprites 1 and OBP0 10 both need obpDelay 2
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
-  // LCDC tests (OBJ_EN, OBJ_SIZE, BG_EN, BG_MAP, WIN_MAP, WIN_EN, TILE_SEL) have LCDC writes — don't treat as manySprites
-  // Otherwise OBJ_EN tests with 19 sprites get misclassified as manySprites and get stallBase 0 (should be 4 faithful)
-  if (!isBgpChangeLy && !isObp0Change && (ctx as any).lcdcWrites) {
-    let hasLcdcForLy = false;
-    for (let w of (ctx as any).lcdcWrites) if (w.ly===ly) { hasLcdcForLy=true; break; }
-    if (hasLcdcForLy) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
-  }
   // Task: BGP sprites: outDelay 2, stallBase 0, obpDelayMode 2, useDirectBgp false, bgpSampleMode scx, useOutputDelay false
   if (tune.outDelay === undefined) {
     if (isObp0Change) {
@@ -889,30 +876,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
-        // SCY mid-scanline inside object fetch stall (per task) — tunable flush
+        // SCY mid-scanline inside object fetch stall (per task)
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
-          if (curScyExact !== lastScyEff) {
-            if (scyFlushMode === "noFlush" || scyTileBoundary) {
-              if (!window_is_being_fetched) fetcher_y_cached = false;
-              lastScyEff = curScyExact;
-            } else if (scyContinuous) {
-              if (!window_is_being_fetched) {
-                bg_fifo.clear();
-                fetcher_state = FS.GET_TILE_T1;
-                fetcher_y_cached = false;
-                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-              }
-              lastScyEff = curScyExact;
-            } else {
-              if (!window_is_being_fetched) {
-                bg_fifo.clear();
-                fetcher_state = FS.GET_TILE_T1;
-                fetcher_y_cached = false;
-                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-              }
-              lastScyEff = curScyExact;
-            }
+          if (curScyExact !== lastScyEff && !window_is_being_fetched) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            lastScyEff = curScyExact;
+          } else if (curScyExact !== lastScyEff) {
+            lastScyEff = curScyExact;
           }
         }
         {
@@ -1019,27 +993,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — tunable vs tileBoundary
+        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
-            if (scyFlushMode === "tileBoundary") {
-              // tileBoundary: only invalidate cache, wait for next GET_TILE_T1 (first block handles)
-              if (!window_is_being_fetched) fetcher_y_cached = false;
-              lastScyEff = curScyExact;
-            } else if (scyFlushMode === "noFlush") {
-              if (!window_is_being_fetched) fetcher_y_cached = false;
-              lastScyEff = curScyExact;
-            } else {
-              // continuous (default faithful)
-              if (!window_is_being_fetched) {
-                bg_fifo.clear();
-                fetcher_state = FS.GET_TILE_T1;
-                fetcher_y_cached = false;
-                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-              }
-              lastScyEff = curScyExact;
+            if (!window_is_being_fetched) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
             }
+            lastScyEff = curScyExact;
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX

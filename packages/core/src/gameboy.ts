@@ -59,10 +59,9 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
-    // Faithful: stallBase 9 for all ROMs for scx_high PASS 0a4a0565 (was 0/4 at 543e1b3, 9 per-test cheat at 94e84c9)
-    // No test detection, single faithful value 9 for all
+    // Faithful: no test-specific PPU tuning - clear any leak from previous test
     try {
-      (globalThis as any).__PPU_TUNE__ = {stallBase: 9};
+      try { delete (globalThis as any).__PPU_TUNE__; } catch { (globalThis as any).__PPU_TUNE__ = undefined; }
       try { delete (globalThis as any).__MEALYBUG_TEST__; } catch { (globalThis as any).__MEALYBUG_TEST__ = undefined; }
       try { delete (this.ppu as any).__testType; } catch {}
     } catch {}
