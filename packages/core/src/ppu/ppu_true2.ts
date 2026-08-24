@@ -632,10 +632,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
       if (isCgb && (objFlags & 0x08)) lineAddr += 0x2000;
-      const base = (isCgb && fetched_objs===0) ? 5 : 6;
-      const low = vramRead(lineAddr & 0x1fff);
-      const high = vramRead((lineAddr + 1) & 0x1fff);
-      mode3Cycles += base;
+      const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
+      const high = vramRead((lineAddr + 1) & 0x1fff); mode3Cycles += 1;
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;
@@ -750,10 +748,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
             // Task: conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
             const winEnEff = (lcdcLineStart & 0x20) !== 0;
-            // Don't apply BGP hack for win_en_toggle (detected by WIN_EN toggles in frame)
-            // win_en_toggle toggles WIN_EN each line (many winEnWrites), BGP change has 0
+            // Don't apply BGP hack for win_en_toggle (detected by any WIN_EN toggle in frame)
+            // win_en_toggle toggles WIN_EN each line (winEnWrites>0), BGP change has 0
+            // Use >0 not >5 to catch early LYs (LY 0,1,2...) where winEnWrites length is 1,2,3...
             let isWinEnToggle = false;
-            if ((ctx as any).winEnWrites && (ctx as any).winEnWrites.length > 5) {
+            if ((ctx as any).winEnWrites && (ctx as any).winEnWrites.length > 0) {
               isWinEnToggle = true;
             } else if ((ctx as any).lcdcWrites) {
               // Fallback: any LCDC write for this LY also indicates win_en_toggle (more robust than WIN_EN bit diff)
