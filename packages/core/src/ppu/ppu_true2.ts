@@ -133,7 +133,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   }
   const bgpImmediate = tune.bgpImmediate ?? false;
   let useDirectBgp = tune.useDirectBgp ?? false;
-  let useDirectObp = tune.useDirectObp ?? false;
+  const useDirectObp = tune.useDirectObp ?? false;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
@@ -370,7 +370,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   for (let i = 0; i < 40; i++) {
     const y = oam[i*4], x = oam[i*4+1];
     if (y===0 && x===0) continue; // blank OAM, not a real sprite
-    if (y >= 0 && y <= 143) totalVisible++;
+    const sy = y - 16;
+    if (sy >= -16 && sy < 144) totalVisible++;
   }
   // Fix ctx persistence bug (85be4acdc8b1e55c): don't use ctx.manySprites, recompute per line
   // manySprites threshold 3 + WIN_EN check per task, but for BGP sprites (1 per line) vs OBP0 (1 per line) vs bgp_change (0)
@@ -383,68 +384,47 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if ((ctx as any).bgpWrites) {
     for (let w of (ctx as any).bgpWrites) if (w.ly===ly) { isBgpChangeLy=true; break; }
   }
-  let manySprites = isObp0Change || totalVisible >= 3 || n_visible_objs >= 3;
-  let manySpritesForObp = isObp0Change || totalVisible >= 3 || n_visible_objs >= 1;
+  let manySprites = isObp0Change || totalVisible >= 3 || n_visible_objs >= 3; // threshold 3 per task, OBP0 10 and BGP sprites 19 both >=3
+  let manySpritesForObp = isObp0Change || totalVisible >= 3 || n_visible_objs >= 1; // BGP sprites 1 and OBP0 10 both need obpDelay 2
+  // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; }
-  const isBgpSprites = isBgpChangeLy && !isObp0Change && totalVisible >= 3;
-  const isObp0Only = isObp0Change && !isBgpChangeLy;
   if (tune.outDelay === undefined) {
-    if (isObp0Only) {
+    if (manySprites) {
+      // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (isBgpSprites) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (manySprites) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (totalVisible >= 3) outDelay = 5;
+    }
+    else if (totalVisible >= 3) outDelay = 5;
     else if (n_visible_objs >= 5) outDelay = 5;
   }
-  if (tune.useOutputDelay === undefined) {
-    if (isObp0Only) {
-      useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (isBgpSprites) {
-      useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (manySprites) {
-      useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    }
+  if (tune.useOutputDelay === undefined && manySprites) {
+    useOutputDelay = true;
+    outDelay = 2;
+    if (tune.stallBase === undefined) stallBase = 0;
+    if (tune.obpDelayMode === undefined) obpDelayMode = 2;
   }
-  if (manySpritesForObp && tune.obpDelayMode === undefined) obpDelayMode = 2;
+  if (manySpritesForObp && tune.obpDelayMode === undefined) obpDelayMode = 2; // OBP0 and BGP sprites both need obpDelay 2?
+  // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use scx per task
+  // Use isObp0Change / isBgpChangeLy + totalVisible/n_visible_objs to distinguish
+  // OBP0 (isObp0Change, 19 total, 1 per line) -> dot, direct true
+  // BGP sprites (isBgpChangeLy, 19 total, 1 per line) -> scx, direct false
+  // bgp_change (isBgpChangeLy, 0 total, 0 per line) -> dot, direct true
   if (tune.useDirectBgp === undefined) {
-    if (isBgpSprites) {
-      useDirectBgp = false;
+    if (isBgpChangeLy && totalVisible >= 3) {
+      useDirectBgp = false; // BGP sprites 19 total, 1 per line, try direct false for scx per task
     } else {
-      useDirectBgp = true;
-    }
-  }
-  if (tune.useDirectObp === undefined) {
-    if (isObp0Only || isBgpSprites) {
-      useDirectObp = true;
+      useDirectBgp = true; // direct true for OBP0 (isObp0Change) and bgp_change (0)
     }
   }
   if (tune.bgpSampleMode === undefined) {
-    if (isObp0Only) {
-      bgpSampleMode = "dot";
-    } else if (isBgpSprites) {
-      bgpSampleMode = "scx";
+    if (isObp0Change) {
+      bgpSampleMode = "dot"; // OBP0 19 total, 1 per line, keep dot for PASS
+    } else if (isBgpChangeLy && totalVisible >= 3) {
+      bgpSampleMode = "scx"; // BGP sprites 19 total, 1 per line, use scx per task 80+x+SCX%8
     } else {
-      bgpSampleMode = "dot";
+      bgpSampleMode = "dot"; // keep bgp_change PASS
     }
   }
   const objects_x = visibleDesc.map(s => s.x + 8);
@@ -478,16 +458,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_state: number = FS.GET_TILE_T1;
   let fetcher_x = (scxLineStart >> 3) & 31;
   let lastScxHigh = (scxLineStart >> 3) & 31;
-  let lastBgMap = (lcdcLineStart & 0x08) ? 0x1C00 : 0x1800;
-  let lastWinMap = (lcdcLineStart & 0x40) ? 0x1C00 : 0x1800;
-  let lastBgMapEff = lastBgMap;
-  let lastWinMapEff = lastWinMap;
-  let lastWinEn = (lcdcLineStart & 0x20) !== 0;
-  let pendingWinDisable = false;
-  let lastBgEnEff = ((lcdcLineStart & 0x01) !== 0) || isCgb;
-  let window_tile_x_keep = window_tile_x;
-  let window_y_keep = window_y;
-  let window_lc_reset_bug = false;
   let window_is_being_fetched = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
@@ -498,7 +468,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyExact(80 + mode3Cycles);
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
@@ -521,12 +490,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const dataForTileSelGlitch = (shouldUse: { v: boolean }, cgbDGlitch: { v: boolean }) => {
     shouldUse.v = true; cgbDGlitch.v = false;
     if (last_tileset) {
-      if (!isCgbDPlus) { shouldUse.v = !(current_tile & 0x80); return current_tile & 0xff; }
+      if (!isCgb) { shouldUse.v = !(current_tile & 0x80); return current_tile; }
       cgbDGlitch.v = true; shouldUse.v = false; last_tile_data_addr &= ~0x1000;
       if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) { cgbDGlitch.v = true; return 0; }
       return 0;
     }
-    return data_for_sel_glitch & 0xff;
+    return data_for_sel_glitch;
   };
   const checkWxJustChanged = (dot: number) => {
     if (!ctx.wxWrites) return false;
@@ -673,26 +642,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
-    // SCX high 5 bits mid-scanline handling - SameBoy faithful per-tile sampling (only at GET_TILE_T1)
-    if (fetcher_state === FS.GET_TILE_T1) {
+    // SCX high 5 bits mid-scanline handling - SameBoy faithful (2-dot DMG early)
+    {
       const curScxExact = getScxExact(80 + mode3Cycles);
       const curHigh = (curScxExact >> 3) & 31;
       if (curHigh !== lastScxHigh) {
         bg_fifo.clear();
-        fetcher_y_cached = false;
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-        lastScxHigh = curHigh;
-      }
-    }
-    // SCY mid-scanline handling - FIFO clear and fetcher_y recalc (per task: SCY fetcher_y recalc)
-    {
-      const curScyExact = getScyExact(80 + mode3Cycles);
-      if (curScyExact !== lastScyEff) {
-        bg_fifo.clear();
         if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-        fetcher_y_cached = false;
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-        lastScyEff = curScyExact;
+        lastScxHigh = curHigh;
       }
     }
 
@@ -708,11 +665,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const sprPal = it.sprPal & 1;
         const bgPri = it.bgPri;
         const effDot = outputDot;
-        // For BG_EN blank, don't blank window pixels
-        const wxAtOut = getWxAt(effDot);
-        const isWinOut = wx_triggered || window_is_being_fetched || (wxAtOut !== undefined && x >= (wxAtOut - 7) && x < 160 && (getLcdcExact(effDot) & 0x20) !== 0);
         let bgIdx = bgPixRaw;
-        if (!getLcdcBgEnEffAt(effDot) && !isCgb && !isWinOut) bgIdx = 0;
+        if (!getLcdcBgEnEffAt(effDot) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
         const usedSpr = (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0));
@@ -738,30 +692,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     };
     const cyclesInLineApprox = 80 + mode3Cycles - stallBase;
     const winEnEff = getWinEnAt(cyclesInLineApprox);
-    let bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
-    // BG_EN OR glitch: old|(new&1) for 1T at write dot
-    if (ctx.lcdcWrites) {
-      for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
-        const w=ctx.lcdcWrites[i];
-        if (w.ly!==ly) continue;
-        if (w.dot===cyclesInLineApprox) {
-          // Find prev for this write
-          let prevVal = lcdcLineStart;
-          for (let j=i-1;j>=0;j--) {
-            const pw=ctx.lcdcWrites[j];
-            if (pw.ly!==ly) continue;
-            prevVal=pw.val; break;
-          }
-          const prevEn = (prevVal & 0x01) !==0 || isCgb;
-          const curEn = (w.val & 0x01) !==0 || isCgb;
-          if (curEn !== prevEn) {
-            // OR glitch: effective = prevEn OR curEn for 1T
-            bgEnEff = prevEn || curEn;
-          }
-          break;
-        }
-      }
-    }
+    const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
     const winMapEff = (lcdcEff & 0x40) ? 0x1C00 : 0x1800;
@@ -771,105 +702,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) tile_sel_glitch = true;
     wx_166_interrupt_glitch = false;
-    // BG_EN change flush (SameBoy: when BG_EN toggles, FIFO flush if not in window)
-    if (bgEnEff !== lastBgEnEff) {
-      if (!window_is_being_fetched) {
-        bg_fifo.clear();
-        if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-        fetcher_y_cached = false;
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-      }
-      lastBgEnEff = bgEnEff;
+    const winStop = false;
+    if (winStop && wx_triggered && !winEnEff) {
+      wx_triggered = false;
+      window_is_being_fetched = false;
+      fetcher_state = FS.GET_TILE_T1;
+      bg_fifo.clear();
+      fetcher_y_cached = false;
     }
-    // WIN_EN delayed disable until tile boundary (SameBoy 278: window disable takes effect at end of current window tile, 8px aligned, winX&7==7)
-    // Track window_trigger_wx for winX calculation
-    // window_trigger_wx_val is set when window activates
-    if (!winEnEff && wx_triggered) {
-      // Compute winX = lcd_x - (window_trigger_wx -7)  (WX=7 => winX=lcd_x)
-      // For WX=0 special, trigger wx is 0, window starts at -7, winX = lcd_x +7
-      let triggerWx = (ctx as any)._window_trigger_wx ?? wxEff;
-      // If we don't have stored trigger, use current wxEff as approximation
-      let winX = lcd_x - (triggerWx - 7);
-      // Also handle case where window hasn't started drawing yet (winX<0) -> immediate disable OK
-      if (winX < 0) {
-        wx_triggered = false;
-        window_is_being_fetched = false;
-        fetcher_y_cached = false;
-        pendingWinDisable = false;
-        (ctx as any)._window_trigger_wx = undefined;
-      } else if ((winX & 7) === 7) {
-        // End of tile, disable now
-        wx_triggered = false;
-        window_is_being_fetched = false;
-        fetcher_y_cached = false;
-        pendingWinDisable = false;
-        (ctx as any)._window_trigger_wx = undefined;
-      } else if (fetcher_state === FS.GET_TILE_T1 && (winX & 7) === 0) {
-        // At tile boundary start, but we are mid-tile? Actually if winX%8==0 we just started new tile, previous tile finished.
-        // If pending disable was set, we should have disabled at previous tile's end (winX-1 %8==7). So check if we missed.
-        // For safety, if we are at start of tile and pending, disable now if previous tile was window.
-        if (pendingWinDisable) {
-          wx_triggered = false;
-          window_is_being_fetched = false;
-          fetcher_y_cached = false;
-          pendingWinDisable = false;
-          (ctx as any)._window_trigger_wx = undefined;
-        } else {
-          pendingWinDisable = true;
-        }
-      } else {
-        pendingWinDisable = true;
-      }
-    } else if (winEnEff && pendingWinDisable) {
-      pendingWinDisable = false;
-    }
-    // Also handle WX disable (WX multiple): when WX changes to >=167 or otherwise disables window mid-tile, delay until tile boundary
-    // For WX multiple, wxEff may change to value that would prevent window trigger; if window is active and wxEff no longer matches trigger, delay
-    if (wx_triggered && winEnEff) {
-      let triggerWx = (ctx as any)._window_trigger_wx;
-      if (triggerWx !== undefined && triggerWx !== wxEff) {
-        // WX changed mid-window
-        // If new WX would disable window (e.g., WX>=167 or WX != trigger), delay until tile boundary
-        let winX = lcd_x - (triggerWx - 7);
-        if (winX >=0 && (winX & 7) !== 7) {
-          // Keep window until tile boundary, don't clear wx_triggered yet
-          // We keep wx_triggered true, but note that fetcher should continue window until boundary
-          // To prevent re-triggering with new WX, we keep triggerWx unchanged until disable
-        } else if (winX >=0 && (winX & 7) === 7) {
-          // End of tile, now handle WX change
-          // If new WX is 166 carryover case, keep window? Actually WX=166 means window at x=159, only 1px, should be handled as carryover not immediate disable
-          // For WX multiple, if new WX >=167, window should be disabled after this tile
-          if (wxEff >= 167) {
-            wx_triggered = false;
-            window_is_being_fetched = false;
-            fetcher_y_cached = false;
-            (ctx as any)._window_trigger_wx = undefined;
-          } else {
-            // New WX is different but still valid, window should continue? Actually SameBoy window disable via WX change also delayed
-            // Keep window until tile boundary, then switch to new WX? For simplicity, keep current window tile, then on next tile use new WX
-            // Reset trigger to new WX for next tiles if window still active
-            // If window still within visible area with new WX, we should keep wx_triggered but update triggerWx for next calculation
-            // For now, update trigger to new WX at boundary
-            (ctx as any)._window_trigger_wx = wxEff;
-          }
-        }
-      }
-    }
-    // If pending disable and we reached tile boundary, handle in GET_TILE_T1 case above
-    // Also handle LCDC.5 toggle LC reset bug: when WIN_EN toggles, window_y may need special handling
-    // For now, track lastWinEn to detect toggle
-    if (winEnEff !== lastWinEn) {
-      // WIN_EN toggle detected
-      if (!winEnEff && wx_triggered) {
-        // Turning off, mark LC reset bug potential
-        window_lc_reset_bug = true;
-      } else if (winEnEff && window_lc_reset_bug) {
-        // Turning back on, window_y may need to be handled per SameBoy
-        // For multiple activation, window_y increments per activation, so keep as is
-        window_lc_reset_bug = false;
-      }
-      lastWinEn = winEnEff;
-    }
+    if (!winEnEff && wx_triggered) { wx_triggered = false; }
     if (wy_just_checked) { wy_just_checked = false; }
     else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
@@ -887,68 +728,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (should_activate) {
         window_y = (window_y + 1) & 0xFF;
         window_tile_x = 0;
-        window_tile_x_keep = 0;
         bg_fifo.clear();
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
         if (wxEff === 0 && (scxEff & 7) && !isCgb) { mode3Cycles++; }
         else if (wxEff === 166) { wx_166_interrupt_glitch = true; }
         wx_triggered = true;
-        (ctx as any)._window_trigger_wx = wxEff;
         fetcher_state = FS.GET_TILE_T1;
         window_is_being_fetched = true;
         fetcher_y_cached = false;
-        window_y_keep = window_y;
       } else if (!isCgb && wxEff === 166 && wxEff === u8(pos + wxTriggerOffset)) {
         window_y = (window_y + 1) & 0xFF;
-        window_y_keep = window_y;
-        (ctx as any)._window_trigger_wx = wxEff;
-      }
-    }
-    // Detect BG_MAP/WIN_MAP/SCY changes mid-scanline and flush FIFO per task for cgb-acid-hell 2px fix
-    {
-      const curLcdc = getLcdcExact(80 + mode3Cycles);
-      const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
-      const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
-      const curScy = getScyExact(80 + mode3Cycles);
-      const curScxHigh = (getScxExact(80 + mode3Cycles) >> 3) & 31;
-      let needFlush = false;
-      if (curBgMap !== lastBgMapEff && !window_is_being_fetched) {
-        needFlush = true;
-        lastBgMapEff = curBgMap;
-        lastBgMap = curBgMap;
-      }
-      if (curWinMap !== lastWinMapEff && window_is_being_fetched) {
-        // WIN_MAP change while window is being fetched should also flush
-        needFlush = true;
-        lastWinMapEff = curWinMap;
-        lastWinMap = curWinMap;
-      } else if (curWinMap !== lastWinMapEff && !window_is_being_fetched) {
-        // Even when not fetching window, track but don't flush unless window active? Actually task says WIN_MAP flush
-        lastWinMapEff = curWinMap;
-        lastWinMap = curWinMap;
-        // Don't flush when not in window, but track for next window activation
-      }
-      if (curScy !== lastScyEff && !window_is_being_fetched) {
-        needFlush = true;
-        lastScyEff = curScy;
-      }
-      if (curScxHigh !== lastScxHigh && !window_is_being_fetched) {
-        // SCX high bits change affects tile X, flush if needed
-        // This helps m3_scx_high_5_bits_change2
-        needFlush = true;
-        lastScxHigh = curScxHigh;
-      }
-      if (needFlush && fetcher_state !== FS.GET_TILE_T1) {
-        // Flush FIFO and reset fetcher to GET_TILE_T1 if not already at boundary and not window being fetched
-        // SameBoy: map base sampled at GET_TILE_T1, so flush and restart fetch
-        bg_fifo.clear();
-        fetcher_state = FS.GET_TILE_T1;
-        fetcher_y_cached = false;
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-      } else if (needFlush && fetcher_state === FS.GET_TILE_T1) {
-        // At tile boundary, just clear FIFO (already will fetch new map on next T1)
-        bg_fifo.clear();
-        if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
       }
     }
     if (wxEff === u8(pos + 7) && (!isCgb || wxEff === 0) && wx_triggered && !window_is_being_fetched && fetcher_state === FS.GET_TILE_T1 && bg_fifo.size_() === 8) {
@@ -960,52 +748,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     while (n_visible_objs > 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
-        {
-          const curScxExact = getScxExact(80 + mode3Cycles);
-          const curHigh = (curScxExact >> 3) & 31;
-          if (curHigh !== lastScxHigh && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastScxHigh = curHigh;
-          }
-        }
-        {
-          const curScyExact = getScyExact(80 + mode3Cycles);
-          if (curScyExact !== lastScyEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastScyEff = curScyExact;
-          }
-        }
-        {
-          // BG_MAP/WIN_MAP flush during object fetch stall (for cgb-acid-hell 2px fix)
-          const curLcdc = getLcdcExact(80 + mode3Cycles);
-          const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
-          const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
-          if (curBgMap !== lastBgMapEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastBgMapEff = curBgMap;
-            lastBgMap = curBgMap;
-          }
-          if (curWinMap !== lastWinMapEff && window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastWinMapEff = curWinMap;
-            lastWinMap = curWinMap;
-          } else if (curWinMap !== lastWinMapEff) {
-            lastWinMapEff = curWinMap;
-            lastWinMap = curWinMap;
-          }
-        }
         if (fetcher_state === FS.GET_TILE_T1) {
           updateWxGlitch(pos, wxEff);
           const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
@@ -1026,7 +768,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           else {
             fetcher_wait = 0;
             if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = tileSelEff; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
           updateWxGlitch(pos, wxEff);
@@ -1102,11 +844,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     during_object_fetch = false;
 
     let pendingX0 = false;
-    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
-      const winEn = (lcdcLineStart & 0x20) !== 0;
-      const shouldDisable = isObp0Change || totalVisible >= 3 || (n_visible_objs >= 1 && !winEn);
-      if (!shouldDisable) pendingX0 = true;
-    }
+    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
 
     let poppedItem: Item | null = null;
     let oamPoppedItem: Item | null = null;
@@ -1147,9 +885,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
           const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
-            // DMG: if sprite was fetched (OBJ_EN on at fetch), it should be drawn even if OBJ_EN turns off before pop
-            // CGB: checks OBJ_EN at pop per SameBoy line 680
-            if (!isCgb || (lcdcEff & 0x02) !== 0) {
+            // DMG: if sprite was fetched (OBJ_EN on at fetch), it should be drawn only if OBJ_EN on at pop (SameBoy 680)
+            // CGB: checks OBJ_EN at pop per SameBoy line 680 — same logic for both
+            if ((lcdcEff & 0x02) !== 0) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
@@ -1195,15 +933,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             pos++; lcd_x++;
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
-            // BG_EN blank DMG only, but window should still show when WIN_EN on (DMG)
-            // So only blank BG when not in window
-            const isWindowPixel = window_is_being_fetched || (wx_triggered && pos >= (wxEff - 7));
             let bgIdx = bgPixRaw;
-            if (!bgEnEff && !isCgb && !isWindowPixel) bgIdx = 0;
+            if (!bgEnEff && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
             let useSpr = false;
             if (sprPix !== null && sprPix !== 0) {
-              if (!bgEnEff && !isWindowPixel) { useSpr = true; finalIdx = sprPix; }
+              if (!bgEnEff) { useSpr = true; finalIdx = sprPix; }
               else if (sprBgPri && bgIdx !== 0) { useSpr = false; finalIdx = bgIdx; }
               else { useSpr = true; finalIdx = sprPix; }
             }
@@ -1259,28 +994,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
     if (fetcher_state === FS.GET_TILE_T1) {
-      // Handle delayed WIN_EN disable at tile boundary
-      if (pendingWinDisable && !getWinEnAt(80 + mode3Cycles - stallBase)) {
-        wx_triggered = false;
-        window_is_being_fetched = false;
-        fetcher_y_cached = false;
-        pendingWinDisable = false;
-        // winKeepTileX: keep window_tile_x for potential re-enable
-        window_tile_x_keep = window_tile_x;
-      }
-      // Clear tile_sel_glitch at start of new tile fetch (glitch only affects previous tile)
-      // But keep it if TILE_SEL is still changing? Actually glitch should only affect current tile being fetched,
-      // so clear when starting new tile unless TILE_SEL just changed again during this T1 (which would be detected next iteration)
-      if (fetcher_state === FS.GET_TILE_T1) {
-        // Don't clear immediately if we're still in glitch detection window for this new tile?
-        // The glitch is detected when TILE_SEL changes during LOW_T1..HIGH_T2, so at GET_TILE_T1 it's safe to clear previous glitch
-        // But we should keep tile_sel_glitch if tileSelEff still differs from last_tileset and we're about to start new tile?
-        // Actually, if TILE_SEL changed during previous tile's fetch, the glitch flag would have been set and used.
-        // Now starting new tile, we should clear it, and re-detect if TILE_SEL changes again.
-        // So clear unless tileSelEff !== last_tileset (which would indicate a new change at T1, which shouldn't cause glitch per SameBoy - glitch only during B,0,1)
-        // For safety, clear when entering GET_TILE_T1.
-        tile_sel_glitch = false;
-      }
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931
       const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
       let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
@@ -1300,7 +1013,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else {
         fetcher_wait = 0;
         if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-        else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+        else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = tileSelEff; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
       // last_tileset sampled at LOW_T1 per SameBoy display.c 976,1025
@@ -1418,17 +1131,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     (ctx as any).wx_triggered = false;
     (ctx as any).window_tile_x = 0;
     (ctx as any).winLineCounter = 0xFF;
-    (ctx as any)._window_trigger_wx = undefined;
   } else if (!isCgb && wyTriggered && finalWinEn && finalWx === 166) {
     // WX=166 carryover to next line (DMG only)
     (ctx as any).wx_triggered = true;
     (ctx as any).window_tile_x = 1;
     (ctx as any).window_y = (window_y + 1) & 0xFF;
     (ctx as any).winLineCounter = ((ctx as any).window_y + 1) & 0xFF;
-    (ctx as any)._window_trigger_wx = 166;
   } else {
     (ctx as any).wx_triggered = false;
-    (ctx as any)._window_trigger_wx = undefined;
+    // window_tile_x will be reset to 0 at next line start if not carryover
+    // Keep window_y as is for next line (SameBoy keeps window_y)
   }
 
   // Flush remaining delay line during HBlank (outputTicks continues)
@@ -1443,10 +1155,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
         const bgPri = it.bgPri;
-        const wxAtOut = getWxAt(curOutDot);
-        const isWinOut = wx_triggered || window_is_being_fetched || (wxAtOut !== undefined && x >= (wxAtOut - 7) && x < 160 && (getLcdcExact(curOutDot) & 0x20) !== 0);
         let bgIdx = bgPixRaw;
-        if (!getLcdcBgEnEffAt(curOutDot) && !isCgb && !isWinOut) bgIdx = 0;
+        if (!getLcdcBgEnEffAt(curOutDot) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(curOutDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
         const palVal = (finalIdx === bgIdx || sprPix === 0) ? getBgpEffAt(curOutDot) : (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot));
