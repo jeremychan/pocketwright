@@ -836,9 +836,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       // Don't update last_tileset here, keep old for glitch data
     }
     wx_166_interrupt_glitch = false;
-    // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
-    // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
+    // BG_EN mid-scanline: flush per task (OR glitch already via getLcdcBgEnEffAt)
     if (bgEnEff !== lastBgEnEff) {
+      if (bgEnFlushEnable && !window_is_being_fetched) {
+        bg_fifo.clear();
+        if (bgEnClearOam) oam_fifo.clear();
+        fetcher_state = FS.GET_TILE_T1;
+        fetcher_y_cached = false;
+        if (bgEnClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+      }
       lastBgEnEff = bgEnEff;
     }
     // WIN_EN delayed disable until tile boundary (SameBoy: wx_triggered cleared at GET_TILE_T1 when WIN_EN off)
