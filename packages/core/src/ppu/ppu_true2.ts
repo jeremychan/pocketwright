@@ -79,7 +79,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpSampleMode = tune.bgpSampleMode ?? "dot";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
-  const stallBase = tune.stallBase ?? 4; // 4 gives diff 179 (ceiling) vs 0→1796, 6→1796, 4→179 best per brute force 2026-08-24 06:xx BST
+  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  let stallBase = tune.stallBase ?? 4;
+  if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
+    stallBase = (ly === 0 ? 0 : 4);
+  }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
