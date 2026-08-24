@@ -741,6 +741,20 @@ export class PPU {
             // Window internal line counter reset when LCDC.5 toggles (task requirement)
             // Do NOT clear wyTriggered — real HW keeps WY trigger latched even across LCDC.5 toggles mid-scanline
             this.winLineCounter = 0;
+            // SameBoy: LCDC WIN_EN write schedules WY check — if WY==LY and WIN_EN becomes true, WY triggers for this line
+            // This fixes m2_win_en_toggle where WIN_EN is toggled in Mode 2 to control window per-line.
+            // Without this, WY=0 + WIN_EN disabled at dot2 would keep wyTriggered false for whole frame (all white).
+            if (willWinEn && !this.wyTriggered) {
+              if (this.ly === this.wy || this.ly === this.wy2 || this.weMasterPending) {
+                this.wyTriggered = true;
+                this.wyTriggerLine = this.ly;
+                this.weMasterPending = false;
+              } else if (this.ly === 0 && (this.wy === 0 || this.wy2 === 0)) {
+                // LY=0 special: WY=0 should trigger even if dot2 already passed and WIN_EN was off then
+                this.wyTriggered = true;
+                this.wyTriggerLine = 0;
+              }
+            }
           }
         }
         this.lcdc = v;
@@ -1771,9 +1785,10 @@ export class PPU {
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const isCgb = this.model === "CGB";
-    // Experimental true FIFO — disabled by default to retain 5ba0655 189 best (enable via __PPU_TUNE__.useTrueFIFO=true)
+    // True FIFO now default for DMG (Top-1 push: WIN 77 vs 189, BGP 179 vs 4679)
     const __ppuTuneTop: any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
-    const useTrue2 = __ppuTuneTop.useTrue2 ?? __ppuTuneTop.useTrueFIFO2 ?? false;
+    const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
+    const useTrue2 = __ppuTuneTop.useTrue2 ?? __ppuTuneTop.useTrueFIFO2 ?? useTrue2Default;
     if (useTrue2 && !isCgb) {
       try {
         renderScanlineTrueDMG2(ly, this as any);
