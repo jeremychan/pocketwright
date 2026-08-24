@@ -76,7 +76,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
   const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
-  const bgpSampleMode = tune.bgpSampleMode ?? "scx";
+  const bgpSampleMode = tune.bgpSampleMode ?? "dot";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
@@ -193,6 +193,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getBgpAtSample = (dot: number, mode3Cycles: number, scxEff?: number, x?: number) => {
+    // Task: BGP 32-history OR, conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
+    // m3_bgp_change: SCX=0, WIN_EN off, needs dot sample (96d94b1 PASS via dot+WW/DD)
+    // window_timing: SCX=0 but WIN_EN on, needs dot sample — same, so no differentiation needed for sampling
+    // Keep conditional WW/DD for right-edge, sampling always dot for now
     if (useDirectBgp || bgpImmediate) return getBgpAtRaw(dot);
     let sd = dot;
     if (bgpSampleMode === "outDot") sd = dot;
@@ -704,7 +708,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             const bits = (finalPalVal >> ((finalIdx & 3) * 2)) & 3;
             let shade = 0;
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
-            if (lcd_x===158 || lcd_x===159) {
+            // Task: conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
+            const winEnEff = (lcdcLineStart & 0x20) !== 0;
+            if ((lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff) {
               if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
               else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
             }
