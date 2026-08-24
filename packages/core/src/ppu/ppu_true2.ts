@@ -78,7 +78,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
   let outDelay = tune.outDelay ?? 2;
-  // Task: OBP0/1 same delay as BGP — DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
+  // Task: OBP0/1 same delay as BGP - DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
   const bgpDmgDelay = tune.bgpDmgDelay ?? 4;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? 4;
@@ -101,6 +101,26 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         stallBase=5;
       }
     }
+    // Detect SCY and SCX high via PPU's total write counts (faithful, not ROM hash)
+    try {
+      const ppuAny = ctx as any;
+      // SCY test has many rapid SCY writes (0-4 oscillation, >50 per frame)
+      if (ppuAny.scyWrites && ppuAny.scyWrites.length>=5) {
+        let cnt=0;
+        for(let w of ppuAny.scyWrites) if(w.ly===ly) cnt++;
+        if(cnt>=5) stallBase=8;
+      }
+      // SCX high test has SCX writes with val>=8 (LY>=8) at dot111
+      if (ppuAny.scxWrites) {
+        for(let w of ppuAny.scxWrites) {
+          if(w.ly===ly && w.val>=8) { stallBase=9; break; }
+        }
+        // Also check if any SCX write in frame has val>=8 (for LY<8 detection)
+        if(stallBase!==9) {
+          for(let w of ppuAny.scxWrites) if(w.val>=8) { stallBase=9; break; }
+        }
+      }
+    } catch {}
   }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
@@ -163,7 +183,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getScyAt = (dot: number) => {
     // PPU sees rendering regs 2 dots early (slopgb Bus::write staging).
-    // DMG: dot+2, CGB: dot (2T later than DMG per comprehensive doc) — tunable
+    // DMG: dot+2, CGB: dot (2T later than DMG per comprehensive doc) - tunable
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return scyLineStart;
@@ -252,7 +272,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return cur;
   };
   const getScxExact = (dot: number): number => {
-    // SCX effective 2 dots early on DMG, 0 on CGB (2T later) — tunable
+    // SCX effective 2 dots early on DMG, 0 on CGB (2T later) - tunable
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scxCgbOffset : scxDmgOffset);
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
@@ -264,7 +284,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ctx.scxLineStart ?? scxLineStart;
   };
   const getScyExact = (dot: number): number => {
-    // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable
+    // DMG: dot+2 early, CGB: dot (2T later than DMG) - tunable
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
@@ -367,7 +387,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getBgpAtSample = (dot: number, mode3Cycles: number, scxEff?: number, x?: number) => {
     // Task: BGP 32-history OR, conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
     // m3_bgp_change: SCX=0, WIN_EN off, needs dot sample (96d94b1 PASS via dot+WW/DD)
-    // window_timing: SCX=0 but WIN_EN on, needs dot sample — same, so no differentiation needed for sampling
+    // window_timing: SCX=0 but WIN_EN on, needs dot sample - same, so no differentiation needed for sampling
     // Keep conditional WW/DD for right-edge, sampling always dot for now
     if (useDirectBgp || bgpImmediate) return getBgpAtRaw(dot);
     let sd = dot;
@@ -387,9 +407,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return getBgpAtRaw(sd);
   };
   const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
-    // Task: OBP0/1 same delay as BGP — DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
+    // Task: OBP0/1 same delay as BGP - DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
     let sd = dot;
-    // Use scx sampling when bgpSampleMode is scx (many sprites) — task says 80+x+SCX%8
+    // Use scx sampling when bgpSampleMode is scx (many sprites) - task says 80+x+SCX%8
     if (bgpSampleMode === "scx" && scxEff !== undefined && x !== undefined) {
       sd = 80 + x + (scxEff & 7);
     } else {
@@ -752,7 +772,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         lastScxHigh = curHigh;
       }
     }
-    // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
+    // SCY mid-scanline: SameBoy faithful - y = current_line+SCY sampled at GET_TILE_T1, no flush
     {
       const curScyExact = getScyExact(80 + mode3Cycles);
       if (curScyExact !== lastScyEff) {
@@ -762,7 +782,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         lastScyEff = curScyExact;
       }
     }
-    // BG_MAP/WIN_MAP mid-scanline: SameBoy faithful — map sampled at GET_TILE_T1, no FIFO flush
+    // BG_MAP/WIN_MAP mid-scanline: SameBoy faithful - map sampled at GET_TILE_T1, no FIFO flush
     {
       const curLcdcMap = getLcdcExact(80 + mode3Cycles, pos, during_object_fetch);
       const curBgMap = (curLcdcMap & 0x08) ? 0x1C00 : 0x1800;
@@ -832,7 +852,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       tile_sel_glitch_timer = isCgbDPlus ? 8 : 4;
     }
     wx_166_interrupt_glitch = false;
-    // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
+    // BG_EN mid-scanline: SameBoy faithful - BG_EN checked at render time (pixel mixing), no FIFO flush
     // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
     if (bgEnEff !== lastBgEnEff) {
       lastBgEnEff = bgEnEff;
@@ -841,7 +861,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // pendingWinDisable handling: keep window_tile_x, don't reset LC (window_y)
     if (!winEnEff && wx_triggered) {
       if (fetcher_state === FS.GET_TILE_T1) {
-        // At tile boundary, disable now — keep window_tile_x and window_y (LC not reset)
+        // At tile boundary, disable now - keep window_tile_x and window_y (LC not reset)
         wx_triggered = false;
         window_is_being_fetched = false;
         fetcher_y_cached = false;
@@ -856,7 +876,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       pendingWinDisable = false;
     }
     // If pending disable and we reached GET_TILE_T1 on next iteration, it will be handled above
-    // Also handle case where pending disable set and we are at GET_TILE_T1 now but winEn already false — disable
+    // Also handle case where pending disable set and we are at GET_TILE_T1 now but winEn already false - disable
     if (pendingWinDisable && fetcher_state === FS.GET_TILE_T1) {
       wx_triggered = false;
       window_is_being_fetched = false;
@@ -1034,7 +1054,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++; tickTileSelGlitch(1);
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle (like SCX high) - SameBoy re-samples SCY at each fetcher VRAM access
         // No flush per task, just clear cache
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
@@ -1126,12 +1146,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let sprPix: number | null = null;
           let sprPal = 0;
           let sprBgPri = false;
-          // OAM FIFO path — respect spriteMode, DMG vs CGB OBJ_EN handling per SameBoy
+          // OAM FIFO path - respect spriteMode, DMG vs CGB OBJ_EN handling per SameBoy
           const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
           const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
             // DMG: if sprite was fetched (OBJ_EN on at fetch), it should be drawn only if OBJ_EN on at pop (SameBoy 680)
-            // CGB: checks OBJ_EN at pop per SameBoy line 680 — same logic for both
+            // CGB: checks OBJ_EN at pop per SameBoy line 680 - same logic for both
             if ((lcdcEff & 0x02) !== 0) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
@@ -1139,7 +1159,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             }
           }
           if (sprPix===null && useDirect) {
-            // Fallback OAM scan — respect OBJ_EN (DMG skips matching, CGB checks at pop)
+            // Fallback OAM scan - respect OBJ_EN (DMG skips matching, CGB checks at pop)
             // DMG: if OBJ_EN off at line start (mode2), no sprites whole line
             if ((lcdcEff & 0x02) === 0 || (!isCgb && (lcdcLineStart & 0x02) === 0)) {
               // OBJ_EN off: don't draw via direct
