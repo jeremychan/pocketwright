@@ -105,9 +105,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
-  const scxDmgOffset = tune.scxDmgOffset ?? 2;
+  const scxDmgOffset = tune.scxDmgOffset ?? 0;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const bgMapFlushEnable = tune.bgMapFlushEnable ?? true;
   const winMapFlushEnable = tune.winMapFlushEnable ?? true;
@@ -145,9 +145,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpImmediate = tune.bgpImmediate ?? false;
   let useDirectBgp = tune.useDirectBgp ?? false;
   const useDirectObp = tune.useDirectObp ?? false;
-  const fwT2 = tune.fetcherWaitT2 ?? 0;
-  const fwLow = tune.fetcherWaitLow ?? 0;
-  const fwHigh = tune.fetcherWaitHigh ?? 0;
+  const fwT2 = tune.fetcherWaitT2 ?? 1;
+  const fwLow = tune.fetcherWaitLow ?? 1;
+  const fwHigh = tune.fetcherWaitHigh ?? 1;
   let useOutputDelay = tune.useOutputDelay ?? false;
   const outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
