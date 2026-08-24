@@ -1827,9 +1827,8 @@ export class PPU {
     }
     const age = effDot - curDot;
     if (age === 0) {
-      // BG_EN OR, BG_MAP/WIN_MAP/TILE_SEL/OBJ_EN immediate for Mealybug, OBJ_EN abort immediate
-      const immediateMask = 0x08 | 0x10 | 0x40 | 0x02; // BG_MAP, TILE_SEL, WIN_MAP, OBJ_EN
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+      // Faithful SameBoy DMG LCDC conflict: old|(new&BG_EN) for 1T, others delayed 1T
+      return (prev | (cur & 0x01)) & 0xff;
     }
     return cur;
   }

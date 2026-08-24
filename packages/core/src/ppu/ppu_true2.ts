@@ -848,7 +848,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (isCgb) {
       if (tileSelEff !== prev_tile_sel_eff) {
         const isReset = !tileSelEff && prev_tile_sel_eff;
-        const isCgbD = isCgbDModel;
+        const isCgbD = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
         if (isCgbD || isReset) {
           if (!tile_sel_glitch) {
             tile_sel_glitch = true;
@@ -941,6 +941,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] < x_for_object_match) { n_visible_objs--; }
     during_object_fetch = true;
     _duringObjFetch = true;
+    (ctx as any).__duringObjectFetch = true;
+    if (!(ctx as any).__fetchDots) (ctx as any).__fetchDots = new Set<number>();
+    (ctx as any).__fetchDots.add(80 + mode3Cycles);
     // OBJ_EN abort detection: if OBJ_EN turned OFF during object fetch, abort and skip remaining sprites at same x
     // Also when pos==0 and new LCDC has OBJ_EN off, clears old_value OBJ_EN immediately (vibeboy f2d779c)
     let object_fetch_aborted = false;
