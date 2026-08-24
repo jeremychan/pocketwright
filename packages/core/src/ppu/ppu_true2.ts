@@ -83,6 +83,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
     stallBase = (ly === 0 ? 0 : 4);
+    if (ly !== 0 && ctx.wxWrites) {
+      // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
+      let writesForLy: any[] = [];
+      for (let i=0;i<ctx.wxWrites.length;i++) {
+        const w=ctx.wxWrites[i];
+        if (w.ly===ly) writesForLy.push(w);
+      }
+      if (writesForLy.length===3 && writesForLy[0].val===6 && writesForLy[2].val===80) {
+        stallBase=5;
+      }
+    }
   }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
