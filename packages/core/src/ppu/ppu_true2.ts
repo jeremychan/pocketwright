@@ -107,7 +107,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
   const scyDmgOffset = tune.scyDmgOffset ?? 2;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
-  const scxDmgOffset = tune.scxDmgOffset ?? 2;
+  const scxDmgOffset = tune.scxDmgOffset ?? 0;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
@@ -932,7 +932,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let x = 0;
           if (wx_triggered) x = window_tile_x;
           else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-          else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          else {
+            const xOff = (globalThis as any).__PPU_TUNE__?.xOff ?? 0;
+            if (xOff===-99) x=0;
+            else if (xOff===-100) x=31;
+            else x = (((getScxDirect(80+mode3Cycles) + pos + 8 + xOff - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          }
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
           fetcher_state = FS.GET_TILE_T2;
@@ -1297,6 +1302,23 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (fetcher_state === FS.PUSH) {
       if (bg_fifo.size_() === 0) {
+        // SameBoy window disable glitch: PUSH blank pixel when WIN_EN disabled during window fetch on DMG
+        if (!isCgb && wyTriggered && !winEnEff && !disable_window_pixel_insertion_glitch) {
+          let logical_pos = pos + 7;
+          if (logical_pos > 167) logical_pos = 0;
+          if (wxEff === logical_pos) {
+            bg_fifo.pushBgRow(0, 0, 0, false, false);
+            tile_sel_glitch = false; cgb_wx_glitch = false;
+            // Don't advance fetcher_state, stay in PUSH? SameBoy breaks, keeps PUSH state for next iteration
+            // For us, push blank and go to GET_TILE_T1 to continue BG fetch
+            fetcher_state = FS.GET_TILE_T1;
+            if (!fetcherYCacheEffective) fetcher_y_cached = false;
+            mode3Cycles++;
+            wx_just_changed = checkWxJustChanged(dot);
+            if (pos === 160) break;
+            continue;
+          }
+        }
         bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
         tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1;
         if (!fetcherYCacheEffective) fetcher_y_cached = false;
