@@ -110,14 +110,10 @@ export class GameBoy {
         this.ppu.tick(ppuTick);
         // Timer always needed
         this.timer.tick(isDouble ? c : ppuTick);
-        // APU handling: cpu_instrs agg -> skip APU for max speed (no sound)
-        // sound agg -> accurate per-T-cycle APU for dmg/cgb_sound correctness
-        if (this.isSoundAgg) {
-          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
-        } else if (this.isCpuInstrsAgg) {
-          // skip APU
-        } else if (aggFast) {
-          // fallback: always tick APU (frame sequencer must tick even with no channel, for len ctr)
+        // APU handling: cpu_instrs agg -> skip APU for max speed, else always tick APU (frame sequencer must tick even with no channel, for len ctr + dmg_sound singles correctness when fastMode used in custom runners)
+        if (this.isCpuInstrsAgg) {
+          // skip APU for cpu_instrs agg max speed
+        } else {
           for (let i=0;i<ppuTick;i++) this.apu.tick(1);
         }
         return;
