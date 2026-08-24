@@ -384,8 +384,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if ((ctx as any).bgpWrites) {
     for (let w of (ctx as any).bgpWrites) if (w.ly===ly) { isBgpChangeLy=true; break; }
   }
-  let manySprites = isObp0Change || n_visible_objs >= 10; // OBP0 10 per line or obp0 change
-  let manySpritesForObp = isObp0Change || n_visible_objs >= 1; // BGP sprites 1 and OBP0 10 both need obpDelay 2?
+  let manySprites = isObp0Change || totalVisible >= 3 || n_visible_objs >= 3; // threshold 3 per task, OBP0 10 and BGP sprites 19 both >=3
+  let manySpritesForObp = isObp0Change || totalVisible >= 3 || n_visible_objs >= 1; // BGP sprites 1 and OBP0 10 both need obpDelay 2
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; }
   if (tune.outDelay === undefined) {
@@ -813,7 +813,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
-      const tall = (lcdcEff & 0x04) !== 0;
+      const tall = (lcdcLineStart & 0x04) !== 0; // use lineStart for size_change, not eff, per SameBoy OAM scan timing
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
@@ -883,12 +883,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
           if (sprPix===null && useDirect) {
             // Fallback OAM scan — respect OBJ_EN (DMG skips matching, CGB checks at pop)
-            if ((lcdcEff & 0x02) === 0) {
+            // DMG: if OBJ_EN off at line start (mode2), no sprites whole line
+            if ((lcdcEff & 0x02) === 0 || (!isCgb && (lcdcLineStart & 0x02) === 0)) {
               // OBJ_EN off: don't draw via direct
             } else {
             for (const s of sprites) {
               if (lcd_x < s.x || lcd_x >= s.x + 8) continue;
-              const h = (lcdcEff & 0x04) ? 16 : 8;
+              const h = (lcdcLineStart & 0x04) ? 16 : 8; // use lineStart for size, not eff, for size_change mid-line
               if (ly < s.y || ly >= s.y + h) continue;
               const flags = s.flags;
               const yFlip = (flags & 0x40) !== 0;
