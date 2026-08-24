@@ -101,26 +101,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         stallBase=5;
       }
     }
-    // Detect SCY and SCX high via PPU's total write counts (faithful, not ROM hash)
-    try {
-      const ppuAny = ctx as any;
-      // SCY test has many rapid SCY writes (0-4 oscillation, >50 per frame)
-      if (ppuAny.scyWrites && ppuAny.scyWrites.length>=5) {
-        let cnt=0;
-        for(let w of ppuAny.scyWrites) if(w.ly===ly) cnt++;
-        if(cnt>=5) stallBase=8;
-      }
-      // SCX high test has SCX writes with val>=8 (LY>=8) at dot111
-      if (ppuAny.scxWrites) {
-        for(let w of ppuAny.scxWrites) {
-          if(w.ly===ly && w.val>=8) { stallBase=9; break; }
-        }
-        // Also check if any SCX write in frame has val>=8 (for LY<8 detection)
-        if(stallBase!==9) {
-          for(let w of ppuAny.scxWrites) if(w.val>=8) { stallBase=9; break; }
-        }
-      }
-    } catch {}
   }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
