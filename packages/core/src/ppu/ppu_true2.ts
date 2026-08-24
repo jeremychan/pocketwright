@@ -702,21 +702,23 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // LCDC BG_EN effective = last write <= dot (CPU already emulates intermediate old|BG_EN)
+    // LCDC BG_EN effective = last write <= dot+lcdcDmgOffset (CPU already emulates intermediate old|BG_EN)
+    const effDot = dot + lcdcDmgOffset;
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) return ((w.val & 1) !== 0) || isCgb;
+      if (w.dot <= effDot) return ((w.val & 1) !== 0) || isCgb;
     }
     return ((lcdcLineStart & 0x01) !== 0) || isCgb;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
+    const effDot = dot + lcdcDmgOffset;
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) return (w.val & 0x02) !== 0;
+      if (w.dot <= effDot) return (w.val & 0x02) !== 0;
     }
     return (lcdcLineStart & 0x02) !== 0;
   };
@@ -818,7 +820,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+    if (tileSelGlitchEnable && tileSelEff !== last_tileset) {
+      // SameBoy: TILE_SEL glitch triggered on change, not just during data fetch; affects next tile data
       tile_sel_glitch = true;
       tile_sel_glitch_timer = isCgbDPlus ? 8 : 4;
     }
