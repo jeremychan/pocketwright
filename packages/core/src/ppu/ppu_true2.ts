@@ -834,8 +834,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
       if (wx0Special && wxEff === 0) {
+        // SameBoy 1885-1896: direct SCX (no 2-dot offset) for WX=0 case
+        const scxForWx0 = getScxAt(dotBase) & 7;
         if (pos === -7) should_activate = true;
-        else if (pos === -16) should_activate = true;
+        else if (pos === -16 && (scxForWx0 & 7)) should_activate = true;
         else if (pos >= -15 && pos <= -8) should_activate = true;
       } else if (wxEff < 166 + (isCgb ? 1 : 0)) {
         if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
@@ -848,7 +850,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         window_y = (window_y + 1) & 0xFF;
         window_tile_x = 0;
         bg_fifo.clear();
-        if (wxEff === 0 && (scxEff & 7) && !isCgb) { mode3Cycles++; }
+        // Direct SCX check without 2-dot offset (SameBoy io_registers[SCX] &7)
+        const scxDirectForStall = getScxAt(dotBase) & 7;
+        if (wxEff === 0 && (scxDirectForStall & 7) && !isCgb) { mode3Cycles++; }
         else if (wxEff === 166) { wx_166_interrupt_glitch = true; }
         wx_triggered = true;
         fetcher_state = FS.GET_TILE_T1;
@@ -1046,7 +1050,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     during_object_fetch = false;
 
     let pendingX0 = false;
-    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
+    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
 
     let poppedItem: Item | null = null;
     let oamPoppedItem: Item | null = null;
