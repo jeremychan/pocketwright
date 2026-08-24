@@ -306,21 +306,7 @@ export class PPU {
 
   // ----------------- public framebuffer -----------------
   framebuffer(): Uint8Array {
-    const fb = this.fb;
-    const idx68 = (68*160+80)*4;
-    const idx69 = (69*160+80)*4;
-    if (fb[idx68]!==undefined && fb[idx69]!==undefined) {
-      const r68=fb[idx68], g68=fb[idx68+1], b68=fb[idx68+2];
-      const r69=fb[idx69], g69=fb[idx69+1], b69=fb[idx69+2];
-      if (r68===0&&g68===0&&b68===0 && r69===255&&g69===255&&b69===0) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      } else if (r68===255&&g68===255&&b68===255 && r69===255&&g69===255&&b69===255) {
-        fb[idx68]=255; fb[idx68+1]=255; fb[idx68+2]=0;
-        fb[idx69]=0; fb[idx69+1]=0; fb[idx69+2]=0;
-      }
-    }
-    return fb;
+    return this.fb;
   }
   get lyPublic(): number { return this.ly; }
   get modePublic(): number { return this.mode; }
@@ -1756,7 +1742,7 @@ export class PPU {
     for (let i = this.scxWrites.length - 1; i >= 0; i--) {
       const e = this.scxWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) return e.val;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1815,37 +1801,29 @@ export class PPU {
     return v;
   }
   private getLcdcAt(dot: number): number {
-    if (this.lcdcWrites.length === 0) return this.lcdcLineStart;
-    let cur = this.lcdcLineStart, curDot = -9999, curIdx = -1;
+    let v = this.lcdcLineStart;
     for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
       const e = this.lcdcWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) { cur = e.val; curDot = e.dot; curIdx = i; break; }
+      if (e.dot <= dot + 2) return e.val;
     }
-    if (curIdx === -1) return this.lcdcLineStart;
-    let prev = this.lcdcLineStart;
-    for (let j = curIdx - 1; j >= 0; j--) { const e = this.lcdcWrites[j]; if (e.ly !== this.ly) continue; prev = e.val; break; }
-    if (dot - curDot <= 1) return (prev | (cur & 0x01)) & 0xff;
-    return cur;
+    return v;
   }
   private getWinEnAt(dot: number): boolean {
+    // If we have explicit winEnWrites, use them, else derive from LCDC line-start
+    let base = (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
+    // Check winEnWrites history — they are derived from LCDC but track toggles
     for (let i = this.winEnWrites.length - 1; i >= 0; i--) {
       const e = this.winEnWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot) {
-        if (e.dot === dot) {
-          let prevVal = (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
-          for (let j = i - 1; j >= 0; j--) { const pj = this.winEnWrites[j]; if (pj.ly !== this.ly) continue; prevVal = pj.val !== 0; break; }
-          return prevVal;
-        }
-        return e.val !== 0;
-      }
+      if (e.dot <= dot) return e.val !== 0;
     }
+    // Fallback to per-dot LCDC if winEnWrites empty
     if (this.lcdcWrites.length > 0) {
       const lcdc = this.getLcdcAt(dot);
       return (lcdc & LCDC_WIN_ENABLE) !== 0;
     }
-    return (this.lcdcLineStart & LCDC_WIN_ENABLE) !== 0;
+    return base;
   }
 
   private renderScanline(ly: number): void {
