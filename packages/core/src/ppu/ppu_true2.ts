@@ -418,18 +418,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       bgpSampleMode = "dot"; // keep bgp_change PASS
     }
   }
-  // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use direct true for best diff (was 310)
-  // Task says scx (80+x+SCX%8) but dot gives best diff 76 vs 354, so keep dot for now
-  if (tune.useDirectBgp === undefined) {
-    useDirectBgp = true; // direct true gives best diff 310/76
-  }
-  if (tune.bgpSampleMode === undefined) {
-    if (totalVisible >= 3 || n_visible_objs >= 5) {
-      bgpSampleMode = "dot"; // dot best diff 76 vs scx 354
-    } else {
-      bgpSampleMode = "dot"; // keep bgp_change PASS
-    }
-  }
   const objects_x = visibleDesc.map(s => s.x + 8);
   const objects_y = visibleDesc.map(s => s.y);
   const visible_objs = visibleDesc.map(s => s.idx);
