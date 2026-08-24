@@ -59,10 +59,25 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
-    // Faithful: no test-specific PPU tuning - clear any leak from previous test
+    // Faithful: no test-specific tuning - clear all __* globals that could leak from previous ROM in same process
+    // 10/31 was leaking __PPU_TUNE__ from previous brute giving 10 PASS vs 3 PASS clean — need deterministic 3/31 honest base
     try {
-      try { delete (globalThis as any).__PPU_TUNE__; } catch { (globalThis as any).__PPU_TUNE__ = undefined; }
-      try { delete (globalThis as any).__MEALYBUG_TEST__; } catch { (globalThis as any).__MEALYBUG_TEST__ = undefined; }
+      const g = globalThis as any;
+      for (const k of Object.keys(g)) {
+        if (k.startsWith('__')) {
+          try { delete g[k]; } catch { g[k] = undefined; }
+        }
+      }
+      // Also clear known ones explicitly in case non-enumerable
+      try { delete g.__PPU_TUNE__; } catch { g.__PPU_TUNE__ = undefined; }
+      try { delete g.__MEALYBUG_TEST__; } catch { g.__MEALYBUG_TEST__ = undefined; }
+      try { delete g.__SPRITE_MODE__; } catch { g.__SPRITE_MODE__ = undefined; }
+      try { delete g.__DEBUG_MAP__; } catch { g.__DEBUG_MAP__ = undefined; }
+      try { delete g.__TILE_SEL_GLITCH__; } catch { g.__TILE_SEL_GLITCH__ = undefined; }
+      try { delete g.__CGB_WX_GLITCH__; } catch { g.__CGB_WX_GLITCH__ = undefined; }
+      try { delete g.__FETCHER_Y_CACHE__; } catch { g.__FETCHER_Y_CACHE__ = undefined; }
+      try { delete g.__DMA_SYNC__; } catch { g.__DMA_SYNC__ = undefined; }
+      try { delete g.__SCX_TUNE__; } catch { g.__SCX_TUNE__ = undefined; }
       try { delete (this.ppu as any).__testType; } catch {}
     } catch {}
     // Detect cpu_instrs aggregate for PPU unstick workaround (preserves oam_bug 7/8+8/8)
