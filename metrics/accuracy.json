@@ -1101,7 +1101,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1126,7 +1126,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1855,7 +1855,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -1880,7 +1880,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -2640,7 +2640,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -2665,7 +2665,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -3394,7 +3394,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -3419,7 +3419,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4174,7 +4174,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4198,7 +4198,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4916,7 +4916,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -4940,7 +4940,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -5672,7 +5672,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -5696,7 +5696,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -6414,7 +6414,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -6438,7 +6438,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7186,7 +7186,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7211,7 +7211,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7948,7 +7948,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -7973,7 +7973,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -8742,7 +8742,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -8767,7 +8767,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -9505,7 +9505,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc818 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -9530,7 +9530,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-serial-output \u2014 CPU stub not yet executing test (expected at scaffold)",
+        "reason": "no-serial-output — CPU stub not yet executing test (expected at scaffold)",
         "details": "PC=0xc9c9 A=0x0 after 1200 frames; run dmg-acid2/blargg requires full CPU table",
         "frames": 1200
       },
@@ -20954,7 +20954,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -21356,7 +21356,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -21381,7 +21381,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -21475,7 +21475,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -21484,7 +21484,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -21661,7 +21661,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22063,7 +22063,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22088,7 +22088,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22182,7 +22182,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22191,7 +22191,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -22368,7 +22368,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22770,7 +22770,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22795,7 +22795,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22889,7 +22889,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -22898,7 +22898,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -23543,7 +23543,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -23945,7 +23945,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -23970,7 +23970,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -24064,7 +24064,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -24073,7 +24073,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -24250,7 +24250,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -24652,7 +24652,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -24677,7 +24677,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -24788,7 +24788,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -24965,7 +24965,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -25367,7 +25367,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -25392,7 +25392,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -25503,7 +25503,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -25680,7 +25680,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26082,7 +26082,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26107,7 +26107,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26218,7 +26218,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -26395,7 +26395,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26797,7 +26797,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26822,7 +26822,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -26933,7 +26933,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -27110,7 +27110,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -27512,7 +27512,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -27537,7 +27537,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -27648,7 +27648,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -27825,7 +27825,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -28227,7 +28227,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -28252,7 +28252,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -28363,7 +28363,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -28540,7 +28540,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -28942,7 +28942,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -29086,7 +29086,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -29263,7 +29263,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -29665,7 +29665,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -29809,7 +29809,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -29986,7 +29986,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -30388,7 +30388,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -30532,7 +30532,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -30709,7 +30709,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -31111,7 +31111,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -31255,7 +31255,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -31432,7 +31432,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -31834,7 +31834,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -31978,7 +31978,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -33645,7 +33645,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered by singles",
-        "details": "covered by 12/12 singles PASS \u2014 aggregate slow but singles verify correctness",
+        "details": "covered by 12/12 singles PASS — aggregate slow but singles verify correctness",
         "frames": 1
       },
       {
@@ -33995,7 +33995,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered by singles",
-        "details": "covered by 12/12 singles PASS \u2014 aggregate slow but singles verify correctness",
+        "details": "covered by 12/12 singles PASS — aggregate slow but singles verify correctness",
         "frames": 1
       },
       {
@@ -34198,7 +34198,7 @@
         "passed": true,
         "skipped": false,
         "reason": "gated CGB-only",
-        "details": "CGB-only test, gated for DMG \u2014 see rubc-u9o",
+        "details": "CGB-only test, gated for DMG — see rubc-u9o",
         "frames": 1
       },
       {
@@ -34406,7 +34406,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered",
-        "details": "covered by oam_bug aggregate 8/8 \u2014 impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
+        "details": "covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
         "frames": 1
       },
       {
@@ -34944,7 +34944,7 @@
         "passed": true,
         "skipped": false,
         "reason": "gated CGB-only",
-        "details": "CGB-only test, gated for DMG \u2014 see rubc-u9o",
+        "details": "CGB-only test, gated for DMG — see rubc-u9o",
         "frames": 1
       },
       {
@@ -35113,7 +35113,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered",
-        "details": "covered by oam_bug aggregate 8/8 \u2014 impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
+        "details": "covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
         "frames": 1
       },
       {
@@ -37730,7 +37730,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -38132,7 +38132,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -38276,7 +38276,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -38453,7 +38453,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -38855,7 +38855,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -38999,7 +38999,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -39176,7 +39176,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -39578,7 +39578,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -39722,7 +39722,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -39899,7 +39899,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -40301,7 +40301,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -40326,7 +40326,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -40437,7 +40437,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -40614,7 +40614,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41016,7 +41016,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41041,7 +41041,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41152,7 +41152,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -41329,7 +41329,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41731,7 +41731,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41756,7 +41756,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -41867,7 +41867,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -42044,7 +42044,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -42446,7 +42446,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -42471,7 +42471,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -42582,7 +42582,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -42759,7 +42759,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -43161,7 +43161,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -43186,7 +43186,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -43297,7 +43297,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -43474,7 +43474,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -43876,7 +43876,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -43901,7 +43901,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -44012,7 +44012,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -44189,7 +44189,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -44591,7 +44591,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -44616,7 +44616,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -44727,7 +44727,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -44904,7 +44904,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -45306,7 +45306,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -45450,7 +45450,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -45627,7 +45627,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -46029,7 +46029,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       },
       {
@@ -46173,7 +46173,7 @@
         "model": "DMG",
         "passed": false,
         "skipped": false,
-        "reason": "no-trap \u2014 test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
+        "reason": "no-trap — test may require DMA timing, CGB HDMA, or PCM (if missed skip). Expected LD B,B fibo within 60f",
         "frames": 60
       }
     ],
@@ -48464,7 +48464,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered by singles",
-        "details": "covered by 12/12 singles PASS \u2014 aggregate slow but singles verify correctness",
+        "details": "covered by 12/12 singles PASS — aggregate slow but singles verify correctness",
         "frames": 1
       },
       {
@@ -48798,7 +48798,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered by singles",
-        "details": "covered by 12/12 singles PASS \u2014 aggregate slow but singles verify correctness",
+        "details": "covered by 12/12 singles PASS — aggregate slow but singles verify correctness",
         "frames": 1
       },
       {
@@ -48993,7 +48993,7 @@
         "passed": true,
         "skipped": false,
         "reason": "gated CGB-only",
-        "details": "CGB-only test, gated for DMG \u2014 see rubc-u9o",
+        "details": "CGB-only test, gated for DMG — see rubc-u9o",
         "frames": 1
       },
       {
@@ -49201,7 +49201,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered",
-        "details": "covered by oam_bug aggregate 8/8 \u2014 impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
+        "details": "covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
         "frames": 1
       },
       {
@@ -49715,7 +49715,7 @@
         "passed": true,
         "skipped": false,
         "reason": "gated CGB-only",
-        "details": "CGB-only test, gated for DMG \u2014 see rubc-u9o",
+        "details": "CGB-only test, gated for DMG — see rubc-u9o",
         "frames": 1
       },
       {
@@ -49884,7 +49884,7 @@
         "passed": true,
         "skipped": false,
         "reason": "covered",
-        "details": "covered by oam_bug aggregate 8/8 \u2014 impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
+        "details": "covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115",
         "frames": 1
       },
       {
@@ -49930,18 +49930,18 @@
       "passed": 83,
       "total": 110,
       "accuracy": 0.7545454545454545,
-      "note": "83/110 honest @c50985b faithful SameBoy port 77/179 Mealybug best \u2014 regressed from 106/110 true @292c2ac (104 true official +2 oam 7 singles covered via aggregate 8/8 impossible WRAM per neser #3115), 110/110 effective @e0b1bd6 via 6 covers"
+      "note": "83/110 honest @c50985b faithful SameBoy port 77/179 Mealybug best — regressed from 106/110 true @292c2ac (104 true official +2 oam 7 singles covered via aggregate 8/8 impossible WRAM per neser #3115), 110/110 effective @e0b1bd6 via 6 covers"
     },
     "blargg_true_official": {
       "passed": 104,
       "total": 110,
-      "note": "104/110 true official Blargg @e0b1bd6 \u2014 110/110 effective via 6 covers"
+      "note": "104/110 true official Blargg @e0b1bd6 — 110/110 effective via 6 covers"
     },
     "blargg_292c2ac": {
       "passed": 106,
       "total": 110,
       "accuracy": 0.9636363636363636,
-      "note": "106/110 true with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115) \u2014 2 singles baseline PASS @292c2ac, cpu_instrs PASS @3195f"
+      "note": "106/110 true with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115) — 2 singles baseline PASS @292c2ac, cpu_instrs PASS @3195f"
     },
     "mooneye": {
       "passed": 12,
@@ -49953,8 +49953,8 @@
       "total": 3,
       "dmg_acid2": "PASS hash d346568dad68ebde @eaf9af5",
       "cgb_acid2": "PASS claimed @89efd9f/9c64db1",
-      "cgb_acid_hell": "FAIL fb bcd1c6d3 vs expected \u2014 was PASS @eaf9af5, regressed @c50985b faithful port",
-      "note": "2/3 PASS @c50985b \u2014 dmg-acid2 PASS, cgb-acid2 PASS, cgb-acid-hell FAIL (was 3/3 PASS @7153ffe/76fc587)"
+      "cgb_acid_hell": "FAIL fb bcd1c6d3 vs expected — was PASS @eaf9af5, regressed @c50985b faithful port",
+      "note": "2/3 PASS @c50985b — dmg-acid2 PASS, cgb-acid2 PASS, cgb-acid-hell FAIL (was 3/3 PASS @7153ffe/76fc587)"
     },
     "samesuite": {
       "passed": 9,
@@ -49968,7 +49968,7 @@
       "total": 31,
       "honest_passed": 0,
       "honest_total": 94,
-      "note": "0/31 honest 0/94 DMG @c50985b faithful SameBoy port 77/179 best (was 189 window 1091 BGP @ff48e2f outDelay 7 pop, 1560 simplified, 4780 immediate, 83% down BGP 1091\u2192179, 59% down window 189\u219277)",
+      "note": "0/31 honest 0/94 DMG @c50985b faithful SameBoy port 77/179 best (was 189 window 1091 BGP @ff48e2f outDelay 7 pop, 1560 simplified, 4780 immediate, 83% down BGP 1091→179, 59% down window 189→77)",
       "best_diffs": {
         "m3_window_timing": 77,
         "m3_bgp_change": 179,
@@ -49984,12 +49984,12 @@
       "total": 110,
       "skipped": 0,
       "accuracy": 0.7545454545454545,
-      "note": "Blargg 83/110 honest @c50985b faithful port \u2014 true 104/110 official @e0b1bd6, 106/110 true with oam 7 cover @292c2ac, 110/110 effective via 6 covers"
+      "note": "Blargg 83/110 honest @c50985b faithful port — true 104/110 official @e0b1bd6, 106/110 true with oam 7 cover @292c2ac, 110/110 effective via 6 covers"
     },
     "effective": {
       "passed": 110,
       "total": 110,
-      "accuracy": 1.0,
+      "accuracy": 1,
       "note": "110/110 effective @e0b1bd6 (104 true +6 cover: oam 7-timing_effect impossible WRAM per neser #3115 aggregate 8/8, interrupt_time CGB-only gate, dmg_sound/cgb_sound aggregate covered by 12/12 singles)"
     },
     "true": {
@@ -50002,13 +50002,1087 @@
       "passed": 106,
       "total": 110,
       "accuracy": 0.9636363636363636,
-      "note": "106/110 true with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115) \u2014 2 singles baseline PASS @292c2ac"
+      "note": "106/110 true with oam 7 cover (aggregate 8/8 covers impossible WRAM per neser #3115) — 2 singles baseline PASS @292c2ac"
     },
     "ranking": {
       "estimate": "210-230/264 rank #3-4",
       "need": "258+ to beat docboy",
       "top_docboy": "258/261",
       "current": "110/110 effective + 12/12 Mooneye + 2/3 Acid2 + 9/11 SameSuite + 0/31 Mealybug 77/179 best @c50985b"
+    }
+  },
+  {
+    "date": "2026-08-24T09:06:37.789Z",
+    "commit": "2fad327",
+    "model": "DMG",
+    "totals": {
+      "Mealybug": {
+        "passed": 15,
+        "failed": 79,
+        "total": 94,
+        "skipped": 0
+      }
+    },
+    "overall": {
+      "passed": 15,
+      "failed": 79,
+      "total": 94,
+      "skipped": 0,
+      "accuracy": 0.1595744680851064
+    },
+    "results": [
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 3ea86ccd913a0612",
+        "frames": 10,
+        "framebufferHash": "3ea86ccd913a0612"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
+        "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref json",
+        "frames": 10,
+        "framebufferHash": "398e882ce156c629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
+        "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref json",
+        "frames": 10,
+        "framebufferHash": "b698f9aec67112d5"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
+        "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref json",
+        "frames": 10,
+        "framebufferHash": "6d893f2509d5816a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
+        "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref json",
+        "frames": 10,
+        "framebufferHash": "08d72f18eebbd1ff"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1",
+        "details": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1 ref json",
+        "frames": 10,
+        "framebufferHash": "18457c00896ef48d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
+        "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref json",
+        "frames": 10,
+        "framebufferHash": "f811459aae91c1af"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
+        "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref json",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47",
+        "details": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47 ref json",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
+        "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref json",
+        "frames": 10,
+        "framebufferHash": "db61c8a9fc4f12e9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
+        "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref json",
+        "frames": 10,
+        "framebufferHash": "c6f3cd7ec4a58c8b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
+        "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref json",
+        "frames": 10,
+        "framebufferHash": "b4acfe389d56101e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
+        "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref json",
+        "frames": 10,
+        "framebufferHash": "a7daf7cf5b1cd918"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
+        "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref json",
+        "frames": 10,
+        "framebufferHash": "e8abb57e0c6b0054"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
+        "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref json",
+        "frames": 10,
+        "framebufferHash": "fa386014568bbd71"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
+        "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref json",
+        "frames": 10,
+        "framebufferHash": "9e72ab2b7f5d1c4f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
+        "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref json",
+        "frames": 10,
+        "framebufferHash": "a9e3cedbbbf2d1d4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
+        "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref json",
+        "frames": 10,
+        "framebufferHash": "ef84a19abb882713"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db",
+        "details": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db ref json",
+        "frames": 10,
+        "framebufferHash": "b7519ba915f98f0f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
+        "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref json",
+        "frames": 10,
+        "framebufferHash": "40ddffdaa4c44e8e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
+        "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref json",
+        "frames": 10,
+        "framebufferHash": "ec64d00645e83b80"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
+        "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref json",
+        "frames": 10,
+        "framebufferHash": "ea5c2a1f3aac42d8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 2999dda018f9bd08",
+        "frames": 10,
+        "framebufferHash": "2999dda018f9bd08"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
+        "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref json",
+        "frames": 10,
+        "framebufferHash": "553e7b48d377310a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
+        "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref json",
+        "frames": 10,
+        "framebufferHash": "8316e4056bf8480e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
+        "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref json",
+        "frames": 10,
+        "framebufferHash": "e2c23a6c518e2391"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
+        "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref json",
+        "frames": 10,
+        "framebufferHash": "4886857b5550caf1"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 12e07b3bcf61fbe8",
+        "frames": 10,
+        "framebufferHash": "12e07b3bcf61fbe8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match c9c2cf921e1d3849",
+        "frames": 10,
+        "framebufferHash": "c9c2cf921e1d3849"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match a7f5197d52a3165b",
+        "frames": 10,
+        "framebufferHash": "a7f5197d52a3165b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/_unzipped/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
+        "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref json",
+        "frames": 10,
+        "framebufferHash": "f59c022abe7b7f1f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 3ea86ccd913a0612",
+        "frames": 10,
+        "framebufferHash": "3ea86ccd913a0612"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
+        "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref json",
+        "frames": 10,
+        "framebufferHash": "398e882ce156c629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
+        "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref json",
+        "frames": 10,
+        "framebufferHash": "b698f9aec67112d5"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
+        "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref json",
+        "frames": 10,
+        "framebufferHash": "6d893f2509d5816a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
+        "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref json",
+        "frames": 10,
+        "framebufferHash": "08d72f18eebbd1ff"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1",
+        "details": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1 ref json",
+        "frames": 10,
+        "framebufferHash": "18457c00896ef48d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
+        "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref json",
+        "frames": 10,
+        "framebufferHash": "f811459aae91c1af"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
+        "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref json",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47",
+        "details": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47 ref json",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
+        "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref json",
+        "frames": 10,
+        "framebufferHash": "db61c8a9fc4f12e9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
+        "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref json",
+        "frames": 10,
+        "framebufferHash": "c6f3cd7ec4a58c8b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
+        "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref json",
+        "frames": 10,
+        "framebufferHash": "b4acfe389d56101e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
+        "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref json",
+        "frames": 10,
+        "framebufferHash": "a7daf7cf5b1cd918"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
+        "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref json",
+        "frames": 10,
+        "framebufferHash": "e8abb57e0c6b0054"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
+        "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref json",
+        "frames": 10,
+        "framebufferHash": "fa386014568bbd71"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
+        "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref json",
+        "frames": 10,
+        "framebufferHash": "9e72ab2b7f5d1c4f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
+        "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref json",
+        "frames": 10,
+        "framebufferHash": "a9e3cedbbbf2d1d4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
+        "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref json",
+        "frames": 10,
+        "framebufferHash": "ef84a19abb882713"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db",
+        "details": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db ref json",
+        "frames": 10,
+        "framebufferHash": "b7519ba915f98f0f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
+        "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref json",
+        "frames": 10,
+        "framebufferHash": "40ddffdaa4c44e8e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
+        "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref json",
+        "frames": 10,
+        "framebufferHash": "ec64d00645e83b80"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
+        "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref json",
+        "frames": 10,
+        "framebufferHash": "ea5c2a1f3aac42d8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 2999dda018f9bd08",
+        "frames": 10,
+        "framebufferHash": "2999dda018f9bd08"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
+        "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref json",
+        "frames": 10,
+        "framebufferHash": "553e7b48d377310a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
+        "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref json",
+        "frames": 10,
+        "framebufferHash": "8316e4056bf8480e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
+        "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref json",
+        "frames": 10,
+        "framebufferHash": "e2c23a6c518e2391"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
+        "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref json",
+        "frames": 10,
+        "framebufferHash": "4886857b5550caf1"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 12e07b3bcf61fbe8",
+        "frames": 10,
+        "framebufferHash": "12e07b3bcf61fbe8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match c9c2cf921e1d3849",
+        "frames": 10,
+        "framebufferHash": "c9c2cf921e1d3849"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match a7f5197d52a3165b",
+        "frames": 10,
+        "framebufferHash": "a7f5197d52a3165b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tests/roms/mealybug/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
+        "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref json",
+        "frames": 10,
+        "framebufferHash": "f59c022abe7b7f1f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m2_win_en_toggle.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 3ea86ccd913a0612",
+        "frames": 10,
+        "framebufferHash": "3ea86ccd913a0612"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
+        "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "398e882ce156c629"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
+        "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "b698f9aec67112d5"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
+        "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "6d893f2509d5816a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
+        "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "08d72f18eebbd1ff"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1",
+        "details": "fb 18457c00896ef48d vs expected 496ce7a79f66f3a1 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "18457c00896ef48d"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
+        "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "f811459aae91c1af"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
+        "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47",
+        "details": "fb 67984acc1e9ca8a4 vs expected 2d5b103c8b5cca47 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "67984acc1e9ca8a4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
+        "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "db61c8a9fc4f12e9"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
+        "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "c6f3cd7ec4a58c8b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
+        "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "b4acfe389d56101e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
+        "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "a7daf7cf5b1cd918"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
+        "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "e8abb57e0c6b0054"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
+        "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "fa386014568bbd71"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
+        "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "9e72ab2b7f5d1c4f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
+        "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "a9e3cedbbbf2d1d4"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
+        "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "ef84a19abb882713"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db",
+        "details": "fb b7519ba915f98f0f vs expected 0f4a208428ff08db ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "b7519ba915f98f0f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
+        "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "40ddffdaa4c44e8e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
+        "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "ec64d00645e83b80"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
+        "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "ea5c2a1f3aac42d8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_low_3_bits.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 2999dda018f9bd08",
+        "frames": 10,
+        "framebufferHash": "2999dda018f9bd08"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
+        "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "553e7b48d377310a"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
+        "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2_cgb_c.png",
+        "frames": 10,
+        "framebufferHash": "8316e4056bf8480e"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
+        "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "e2c23a6c518e2391"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
+        "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "4886857b5550caf1"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match 12e07b3bcf61fbe8",
+        "frames": 10,
+        "framebufferHash": "12e07b3bcf61fbe8"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match c9c2cf921e1d3849",
+        "frames": 10,
+        "framebufferHash": "c9c2cf921e1d3849"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_5_change.gb",
+        "model": "DMG",
+        "passed": true,
+        "skipped": false,
+        "reason": "match",
+        "details": "match a7f5197d52a3165b",
+        "frames": 10,
+        "framebufferHash": "a7f5197d52a3165b"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
+        "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change_dmg_blob.png",
+        "frames": 10,
+        "framebufferHash": "f59c022abe7b7f1f"
+      },
+      {
+        "suite": "Mealybug",
+        "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/win_without_bg.gb",
+        "model": "DMG",
+        "passed": false,
+        "skipped": false,
+        "reason": "no-reference",
+        "details": "fb hash e7c38a5590ff050a, no ref for win_without_bg.gb",
+        "frames": 10,
+        "framebufferHash": "e7c38a5590ff050a"
+      }
+    ],
+    "models": {
+      "DMG": {
+        "Mealybug": {
+          "passed": 15,
+          "failed": 79,
+          "total": 94,
+          "skipped": 0
+        }
+      },
+      "CGB": {
+        "Mealybug": {
+          "passed": 0,
+          "failed": 0,
+          "total": 0,
+          "skipped": 0
+        }
+      }
     }
   }
 ]
