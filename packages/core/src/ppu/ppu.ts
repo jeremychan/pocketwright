@@ -931,7 +931,7 @@ export class PPU {
       case 0xff47: {
         this.bgp = v; this.regs[7] = v;
         if (this.isLcdOn() && this.ly < 144) {
-          this.bgpWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
+          this.bgpWrites.push({ dot: this.ly===0? Math.max(0,this.cyclesInLine-4): this.cyclesInLine+2, ly: this.ly, val: v });
           if (this.bgpWrites.length > 32) this.bgpWrites.shift();
         }
         break;
