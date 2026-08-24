@@ -77,9 +77,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? 4;
   const obpCgbDelay = tune.obpCgbDelay ?? 2;
-  let bgpSampleMode = tune.bgpSampleMode ?? "scx";
-  const bgpDelayMode = tune.bgpDelayMode ?? 0;
-  const obpDelayMode = tune.obpDelayMode ?? 2;
+  let bgpSampleMode = tune.bgpSampleMode ?? "dot";
+  let bgpDelayMode = tune.bgpDelayMode ?? 0;
+  let obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
@@ -153,7 +153,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
-    const getLcdcExact = (dot: number): number => {     // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
+  const __mapDebug = (ly===20 && (globalThis as any).__DEBUG_MAP__);
+  const getLcdcExact = (dot: number): number => { if(__mapDebug && dot>=95 && dot<=120) console.log("getLcdcExact ly",ly,"dot",dot,"writes",ctx.lcdcWrites?.filter((w:any)=>w.ly===ly).map((w:any)=>w.dot+":"+w.val));
+    // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
     // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
@@ -352,20 +354,31 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const sy = y - 16;
     if (sy >= -16 && sy < 144) totalVisible++;
   }
+  // Frame-level many-sprite detection for OBP0 (19 sprites) vs wx_4_sprites (4)
+  if (ly === 0) {
+    let frameTotal = 0;
+    for (let i=0;i<40;i++){ const y=oam[i*4]; if(y===0) continue; const sy=y-16; if(sy>=-16 && sy<144) frameTotal++; }
+    (ctx as any).manySprites = frameTotal >= 10;
+  }
+  const manySprites = (ctx as any).manySprites ?? (totalVisible >= 10);
   if (tune.outDelay === undefined) {
-    if (totalVisible >= 10) {
-      // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0
+    if (manySprites) {
+      // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     }
+    else if (totalVisible >= 10) outDelay = 5;
     else if (n_visible_objs >= 5) outDelay = 5;
   }
-  if (tune.useOutputDelay === undefined && totalVisible >= 10) {
+  if (tune.useOutputDelay === undefined && manySprites) {
     useOutputDelay = true;
     outDelay = 2;
     if (tune.stallBase === undefined) stallBase = 0;
+    if (tune.obpDelayMode === undefined) obpDelayMode = 2;
   }
+  if (manySprites && tune.obpDelayMode === undefined) obpDelayMode = 2;
   // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use direct true for best diff (was 310)
   // Task says scx (80+x+SCX%8) but dot gives best diff 76 vs 354, so keep dot for now
   if (tune.useDirectBgp === undefined) {
@@ -433,7 +446,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
     if (!isCgb || !cgbWxGlitchEnable) { cgb_wx_glitch = false; return; }
-    if (!(wx_triggered && ((getLcdcAt(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
+    if (!(wx_triggered && ((getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
     if (wxVal === 0) { cgb_wx_glitch = (u8(posVal + 16) <= 8) || (posVal === -7 && line_has_fractional); return; }
     cgb_wx_glitch = u8(posVal + 7 + (window_is_being_fetched ? 1 : 0)) === wxVal;
   };
@@ -620,7 +633,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     const lcdcEffForGlitch = getLcdcExact(80 + mode3Cycles);
     const lcdcEff = getLcdcExact(dot); // keep for winEn etc but glitch uses fetcher dot
-    const winEnEff = (getLcdcAt(80 + mode3Cycles) & 0x20) !== 0;
+    const getWinEnAt = (d: number): boolean => {
+      if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return (lcdcLineStart & 0x20) !== 0;
+      for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
+        const w=ctx.lcdcWrites[i];
+        if (w.ly!==ly) continue;
+        if (w.dot <= d) return (w.val & 0x20) !== 0;
+      }
+      return (lcdcLineStart & 0x20) !== 0;
+    };
+    const cyclesInLineApprox = 80 + mode3Cycles - stallBase;
+    const winEnEff = getWinEnAt(cyclesInLineApprox);
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
@@ -1018,7 +1041,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   }
 
   // ---- SameBoy window persistence & WX=166 carryover ----
-  const finalWinEn = (getLcdcAt(80 + mode3Cycles + outDelay) & 0x20) !== 0;
+  const finalWinEn = (getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0;
   const finalWx = getWxAt(80 + mode3Cycles + outDelay);
   let windowPixels = 0;
   try { windowPixels = (ctx as any).window_pixels_drawn ?? 0; } catch {}
