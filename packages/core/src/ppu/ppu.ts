@@ -738,9 +738,9 @@ export class PPU {
           if (wasWinEn !== willWinEn) {
             this.winEnWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: willWinEn ? 1 : 0 });
             if (this.winEnWrites.length > 32) this.winEnWrites.shift();
-            // Window internal line counter reset when LCDC.5 toggles (task requirement)
-            // Do NOT clear wyTriggered — real HW keeps WY trigger latched even across LCDC.5 toggles mid-scanline
-            this.winLineCounter = 0;
+            // Window internal line counter: real HW does NOT reset on LCDC.5 toggle — it only increments when window actually rendered.
+            // Previous requirement to reset to 0 broke m2_win_en_toggle (window line should advance across toggled-off lines).
+            // Keep wyTriggered latched.
             // SameBoy: LCDC WIN_EN write schedules WY check — if WY==LY and WIN_EN becomes true, WY triggers for this line
             // This fixes m2_win_en_toggle where WIN_EN is toggled in Mode 2 to control window per-line.
             // Without this, WY=0 + WIN_EN disabled at dot2 would keep wyTriggered false for whole frame (all white).
