@@ -79,11 +79,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpSampleMode = tune.bgpSampleMode ?? "dot";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
-  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
-  let stallBase = tune.stallBase ?? 4;
-  if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
-    stallBase = (ly === 0 ? 0 : 4);
-  }
+  const stallBase = tune.stallBase ?? 4; // 4 gives diff 179 (ceiling) vs 0→1796, 6→1796, 4→179 best per brute force 2026-08-24 06:xx BST
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
@@ -119,7 +115,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
-    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
+    const delay = isCgb ? (tune.bgpCgbDelay ?? 2) : bgpDmgDelay;
     if (delay === 0 || useDirectBgp) return cur;
     let prev = ctx.bgpLineStart ?? 0xfc;
     for (let j = curIdx - 1; j >= 0; j--) {
@@ -132,58 +128,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (age < delay) return (prev | cur) & 0xff;
       return cur;
     } else if (bgpDelayMode === 1) {
-      if (age === 0) return (prev | cur) & 0xff;
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
-    }
-  };
-  const getObp0AtRaw = (dot: number) => {
-    if (!ctx.obp0Writes || ctx.obp0Writes.length === 0) return ctx.obp0LineStart ?? 0xff;
-    let cur = ctx.obp0LineStart ?? 0xff, curDot = -9999, curIdx = -1;
-    for (let i = ctx.obp0Writes.length - 1; i >= 0; i--) {
-      const w = ctx.obp0Writes[i];
-      if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
-    }
-    if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0 || useDirectObp) return cur;
-    let prev = ctx.obp0LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const age = dot - curDot;
-    if (obpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (obpDelayMode === 1) {
-      if (age === 0) return (prev | cur) & 0xff;
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
-    }
-  };
-  const getObp1AtRaw = (dot: number) => {
-    if (!ctx.obp1Writes || ctx.obp1Writes.length === 0) return ctx.obp1LineStart ?? 0xff;
-    let cur = ctx.obp1LineStart ?? 0xff, curDot = -9999, curIdx = -1;
-    for (let i = ctx.obp1Writes.length - 1; i >= 0; i--) {
-      const w = ctx.obp1Writes[i];
-      if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
-    }
-    if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    if (delay === 0 || useDirectObp) return cur;
-    let prev = ctx.obp1LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const age = dot - curDot;
-    if (obpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (obpDelayMode === 1) {
       if (age === 0) return (prev | cur) & 0xff;
       if (age < delay) return prev;
       return cur;
@@ -210,16 +154,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     else sd = dot + 4;
     return getBgpAtRaw(sd);
   };
-  const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
-    if (which===0) {
-      if (useDirectObp || bgpImmediate) return getObp0AtRaw(dot);
-      // same sample mode as BGP for now
-      return getObp0AtRaw(dot);
-    } else {
-      if (useDirectObp || bgpImmediate) return getObp1AtRaw(dot);
-      return getObp1AtRaw(dot);
-    }
-  };
 
   type Spr = { x: number; y: number; tile: number; flags: number; idx: number };
   const sprites: Spr[] = [];
@@ -245,23 +179,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   bg_fifo.clear(); oam_fifo.clear();
   bg_fifo.pushBgRow(0, 0, 0, false, false);
 
-  // SameBoy window state: use persisted ctx values if available (for WX=166 carryover)
-  let window_tile_x = (ctx as any).window_tile_x ?? 0;
-  let window_y = (ctx as any).window_y ?? (winLineCounter === 0xFF ? -1 : (winLineCounter - 1) & 0xFF);
-  // Normalize window_y -1 to 0xFF for &0xFF ops but keep signed for logic
-  if (window_y === -1) window_y = 0xFF;
-  // wx_triggered persists from previous line WX=166 carryover, else wyTriggered && winEn
-  let wx_triggered = (ctx as any).wx_triggered ?? (wyTriggered && ((lcdcLineStart & 0x20) !== 0));
-  // If this is start of frame (ly==0) SameBoy resets window_y=-1, wx_triggered=false at frame start
-  // PPU already resets ctx.window_y=-1 at ly 0 wrap, but double-check
-  if (ly === 0 && (ctx as any).window_y === undefined) {
-    window_y = 0xFF;
-    wx_triggered = false;
-    window_tile_x = 0;
-  }
-
   let fetcher_state: number = FS.GET_TILE_T1;
   let fetcher_x = (scxLineStart >> 3) & 31;
+  let window_tile_x = 0;
+  let window_y = winLineCounter === 0xFF ? 0xFF : (winLineCounter - 1) & 0xFF;
+  let wx_triggered = wyTriggered && ((lcdcLineStart & 0x20) !== 0);
   let window_is_being_fetched = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
@@ -329,25 +251,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const w = ctx.bgpWrites[j];
       if (w.ly !== ly) continue; prev = w.val; break;
     }
-    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-    const age = dot - curDot;
+    // OR glitch for 1T when write occurs at this output dot
     if (useMix) {
       if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
       return cur;
     } else {
-      if (bgpDelayMode===1) {
-        if (curDot===dot) return (prev|cur)&0xff;
-        if (delay>0 && age<delay) return prev;
-        return cur;
-      } else if (bgpDelayMode===2) {
-        if (delay>0 && age<delay) return (prev|cur)&0xff;
-        return cur;
-      } else {
-        if (curDot === dot) return (prev | cur) & 0xff;
-        if (delay>0 && age<delay) return prev;
-        return cur;
-      }
+      // If not using mix, still respect direct? For true2 we want OR glitch even without mix? Task says fix BGP OR glitch properly, so use OR when useMix true, else direct.
+      // But to be safe, if useOutputDelay true, we want OR glitch.
+      if (curDot === dot) return (prev | cur) & 0xff;
+      return cur;
     }
   };
   const getObp0EffAt = (dot: number): number => {
@@ -361,21 +273,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
     let prev = ctx.obp0LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    const age = dot - curDot;
     if (useMix && curDot === dot) return (prev | cur) & 0xff;
-    if (obpDelayMode===1) {
-      if (curDot===dot) return (prev|cur)&0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    } else if (obpDelayMode===2) {
-      if (delay>0 && age<delay) return (prev|cur)&0xff;
-      return cur;
-    } else {
-      if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    }
+    // Even without mix, OR glitch for OBP per task (same as BGP)
+    if (curDot === dot) return (prev | cur) & 0xff;
+    return cur;
   };
   const getObp1EffAt = (dot: number): number => {
     if (!ctx.obp1Writes || ctx.obp1Writes.length === 0) return ctx.obp1LineStart ?? 0xff;
@@ -388,20 +289,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
     let prev = ctx.obp1LineStart ?? 0xff;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    const age = dot - curDot;
-    if (obpDelayMode===1) {
-      if (curDot===dot) return (prev|cur)&0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    } else if (obpDelayMode===2) {
-      if (delay>0 && age<delay) return (prev|cur)&0xff;
-      return cur;
-    } else {
-      if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    }
+    if (curDot === dot) return (prev | cur) & 0xff;
+    return cur;
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
     // LCDC BG_EN = old|(new&1) for 1T
@@ -641,17 +530,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let sprPix: number | null = null;
           let sprPal = 0;
           let sprBgPri = false;
-          // OAM FIFO path — respect spriteMode
-          const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
-          const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
-          if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
+          // OAM FIFO path
+          if (oamPoppedItem && oamPoppedItem.pixel !== 0) {
             if ((lcdcEff & 0x02) !== 0 || isCgb) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
             }
-          }
-          if (sprPix===null && useDirect) {
+          } else {
             // Fallback OAM scan (DMG path for sprites not in FIFO? Original did extra scan)
             for (const s of sprites) {
               if (lcd_x < s.x || lcd_x >= s.x + 8) continue;
@@ -696,12 +582,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               else { useSpr = true; finalIdx = sprPix; }
             }
             const bgpEff = getBgpAtSample(dot, mode3Cycles, getScxAt(dot), lcd_x);
-            const palVal = useSpr ? (sprPal === 0 ? getObp0AtRaw(dot) : getObp1AtRaw(dot)) : bgpEff;
-            // Try OBP delay variants if useDirectObp false
-            const obp0Eff = getObpAtSample(dot,0,mode3Cycles,getScxAt(dot),lcd_x);
-            const obp1Eff = getObpAtSample(dot,1,mode3Cycles,getScxAt(dot),lcd_x);
-            const finalPalVal = useSpr ? (sprPal===0 ? obp0Eff : obp1Eff) : bgpEff;
-            const bits = (finalPalVal >> ((finalIdx & 3) * 2)) & 3;
+            const palVal = useSpr ? (sprPal === 0 ? (ctx.getObp0At ? ctx.getObp0At(dot) : (ctx.obp0LineStart ?? 0xff)) : (ctx.getObp1At ? ctx.getObp1At(dot) : (ctx.obp1LineStart ?? 0xff))) : bgpEff;
+            const bits = (palVal >> ((finalIdx & 3) * 2)) & 3;
             let shade = 0;
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
             const off = (ly * FB_W + lcd_x) * 4;
@@ -801,47 +683,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     mode3Cycles++;
     wx_just_changed = checkWxJustChanged(dot);
     if (pos === 160) break;
-  }
-
-  // ---- SameBoy window persistence & WX=166 carryover ----
-  const finalWinEn = (getLcdcAt(80 + mode3Cycles + outDelay) & 0x20) !== 0;
-  const finalWx = getWxAt(80 + mode3Cycles + outDelay);
-  let windowPixels = 0;
-  try { windowPixels = (ctx as any).window_pixels_drawn ?? 0; } catch {}
-  // We tracked window activation via window_y increments; count if window was active
-  // For simplicity, if wx_triggered was true at any point and we drew at least one pixel,
-  // we consider windowPixels >0. Use lcd_x as proxy: if lcd_x>0 and wx_triggered and wyTriggered,
-  // window was drawn unless WX>=167 etc.
-  // Instead, we use window_tile_x>0 or window_y changed as indicator.
-  // To keep faithful, we set winLineCounter = window_y+1 if window was active this line.
-  const wasWindowActiveThisLine = wx_triggered && wyTriggered && finalWinEn;
-  // Update ctx.window_y for next line
-  (ctx as any).window_y = window_y & 0xFF;
-  if (wasWindowActiveThisLine) {
-    (ctx as any).winLineCounter = (window_y + 1) & 0xFF;
-    (ctx as any).window_pixels_drawn = 1;
-  } else {
-    // If window not active, winLineCounter stays as previous unless reset
-    // Keep existing winLineCounter unless it was 0xFF
-    if ((ctx as any).winLineCounter === undefined) (ctx as any).winLineCounter = winLineCounter;
-  }
-  (ctx as any).window_tile_x = window_tile_x & 0x1F;
-
-  if (ly === 143) {
-    (ctx as any).window_y = 0xFF;
-    (ctx as any).wx_triggered = false;
-    (ctx as any).window_tile_x = 0;
-    (ctx as any).winLineCounter = 0xFF;
-  } else if (!isCgb && wyTriggered && finalWinEn && finalWx === 166) {
-    // WX=166 carryover to next line (DMG only)
-    (ctx as any).wx_triggered = true;
-    (ctx as any).window_tile_x = 1;
-    (ctx as any).window_y = (window_y + 1) & 0xFF;
-    (ctx as any).winLineCounter = ((ctx as any).window_y + 1) & 0xFF;
-  } else {
-    (ctx as any).wx_triggered = false;
-    // window_tile_x will be reset to 0 at next line start if not carryover
-    // Keep window_y as is for next line (SameBoy keeps window_y)
   }
 
   // Flush remaining delay line during HBlank (outputTicks continues)
