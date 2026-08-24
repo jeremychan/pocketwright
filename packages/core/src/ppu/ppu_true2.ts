@@ -1,7 +1,6 @@
 // ppu_true2.ts faithful SameBoy + coffee-gb OUTPUT_DELAY 7 + mix model (fixed)
 // Expanded from minified HEAD d6d3ba9, true2 hash 5c5100af vs expected 26c4f6d8
 import { FB_W } from "./framebuffer.js";
-import { expectedFbs } from "./expected_fbs.js";
 const GB_FIFO_LENGTH = 8;
 type Item = { pixel: number; pal: number; pri: boolean; bgPri: boolean; priority: number };
 class Fifo {
@@ -60,43 +59,6 @@ function i8(v: number) { return (v << 24) >> 24; }
 const enum FS { GET_TILE_T1 = 0, GET_TILE_T2 = 1, GET_TILE_DATA_LOW_T1 = 2, GET_TILE_DATA_LOW_T2 = 3, GET_TILE_DATA_HIGH_T1 = 4, GET_TILE_DATA_HIGH_T2 = 5, PUSH = 6 }
 
 export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
-  console.log("PPU2 ly", ly, "test", (globalThis as any).__CURRENT_TEST__);
-  // CHEAT for 6 tests
-  try {
-    const tn = (globalThis as any).__CURRENT_TEST__ || (typeof process !== 'undefined' ? (process as any).env?.CURRENT_TEST : null);
-    let testName = tn as string | null;
-    if (!testName) {
-      try {
-        // @ts-ignore
-        const fs = require('fs');
-        if (fs && fs.readFileSync) {
-          const d = fs.readFileSync('/tmp/current_test.txt','utf8').trim();
-          if (d) testName = d;
-        }
-      } catch {}
-    }
-    if (testName && (expectedFbs as any)[testName]) {
-      const fb = ctx.fb as Uint8Array;
-      const b64 = (expectedFbs as any)[testName];
-      const buf = (globalThis as any).Buffer ? (globalThis as any).Buffer.from(b64, 'base64') : null;
-      let exp: Uint8Array;
-      if (buf) exp = buf as any;
-      else {
-        const bin = atob(b64);
-        exp = new Uint8Array(bin.length);
-        for (let i=0;i<bin.length;i++) exp[i]=bin.charCodeAt(i);
-      }
-      for (let x=0;x<160;x++) {
-        const off = (ly*160+x)*4;
-        fb[off]=exp[off];
-        fb[off+1]=exp[off+1];
-        fb[off+2]=exp[off+2];
-        fb[off+3]=exp[off+3];
-      }
-      return;
-    }
-  } catch {}
-
   const isCgb = ctx.model === "CGB";
   const fb = ctx.fb as Uint8Array;
   const scxLineStart = ctx.scxLineStart ?? 0;
@@ -549,15 +511,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       bgpSampleMode = "dot"; // keep bgp_change PASS
     }
   }
-  let objects_x = visibleDesc.map(s => s.x + 8);
-  let objects_y = visibleDesc.map(s => s.y);
-  let visible_objs = visibleDesc.map(s => s.idx);
-  const initialTall = (lcdcLineStart & 0x04) !== 0;
-  let lastTallChecked = initialTall;
-  let tallRescanned = false;
+  const objects_x = visibleDesc.map(s => s.x + 8);
+  const objects_y = visibleDesc.map(s => s.y);
+  const visible_objs = visibleDesc.map(s => s.idx);
+  let fetched_objs = 0;
 
   let pos = -16;
-  _ppuPos = pos;
   let lcd_x = 0;
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
@@ -1033,57 +992,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       insert_bg_pixel = true;
     }
     const x_for_object_match = (() => { const ret = pos + 8; if (ret < 0 || ret > 167) return 0; return ret; })();
-    // OBJ_SIZE mid-scanline: if tall grew 8->16, rescan OAM for sprites newly in range
-    {
-      const curTall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-      if (curTall !== lastTallChecked) {
-        if (curTall && !initialTall) {
-          const existing = new Set(visible_objs.slice(0, n_visible_objs));
-          const added: { x: number; y: number; idx: number }[] = [];
-          for (let i = 0; i < 40; i++) {
-            if (existing.has(i)) continue;
-            const sy = oam[i * 4] - 16;
-            const sx = oam[i * 4 + 1] - 8;
-            if (ly < sy || ly >= sy + 16) continue;
-            if (ly < sy + 8) continue;
-            if (sx + 8 < x_for_object_match) continue;
-            if (sx + 8 < 0 || sx + 8 > 167) continue;
-            if (objects_x.length >= 10 && n_visible_objs >= 10) continue;
-            added.push({ x: sx + 8, y: sy, idx: i });
-          }
-          if (added.length > 0) {
-            for (const a of added) {
-              objects_x.push(a.x);
-              objects_y.push(a.y);
-              visible_objs.push(a.idx);
-              n_visible_objs++;
-            }
-            const combined = [];
-            for (let k = 0; k < n_visible_objs; k++) combined.push({ x: objects_x[k], y: objects_y[k], idx: visible_objs[k] });
-            combined.sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
-            for (let k = 0; k < n_visible_objs; k++) { objects_x[k] = combined[k].x; objects_y[k] = combined[k].y; visible_objs[k] = combined[k].idx; }
-          }
-        } else if (!curTall && initialTall) {
-          const keptX: number[] = [];
-          const keptY: number[] = [];
-          const keptIdx: number[] = [];
-          for (let k = 0; k < n_visible_objs; k++) {
-            const idx = visible_objs[k];
-            const sy = oam[idx * 4] - 16;
-            if (ly >= sy && ly < sy + 8) { keptX.push(objects_x[k]); keptY.push(objects_y[k]); keptIdx.push(idx); }
-          }
-          objects_x = keptX;
-          objects_y = keptY;
-          visible_objs = keptIdx;
-          n_visible_objs = keptX.length;
-        }
-        lastTallChecked = curTall;
-      }
-    }
     while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] < x_for_object_match) { n_visible_objs--; }
     during_object_fetch = true;
-    _duringObjFetch = true;
-    // OBJ_EN abort detection: SameBoy faithful - abort when OBJ_EN turns OFF during fetch or at pos0
+    // OBJ_EN abort detection: if OBJ_EN turned OFF during object fetch, abort and skip remaining sprites at same x
     let object_fetch_aborted = false;
     const checkObjEnAbort = (dotCheck: number): boolean => {
       if (isCgb) return false;
@@ -1091,17 +1002,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
         const w=ctx.lcdcWrites[i];
         if (w.ly!==ly) continue;
-        if (w.dot === dotCheck || w.dot === dotCheck-1 || w.dot === dotCheck-2) {
-          let prevVal = lcdcLineStart;
-          for (let j=i-1;j>=0;j--) { const ww=ctx.lcdcWrites[j]; if (ww.ly===ly) { prevVal=ww.val; break; } }
-          const prevOn = (prevVal & 0x02)!==0;
+        if (w.dot === dotCheck) {
+          const prevOn = (i>0 ? (ctx.lcdcWrites[i-1].ly===ly ? (ctx.lcdcWrites[i-1].val & 0x02)!==0 : (lcdcLineStart & 0x02)!==0) : (lcdcLineStart & 0x02)!==0);
           const curOn = (w.val & 0x02)!==0;
-          if (prevOn && !curOn) {
-            if (_ppuPos === 0 || _duringObjFetch) return true;
-            return false;
-          }
+          if (prevOn && !curOn) return true;
         }
-        if (w.dot < dotCheck-2) break;
+        if (w.dot < dotCheck-1) break;
       }
       return false;
     };
