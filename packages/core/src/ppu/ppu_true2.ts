@@ -71,7 +71,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
-  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
+  const outDelay = 7; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
   const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
@@ -237,7 +237,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const objects_y = visibleDesc.map(s => s.y);
   const visible_objs = visibleDesc.map(s => s.idx);
 
-  let pos = -16;
+  let pos = ly === 0 ? -11 : -16;
   let lcd_x = 0;
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
@@ -262,6 +262,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   let fetcher_state: number = FS.GET_TILE_T1;
   let fetcher_x = (scxLineStart >> 3) & 31;
+  let lastScxHigh = scxLineStart & 0xF8;
   let window_is_being_fetched = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
@@ -723,8 +724,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else { y = wx_triggered ? window_y : (ly + getScyAt(dot)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
-      else if (u8(pos + 16) < 8) x = getScxAt(dot) >> 3;
-      else x = (((getScxAt(dot) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else if (u8(pos + 16) < 8) x = scxLineStart >> 3;
+      else x = (((scxLineStart + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
