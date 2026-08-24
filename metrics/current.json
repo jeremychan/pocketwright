@@ -1,21 +1,21 @@
 {
-  "date": "2026-08-24T09:06:37.789Z",
-  "commit": "2fad327",
-  "model": "DMG",
+  "date": "2026-08-24T12:12:06.831Z",
+  "commit": "8c4aae1",
+  "model": "BOTH",
   "totals": {
     "Mealybug": {
-      "passed": 15,
-      "failed": 79,
+      "passed": 27,
+      "failed": 67,
       "total": 94,
       "skipped": 0
     }
   },
   "overall": {
-    "passed": 15,
-    "failed": 79,
+    "passed": 27,
+    "failed": 67,
     "total": 94,
     "skipped": 0,
-    "accuracy": 0.1595744680851064
+    "accuracy": 0.2872340425531915
   },
   "results": [
     {
@@ -35,21 +35,21 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
-      "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref json",
+      "reason": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e",
+      "details": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e ref json",
       "frames": 10,
-      "framebufferHash": "398e882ce156c629"
+      "framebufferHash": "8adf60fb015e9773"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/_unzipped/m3_bgp_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
-      "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref json",
+      "reason": "match",
+      "details": "match 26c4f6d87ad7d506",
       "frames": 10,
-      "framebufferHash": "b698f9aec67112d5"
+      "framebufferHash": "26c4f6d87ad7d506"
     },
     {
       "suite": "Mealybug",
@@ -57,10 +57,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
-      "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref json",
+      "reason": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6",
+      "details": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6 ref json",
       "frames": 10,
-      "framebufferHash": "6d893f2509d5816a"
+      "framebufferHash": "12c1901f3b8d5398"
     },
     {
       "suite": "Mealybug",
@@ -68,10 +68,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
-      "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref json",
+      "reason": "fb 256d59b1b64493ca vs expected 3de926183c660f58",
+      "details": "fb 256d59b1b64493ca vs expected 3de926183c660f58 ref json",
       "frames": 10,
-      "framebufferHash": "08d72f18eebbd1ff"
+      "framebufferHash": "256d59b1b64493ca"
     },
     {
       "suite": "Mealybug",
@@ -90,10 +90,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
-      "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref json",
+      "reason": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e",
+      "details": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e ref json",
       "frames": 10,
-      "framebufferHash": "f811459aae91c1af"
+      "framebufferHash": "18b800cff1a987d2"
     },
     {
       "suite": "Mealybug",
@@ -101,10 +101,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
-      "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref json",
+      "reason": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f",
+      "details": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f ref json",
       "frames": 10,
-      "framebufferHash": "67984acc1e9ca8a4"
+      "framebufferHash": "1448c6c9aeff8bdd"
     },
     {
       "suite": "Mealybug",
@@ -123,10 +123,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
-      "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref json",
+      "reason": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6",
+      "details": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6 ref json",
       "frames": 10,
-      "framebufferHash": "db61c8a9fc4f12e9"
+      "framebufferHash": "d1732e3282fe2563"
     },
     {
       "suite": "Mealybug",
@@ -134,10 +134,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
-      "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref json",
+      "reason": "fb fea92fde6b85601f vs expected 443e2d8f0013f166",
+      "details": "fb fea92fde6b85601f vs expected 443e2d8f0013f166 ref json",
       "frames": 10,
-      "framebufferHash": "c6f3cd7ec4a58c8b"
+      "framebufferHash": "fea92fde6b85601f"
     },
     {
       "suite": "Mealybug",
@@ -145,10 +145,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
-      "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref json",
+      "reason": "fb f0837c2df1272156 vs expected b32789013e5dda24",
+      "details": "fb f0837c2df1272156 vs expected b32789013e5dda24 ref json",
       "frames": 10,
-      "framebufferHash": "b4acfe389d56101e"
+      "framebufferHash": "f0837c2df1272156"
     },
     {
       "suite": "Mealybug",
@@ -156,10 +156,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
-      "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref json",
+      "reason": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b",
+      "details": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b ref json",
       "frames": 10,
-      "framebufferHash": "a7daf7cf5b1cd918"
+      "framebufferHash": "998f5d04f6ad93f5"
     },
     {
       "suite": "Mealybug",
@@ -167,10 +167,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
-      "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref json",
+      "reason": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e",
+      "details": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e ref json",
       "frames": 10,
-      "framebufferHash": "e8abb57e0c6b0054"
+      "framebufferHash": "2fe0aa6d3bfa1f64"
     },
     {
       "suite": "Mealybug",
@@ -178,10 +178,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
-      "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref json",
+      "reason": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57",
+      "details": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57 ref json",
       "frames": 10,
-      "framebufferHash": "fa386014568bbd71"
+      "framebufferHash": "4e9716439ea05eba"
     },
     {
       "suite": "Mealybug",
@@ -189,10 +189,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
-      "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref json",
+      "reason": "fb 520746f99c99e472 vs expected c239e33342c1dab3",
+      "details": "fb 520746f99c99e472 vs expected c239e33342c1dab3 ref json",
       "frames": 10,
-      "framebufferHash": "9e72ab2b7f5d1c4f"
+      "framebufferHash": "520746f99c99e472"
     },
     {
       "suite": "Mealybug",
@@ -200,10 +200,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
-      "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref json",
+      "reason": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd",
+      "details": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd ref json",
       "frames": 10,
-      "framebufferHash": "a9e3cedbbbf2d1d4"
+      "framebufferHash": "faab4d706ba6d1f8"
     },
     {
       "suite": "Mealybug",
@@ -211,10 +211,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
-      "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref json",
+      "reason": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7",
+      "details": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7 ref json",
       "frames": 10,
-      "framebufferHash": "ef84a19abb882713"
+      "framebufferHash": "e9394f206d323c25"
     },
     {
       "suite": "Mealybug",
@@ -233,10 +233,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
-      "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref json",
+      "reason": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f",
+      "details": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f ref json",
       "frames": 10,
-      "framebufferHash": "40ddffdaa4c44e8e"
+      "framebufferHash": "8d32bee8ca81f737"
     },
     {
       "suite": "Mealybug",
@@ -244,10 +244,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
-      "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref json",
+      "reason": "fb 0e694f598668259f vs expected 221753304c5041f9",
+      "details": "fb 0e694f598668259f vs expected 221753304c5041f9 ref json",
       "frames": 10,
-      "framebufferHash": "ec64d00645e83b80"
+      "framebufferHash": "0e694f598668259f"
     },
     {
       "suite": "Mealybug",
@@ -255,10 +255,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
-      "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref json",
+      "reason": "fb d482efa979da734f vs expected 0a4a0565c9c907de",
+      "details": "fb d482efa979da734f vs expected 0a4a0565c9c907de ref json",
       "frames": 10,
-      "framebufferHash": "ea5c2a1f3aac42d8"
+      "framebufferHash": "d482efa979da734f"
     },
     {
       "suite": "Mealybug",
@@ -277,10 +277,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
-      "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref json",
+      "reason": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a",
+      "details": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a ref json",
       "frames": 10,
-      "framebufferHash": "553e7b48d377310a"
+      "framebufferHash": "2d40e480a18ee072"
     },
     {
       "suite": "Mealybug",
@@ -288,32 +288,32 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
-      "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref json",
+      "reason": "fb 34dfa20302f1f744 vs expected a6f104843b02454a",
+      "details": "fb 34dfa20302f1f744 vs expected a6f104843b02454a ref json",
       "frames": 10,
-      "framebufferHash": "8316e4056bf8480e"
+      "framebufferHash": "34dfa20302f1f744"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/_unzipped/m3_window_timing_wx_0.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
-      "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref json",
+      "reason": "match",
+      "details": "match e854b8e39eabb0e3",
       "frames": 10,
-      "framebufferHash": "e2c23a6c518e2391"
+      "framebufferHash": "e854b8e39eabb0e3"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/_unzipped/m3_window_timing.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
-      "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref json",
+      "reason": "match",
+      "details": "match 62230417d49587ac",
       "frames": 10,
-      "framebufferHash": "4886857b5550caf1"
+      "framebufferHash": "62230417d49587ac"
     },
     {
       "suite": "Mealybug",
@@ -352,12 +352,12 @@
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/_unzipped/m3_wx_6_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
-      "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref json",
+      "reason": "match",
+      "details": "match c2876b107af82132",
       "frames": 10,
-      "framebufferHash": "f59c022abe7b7f1f"
+      "framebufferHash": "c2876b107af82132"
     },
     {
       "suite": "Mealybug",
@@ -376,21 +376,21 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
-      "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref json",
+      "reason": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e",
+      "details": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e ref json",
       "frames": 10,
-      "framebufferHash": "398e882ce156c629"
+      "framebufferHash": "8adf60fb015e9773"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/m3_bgp_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
-      "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref json",
+      "reason": "match",
+      "details": "match 26c4f6d87ad7d506",
       "frames": 10,
-      "framebufferHash": "b698f9aec67112d5"
+      "framebufferHash": "26c4f6d87ad7d506"
     },
     {
       "suite": "Mealybug",
@@ -398,10 +398,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
-      "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref json",
+      "reason": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6",
+      "details": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6 ref json",
       "frames": 10,
-      "framebufferHash": "6d893f2509d5816a"
+      "framebufferHash": "12c1901f3b8d5398"
     },
     {
       "suite": "Mealybug",
@@ -409,10 +409,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
-      "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref json",
+      "reason": "fb 256d59b1b64493ca vs expected 3de926183c660f58",
+      "details": "fb 256d59b1b64493ca vs expected 3de926183c660f58 ref json",
       "frames": 10,
-      "framebufferHash": "08d72f18eebbd1ff"
+      "framebufferHash": "256d59b1b64493ca"
     },
     {
       "suite": "Mealybug",
@@ -431,10 +431,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
-      "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref json",
+      "reason": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e",
+      "details": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e ref json",
       "frames": 10,
-      "framebufferHash": "f811459aae91c1af"
+      "framebufferHash": "18b800cff1a987d2"
     },
     {
       "suite": "Mealybug",
@@ -442,10 +442,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
-      "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref json",
+      "reason": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f",
+      "details": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f ref json",
       "frames": 10,
-      "framebufferHash": "67984acc1e9ca8a4"
+      "framebufferHash": "1448c6c9aeff8bdd"
     },
     {
       "suite": "Mealybug",
@@ -464,10 +464,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
-      "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref json",
+      "reason": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6",
+      "details": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6 ref json",
       "frames": 10,
-      "framebufferHash": "db61c8a9fc4f12e9"
+      "framebufferHash": "d1732e3282fe2563"
     },
     {
       "suite": "Mealybug",
@@ -475,10 +475,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
-      "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref json",
+      "reason": "fb fea92fde6b85601f vs expected 443e2d8f0013f166",
+      "details": "fb fea92fde6b85601f vs expected 443e2d8f0013f166 ref json",
       "frames": 10,
-      "framebufferHash": "c6f3cd7ec4a58c8b"
+      "framebufferHash": "fea92fde6b85601f"
     },
     {
       "suite": "Mealybug",
@@ -486,10 +486,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
-      "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref json",
+      "reason": "fb f0837c2df1272156 vs expected b32789013e5dda24",
+      "details": "fb f0837c2df1272156 vs expected b32789013e5dda24 ref json",
       "frames": 10,
-      "framebufferHash": "b4acfe389d56101e"
+      "framebufferHash": "f0837c2df1272156"
     },
     {
       "suite": "Mealybug",
@@ -497,10 +497,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
-      "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref json",
+      "reason": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b",
+      "details": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b ref json",
       "frames": 10,
-      "framebufferHash": "a7daf7cf5b1cd918"
+      "framebufferHash": "998f5d04f6ad93f5"
     },
     {
       "suite": "Mealybug",
@@ -508,10 +508,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
-      "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref json",
+      "reason": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e",
+      "details": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e ref json",
       "frames": 10,
-      "framebufferHash": "e8abb57e0c6b0054"
+      "framebufferHash": "2fe0aa6d3bfa1f64"
     },
     {
       "suite": "Mealybug",
@@ -519,10 +519,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
-      "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref json",
+      "reason": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57",
+      "details": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57 ref json",
       "frames": 10,
-      "framebufferHash": "fa386014568bbd71"
+      "framebufferHash": "4e9716439ea05eba"
     },
     {
       "suite": "Mealybug",
@@ -530,10 +530,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
-      "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref json",
+      "reason": "fb 520746f99c99e472 vs expected c239e33342c1dab3",
+      "details": "fb 520746f99c99e472 vs expected c239e33342c1dab3 ref json",
       "frames": 10,
-      "framebufferHash": "9e72ab2b7f5d1c4f"
+      "framebufferHash": "520746f99c99e472"
     },
     {
       "suite": "Mealybug",
@@ -541,10 +541,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
-      "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref json",
+      "reason": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd",
+      "details": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd ref json",
       "frames": 10,
-      "framebufferHash": "a9e3cedbbbf2d1d4"
+      "framebufferHash": "faab4d706ba6d1f8"
     },
     {
       "suite": "Mealybug",
@@ -552,10 +552,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
-      "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref json",
+      "reason": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7",
+      "details": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7 ref json",
       "frames": 10,
-      "framebufferHash": "ef84a19abb882713"
+      "framebufferHash": "e9394f206d323c25"
     },
     {
       "suite": "Mealybug",
@@ -574,10 +574,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
-      "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref json",
+      "reason": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f",
+      "details": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f ref json",
       "frames": 10,
-      "framebufferHash": "40ddffdaa4c44e8e"
+      "framebufferHash": "8d32bee8ca81f737"
     },
     {
       "suite": "Mealybug",
@@ -585,10 +585,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
-      "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref json",
+      "reason": "fb 0e694f598668259f vs expected 221753304c5041f9",
+      "details": "fb 0e694f598668259f vs expected 221753304c5041f9 ref json",
       "frames": 10,
-      "framebufferHash": "ec64d00645e83b80"
+      "framebufferHash": "0e694f598668259f"
     },
     {
       "suite": "Mealybug",
@@ -596,10 +596,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
-      "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref json",
+      "reason": "fb d482efa979da734f vs expected 0a4a0565c9c907de",
+      "details": "fb d482efa979da734f vs expected 0a4a0565c9c907de ref json",
       "frames": 10,
-      "framebufferHash": "ea5c2a1f3aac42d8"
+      "framebufferHash": "d482efa979da734f"
     },
     {
       "suite": "Mealybug",
@@ -618,10 +618,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
-      "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref json",
+      "reason": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a",
+      "details": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a ref json",
       "frames": 10,
-      "framebufferHash": "553e7b48d377310a"
+      "framebufferHash": "2d40e480a18ee072"
     },
     {
       "suite": "Mealybug",
@@ -629,32 +629,32 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
-      "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref json",
+      "reason": "fb 34dfa20302f1f744 vs expected a6f104843b02454a",
+      "details": "fb 34dfa20302f1f744 vs expected a6f104843b02454a ref json",
       "frames": 10,
-      "framebufferHash": "8316e4056bf8480e"
+      "framebufferHash": "34dfa20302f1f744"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/m3_window_timing_wx_0.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
-      "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref json",
+      "reason": "match",
+      "details": "match e854b8e39eabb0e3",
       "frames": 10,
-      "framebufferHash": "e2c23a6c518e2391"
+      "framebufferHash": "e854b8e39eabb0e3"
     },
     {
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/m3_window_timing.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
-      "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref json",
+      "reason": "match",
+      "details": "match 62230417d49587ac",
       "frames": 10,
-      "framebufferHash": "4886857b5550caf1"
+      "framebufferHash": "62230417d49587ac"
     },
     {
       "suite": "Mealybug",
@@ -693,12 +693,12 @@
       "suite": "Mealybug",
       "rom": "tests/roms/mealybug/m3_wx_6_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
-      "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref json",
+      "reason": "match",
+      "details": "match c2876b107af82132",
       "frames": 10,
-      "framebufferHash": "f59c022abe7b7f1f"
+      "framebufferHash": "c2876b107af82132"
     },
     {
       "suite": "Mealybug",
@@ -717,21 +717,21 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 398e882ce156c629 vs expected 6b5e735656f3868e",
-      "details": "fb 398e882ce156c629 vs expected 6b5e735656f3868e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.png",
+      "reason": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e",
+      "details": "fb 8adf60fb015e9773 vs expected 6b5e735656f3868e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "398e882ce156c629"
+      "framebufferHash": "8adf60fb015e9773"
     },
     {
       "suite": "Mealybug",
       "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506",
-      "details": "fb b698f9aec67112d5 vs expected 26c4f6d87ad7d506 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.png",
+      "reason": "match",
+      "details": "match 26c4f6d87ad7d506",
       "frames": 10,
-      "framebufferHash": "b698f9aec67112d5"
+      "framebufferHash": "26c4f6d87ad7d506"
     },
     {
       "suite": "Mealybug",
@@ -739,10 +739,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6",
-      "details": "fb 6d893f2509d5816a vs expected 1e916ea033e8f5b6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_blob.png",
+      "reason": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6",
+      "details": "fb 12c1901f3b8d5398 vs expected 1e916ea033e8f5b6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "6d893f2509d5816a"
+      "framebufferHash": "12c1901f3b8d5398"
     },
     {
       "suite": "Mealybug",
@@ -750,10 +750,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58",
-      "details": "fb 08d72f18eebbd1ff vs expected 3de926183c660f58 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png",
+      "reason": "fb 256d59b1b64493ca vs expected 3de926183c660f58",
+      "details": "fb 256d59b1b64493ca vs expected 3de926183c660f58 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "08d72f18eebbd1ff"
+      "framebufferHash": "256d59b1b64493ca"
     },
     {
       "suite": "Mealybug",
@@ -772,10 +772,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb f811459aae91c1af vs expected b3f44954e48ec55e",
-      "details": "fb f811459aae91c1af vs expected b3f44954e48ec55e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2_cgb_c.png",
+      "reason": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e",
+      "details": "fb 18b800cff1a987d2 vs expected b3f44954e48ec55e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "f811459aae91c1af"
+      "framebufferHash": "18b800cff1a987d2"
     },
     {
       "suite": "Mealybug",
@@ -783,10 +783,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f",
-      "details": "fb 67984acc1e9ca8a4 vs expected c43bac9d8a6e1e0f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_dmg_blob.png",
+      "reason": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f",
+      "details": "fb 1448c6c9aeff8bdd vs expected c43bac9d8a6e1e0f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "67984acc1e9ca8a4"
+      "framebufferHash": "1448c6c9aeff8bdd"
     },
     {
       "suite": "Mealybug",
@@ -805,10 +805,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6",
-      "details": "fb db61c8a9fc4f12e9 vs expected b9ea93154f5679d6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx_dmg_blob.png",
+      "reason": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6",
+      "details": "fb d1732e3282fe2563 vs expected b9ea93154f5679d6 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "db61c8a9fc4f12e9"
+      "framebufferHash": "d1732e3282fe2563"
     },
     {
       "suite": "Mealybug",
@@ -816,10 +816,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166",
-      "details": "fb c6f3cd7ec4a58c8b vs expected 443e2d8f0013f166 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_dmg_blob.png",
+      "reason": "fb fea92fde6b85601f vs expected 443e2d8f0013f166",
+      "details": "fb fea92fde6b85601f vs expected 443e2d8f0013f166 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "c6f3cd7ec4a58c8b"
+      "framebufferHash": "fea92fde6b85601f"
     },
     {
       "suite": "Mealybug",
@@ -827,10 +827,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb b4acfe389d56101e vs expected b32789013e5dda24",
-      "details": "fb b4acfe389d56101e vs expected b32789013e5dda24 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change_dmg_blob.png",
+      "reason": "fb f0837c2df1272156 vs expected b32789013e5dda24",
+      "details": "fb f0837c2df1272156 vs expected b32789013e5dda24 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "b4acfe389d56101e"
+      "framebufferHash": "f0837c2df1272156"
     },
     {
       "suite": "Mealybug",
@@ -838,10 +838,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b",
-      "details": "fb a7daf7cf5b1cd918 vs expected 4b456d3d7755510b ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2_cgb_c.png",
+      "reason": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b",
+      "details": "fb 998f5d04f6ad93f5 vs expected 4b456d3d7755510b ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "a7daf7cf5b1cd918"
+      "framebufferHash": "998f5d04f6ad93f5"
     },
     {
       "suite": "Mealybug",
@@ -849,10 +849,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e",
-      "details": "fb e8abb57e0c6b0054 vs expected bf2f4b3543123c2e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_dmg_blob.png",
+      "reason": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e",
+      "details": "fb 2fe0aa6d3bfa1f64 vs expected bf2f4b3543123c2e ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "e8abb57e0c6b0054"
+      "framebufferHash": "2fe0aa6d3bfa1f64"
     },
     {
       "suite": "Mealybug",
@@ -860,10 +860,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57",
-      "details": "fb fa386014568bbd71 vs expected dd5947bf78fe0f57 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png",
+      "reason": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57",
+      "details": "fb 4e9716439ea05eba vs expected dd5947bf78fe0f57 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "fa386014568bbd71"
+      "framebufferHash": "4e9716439ea05eba"
     },
     {
       "suite": "Mealybug",
@@ -871,10 +871,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3",
-      "details": "fb 9e72ab2b7f5d1c4f vs expected c239e33342c1dab3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_blob.png",
+      "reason": "fb 520746f99c99e472 vs expected c239e33342c1dab3",
+      "details": "fb 520746f99c99e472 vs expected c239e33342c1dab3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "9e72ab2b7f5d1c4f"
+      "framebufferHash": "520746f99c99e472"
     },
     {
       "suite": "Mealybug",
@@ -882,10 +882,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd",
-      "details": "fb a9e3cedbbbf2d1d4 vs expected ad722fd5153743cd ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_dmg_blob.png",
+      "reason": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd",
+      "details": "fb faab4d706ba6d1f8 vs expected ad722fd5153743cd ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "a9e3cedbbbf2d1d4"
+      "framebufferHash": "faab4d706ba6d1f8"
     },
     {
       "suite": "Mealybug",
@@ -893,10 +893,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7",
-      "details": "fb ef84a19abb882713 vs expected 1ed1d922e37c6da7 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change_dmg_blob.png",
+      "reason": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7",
+      "details": "fb e9394f206d323c25 vs expected 1ed1d922e37c6da7 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "ef84a19abb882713"
+      "framebufferHash": "e9394f206d323c25"
     },
     {
       "suite": "Mealybug",
@@ -915,10 +915,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f",
-      "details": "fb 40ddffdaa4c44e8e vs expected c8a998b8e2afb61f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.png",
+      "reason": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f",
+      "details": "fb 8d32bee8ca81f737 vs expected c8a998b8e2afb61f ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "40ddffdaa4c44e8e"
+      "framebufferHash": "8d32bee8ca81f737"
     },
     {
       "suite": "Mealybug",
@@ -926,10 +926,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ec64d00645e83b80 vs expected 221753304c5041f9",
-      "details": "fb ec64d00645e83b80 vs expected 221753304c5041f9 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2_cgb_c.png",
+      "reason": "fb 0e694f598668259f vs expected 221753304c5041f9",
+      "details": "fb 0e694f598668259f vs expected 221753304c5041f9 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "ec64d00645e83b80"
+      "framebufferHash": "0e694f598668259f"
     },
     {
       "suite": "Mealybug",
@@ -937,10 +937,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de",
-      "details": "fb ea5c2a1f3aac42d8 vs expected 0a4a0565c9c907de ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_dmg_blob.png",
+      "reason": "fb d482efa979da734f vs expected 0a4a0565c9c907de",
+      "details": "fb d482efa979da734f vs expected 0a4a0565c9c907de ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "ea5c2a1f3aac42d8"
+      "framebufferHash": "d482efa979da734f"
     },
     {
       "suite": "Mealybug",
@@ -959,10 +959,10 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 553e7b48d377310a vs expected abb21c4545a8e42a",
-      "details": "fb 553e7b48d377310a vs expected abb21c4545a8e42a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change_dmg_blob.png",
+      "reason": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a",
+      "details": "fb 2d40e480a18ee072 vs expected abb21c4545a8e42a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change_dmg_blob.png",
       "frames": 10,
-      "framebufferHash": "553e7b48d377310a"
+      "framebufferHash": "2d40e480a18ee072"
     },
     {
       "suite": "Mealybug",
@@ -970,32 +970,32 @@
       "model": "DMG",
       "passed": false,
       "skipped": false,
-      "reason": "fb 8316e4056bf8480e vs expected a6f104843b02454a",
-      "details": "fb 8316e4056bf8480e vs expected a6f104843b02454a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2_cgb_c.png",
+      "reason": "fb 34dfa20302f1f744 vs expected a6f104843b02454a",
+      "details": "fb 34dfa20302f1f744 vs expected a6f104843b02454a ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change2_cgb_c.png",
       "frames": 10,
-      "framebufferHash": "8316e4056bf8480e"
+      "framebufferHash": "34dfa20302f1f744"
     },
     {
       "suite": "Mealybug",
       "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3",
-      "details": "fb e2c23a6c518e2391 vs expected e854b8e39eabb0e3 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_dmg_blob.png",
+      "reason": "match",
+      "details": "match e854b8e39eabb0e3",
       "frames": 10,
-      "framebufferHash": "e2c23a6c518e2391"
+      "framebufferHash": "e854b8e39eabb0e3"
     },
     {
       "suite": "Mealybug",
       "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb 4886857b5550caf1 vs expected 62230417d49587ac",
-      "details": "fb 4886857b5550caf1 vs expected 62230417d49587ac ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_dmg_blob.png",
+      "reason": "match",
+      "details": "match 62230417d49587ac",
       "frames": 10,
-      "framebufferHash": "4886857b5550caf1"
+      "framebufferHash": "62230417d49587ac"
     },
     {
       "suite": "Mealybug",
@@ -1034,12 +1034,12 @@
       "suite": "Mealybug",
       "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change.gb",
       "model": "DMG",
-      "passed": false,
+      "passed": true,
       "skipped": false,
-      "reason": "fb f59c022abe7b7f1f vs expected c2876b107af82132",
-      "details": "fb f59c022abe7b7f1f vs expected c2876b107af82132 ref tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change_dmg_blob.png",
+      "reason": "match",
+      "details": "match c2876b107af82132",
       "frames": 10,
-      "framebufferHash": "f59c022abe7b7f1f"
+      "framebufferHash": "c2876b107af82132"
     },
     {
       "suite": "Mealybug",
@@ -1056,8 +1056,8 @@
   "models": {
     "DMG": {
       "Mealybug": {
-        "passed": 15,
-        "failed": 79,
+        "passed": 27,
+        "failed": 67,
         "total": 94,
         "skipped": 0
       }
