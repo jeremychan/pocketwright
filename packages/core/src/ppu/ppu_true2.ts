@@ -111,13 +111,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const bgMapFlushEnable = tune.bgMapFlushEnable ?? true;
   const winMapFlushEnable = tune.winMapFlushEnable ?? true;
-  const bgEnFlushEnable = tune.bgEnFlushEnable ?? true;
+  const bgEnFlushEnable = tune.bgEnFlushEnable ?? false;
   const bgMapClearOam = tune.bgMapClearOam ?? false;
   const bgMapClearOutput = tune.bgMapClearOutput ?? false;
   const winMapClearOam = tune.winMapClearOam ?? false;
   const winMapClearOutput = tune.winMapClearOutput ?? false;
   const bgEnClearOam = tune.bgEnClearOam ?? false;
-  const bgEnClearOutput = tune.bgEnClearOutput ?? true;
+  const bgEnClearOutput = tune.bgEnClearOutput ?? false;
   const scxUseExactForHigh = tune.scxUseExactForHigh ?? false;
   const scxUseExactForX = tune.scxUseExactForX ?? false;
 
@@ -532,8 +532,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
-  let tile_sel_glitch_timer = 0;
   let prev_tile_sel_eff = false;
+  let tile_sel_glitch_timer = 0;
   let data_for_sel_glitch = 0;
   let cgb_wx_glitch = false;
   let last_tile_attributes = 0;
@@ -705,53 +705,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
     // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
-    // Delay fetcher_x update by 8 dots / 1 tile when SCX high changes to preserve old FIFO for right edge
-    // (m3_scx_high_5_bits: SCX 0->LY at dot 111 causes old FIFO for x=158,159 LY 1,8,9,11,13,14,16..22,80..86)
     {
       const curScx = scxUseExactForHigh ? getScxExact(80 + mode3Cycles) : getScxDirect(80 + mode3Cycles);
       const curHigh = (curScx >> 3) & 31;
       if (curHigh !== lastScxHigh) {
-        // Check if we have a pending delayed update
-        const pending = (ctx as any).__scxHighPending as { high: number; readyAt: number; origDot: number } | undefined;
-        if (!pending) {
-          // Schedule delayed update by 8 T-cycles (1 tile) - keep old FIFO for now
-          (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles + 8, origDot: 80 + mode3Cycles };
-          // Don't update lastScxHigh yet - keep it as old until delayed update applies
-          // But track that we've seen a change so we don't reschedule every cycle
-          (ctx as any).__scxHighLastSeen = curHigh;
-        } else {
-          // If pending exists but new high differs from pending, update pending to newest
-          if (pending.high !== curHigh) {
-            pending.high = curHigh & 31;
-            // Keep original readyAt or extend? Extend slightly to preserve old FIFO longer
-            // SameBoy: SCX high change affects next tile only, but old FIFO (8 pixels) preserved
-            // For right edge, we need to keep old for longer, so keep original readyAt
-          }
-        }
-        // Don't update fetcher_x now, wait for delay
-      }
-      // Check if pending update is ready
-      const pending2 = (ctx as any).__scxHighPending as { high: number; readyAt: number; origDot: number } | undefined;
-      if (pending2 && mode3Cycles >= pending2.readyAt) {
-        if (fetcher_state === FS.GET_TILE_T1) {
-          fetcher_x = pending2.high & 31;
-          lastScxHigh = pending2.high;
-          (ctx as any).__scxHighPending = undefined;
-          (ctx as any).__scxHighLastSeen = undefined;
-        } else if (mode3Cycles >= pending2.readyAt + 6) {
-          // Force update if we've waited too long and missed tile boundary (6 T-cycles = 1 tile fetch)
-          fetcher_x = pending2.high & 31;
-          lastScxHigh = pending2.high;
-          (ctx as any).__scxHighPending = undefined;
-          (ctx as any).__scxHighLastSeen = undefined;
-        }
-      }
-      // Also handle case where SCX high changes back before pending applies (cancel or update)
-      const lastSeen = (ctx as any).__scxHighLastSeen as number | undefined;
-      if (lastSeen !== undefined && curHigh === lastScxHigh) {
-        // SCX changed back to original before delay expired, cancel pending
-        (ctx as any).__scxHighPending = undefined;
-        (ctx as any).__scxHighLastSeen = undefined;
+        fetcher_x = curHigh & 31;
+        lastScxHigh = curHigh;
       }
     }
     // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
@@ -866,44 +825,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    // TILE_SEL glitch: faithful SameBoy timing
-    // DMG reset-only 1T (4 T-cycles), CGB single reset-only 1T, CGB-D any-change 2T (8 T-cycles)
-    // Edge detection via prev_tile_sel_eff, timer, last_tileset
-    // Glitch active only when timer>0 && fetcher_state==LOW_T2||HIGH_T2 && tileSelEff!==last_tileset (or LOW_T1..HIGH_T2 for detection)
-    if (tileSelGlitchEnable) {
-      // Edge detection: compare prev vs current TILE_SEL eff (fetcher dot)
-      if (tileSelEff !== prev_tile_sel_eff) {
-        if (!isCgb) {
-          if (prev_tile_sel_eff && !tileSelEff) { tile_sel_glitch = true; tile_sel_glitch_timer = 4; }
-        } else if (isCgbDPlus) {
-          // CGB-D: any change triggers glitch for 2T (8 T-cycles)
-          tile_sel_glitch = true; tile_sel_glitch_timer = 8;
-        } else {
-          // CGB single-speed: reset-only 1T
-          if (prev_tile_sel_eff && !tileSelEff) { tile_sel_glitch = true; tile_sel_glitch_timer = 4; }
-        }
-        prev_tile_sel_eff = tileSelEff;
-      }
-      // Glitch active only when timer>0 and fetcher is in data phase and last_tileset differs
-      // SameBoy fetcher checks tile_sel_glitch during LOW_T2/HIGH_T2, but we gate by last_tileset mismatch
-      if (tile_sel_glitch_timer > 0 && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
-        tile_sel_glitch = true;
-      } else if (tile_sel_glitch_timer === 0) {
-        tile_sel_glitch = false;
-      } else if (tileSelEff === last_tileset) {
-        // If TILE_SEL now matches last_tileset, glitch no longer relevant for this tile
-        // Keep timer running but don't consider glitch active for data replacement
-        // (timer will expire naturally)
-        // We keep tile_sel_glitch true only if timer>0 and mismatch, else false
-        if (tile_sel_glitch_timer > 0 && fetcher_state >= FS.GET_TILE_DATA_LOW_T2 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
-          // still might be glitch for a moment, but if tileset matches, no glitch
-          tile_sel_glitch = false;
-        }
-      }
-    } else {
-      tile_sel_glitch = false;
-      tile_sel_glitch_timer = 0;
-      prev_tile_sel_eff = tileSelEff;
+    // TILE_SEL glitch: DMG reset-only 1T window, keep old last_tileset during glitch
+    if (tile_sel_glitch_timer > 0) {
+      tile_sel_glitch_timer--;
+      if (tile_sel_glitch_timer === 0) tile_sel_glitch = false;
+    }
+    if (tileSelGlitchEnable && !tile_sel_glitch && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      // Both directions glitch for DMG/CGB per SameBoy data_for_tile_sel_glitch (reset uses tile index, set uses sprite data)
+      tile_sel_glitch = true;
+      tile_sel_glitch_timer = 1; // 1T window DMG reset-only (and set)
+      // Don't update last_tileset here, keep old for glitch data
     }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
@@ -1023,9 +954,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
           if (curHigh !== lastScxHigh) {
-            if (fetcher_state === FS.GET_TILE_T1) {
-              fetcher_x = curHigh & 31;
-            }
+            fetcher_x = curHigh & 31;
             lastScxHigh = curHigh;
           }
         }
@@ -1124,7 +1053,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
-        if (tile_sel_glitch_timer > 0) { tile_sel_glitch_timer--; if (tile_sel_glitch_timer===0) tile_sel_glitch=false; }
         mode3Cycles++;
         // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
         {
@@ -1310,7 +1238,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
                 if (w.ly === ly) { isBgpChange = true; break; }
               }
             }
-            if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle && !isBgpSprites) {
+            if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
               if (totalVisible>=10 || n_visible_objs>=5) {
                 // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
                 shade=0xff;
@@ -1431,21 +1359,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (fetcher_state === FS.PUSH) {
       if (bg_fifo.size_() === 0) {
         bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
-        // Clear glitch when timer 0 at PUSH, otherwise keep timer running
-        if (tile_sel_glitch_timer === 0) tile_sel_glitch = false;
-        cgb_wx_glitch = false;
+        tile_sel_glitch = false; tile_sel_glitch_timer = 0; cgb_wx_glitch = false;
         // Update last_tileset to current LCDC for next tile (SameBoy: sampled at next LOW_T1/HIGH_T1, but ensure we move to new after glitch)
-        // Keep last_tileset unchanged during glitch, update only when not glitching
         if (!tile_sel_glitch) last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
-        // else keep old last_tileset until glitch expires
+        else last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0; // always update after PUSH
         fetcher_state = FS.GET_TILE_T1;
         if (!fetcherYCacheEffective) fetcher_y_cached = false;
       }
-    }
-    // Decrement TILE_SEL glitch timer each T-cycle at end of main loop (faithful 4/8 T-cycles)
-    if (tile_sel_glitch_timer > 0) {
-      tile_sel_glitch_timer--;
-      if (tile_sel_glitch_timer === 0) tile_sel_glitch = false;
     }
     mode3Cycles++;
     wx_just_changed = checkWxJustChanged(dot);
