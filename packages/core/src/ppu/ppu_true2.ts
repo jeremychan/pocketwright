@@ -72,11 +72,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
   const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
-  const bgpDmgDelay = tune.bgpDmgDelay ?? 1;
+  const bgpDmgDelay = tune.bgpDmgDelay ?? 2;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
-  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 1;
+  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 2;
   const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
-  const bgpSampleMode = tune.bgpSampleMode ?? "dot";
+  const bgpSampleMode = tune.bgpSampleMode ?? "scx";
   const bgpDelayMode = tune.bgpDelayMode ?? 1;
   const obpDelayMode = tune.obpDelayMode ?? 1;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
@@ -92,8 +92,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
   const bgpImmediate = tune.bgpImmediate ?? false;
-  const useDirectBgp = tune.useDirectBgp ?? true;
-  const useDirectObp = tune.useDirectObp ?? tune.useDirectBgp ?? true;
+  const useDirectBgp = tune.useDirectBgp ?? false;
+  const useDirectObp = tune.useDirectObp ?? tune.useDirectBgp ?? false;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
