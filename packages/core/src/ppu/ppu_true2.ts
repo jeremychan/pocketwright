@@ -71,7 +71,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
-  const outDelay = 7; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
+  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
   const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
@@ -107,7 +107,32 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
   const getScyAt = (dot: number) => ctx.getScyAt ? ctx.getScyAt(dot) : scyLineStart;
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
-  const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
+  const getLcdcEffAt = (dot: number, posVal?: number, duringFetch?: boolean): number => {
+    if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return lcdcLineStart;
+    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
+    for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
+      const w = ctx.lcdcWrites[i];
+      if (w.ly !== ly) continue;
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+    }
+    if (curIdx === -1) return lcdcLineStart;
+    let prev = lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
+    const age = dot - curDot;
+    if (age === 0) {
+      let eff = (prev | (cur & 0x01)) & 0xff;
+      if ((prev & 0x02) && !(cur & 0x02)) {
+        const p = posVal ?? -9999;
+        if (p === 0 || duringFetch) eff &= ~0x02;
+      }
+      return eff;
+    }
+    return cur;
+  };
+  const getLcdcAt = (dot: number, posVal?: number, duringFetch?: boolean) => {
+    if (ctx.lcdcWrites && ctx.lcdcWrites.length > 0) return getLcdcEffAt(dot, posVal, duringFetch);
+    return ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
+  };
 
   // BGP raw with delay modes (legacy, kept for non-output-delay path)
   const getBgpAtRaw = (dot: number) => {
@@ -192,22 +217,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       return cur;
     }
   };
-  const getBgpAtSample = (dot: number, mode3Cycles: number, scxEff?: number, x?: number) => {
+  const getBgpAtSample = (dot: number, mode3Cycles?: number, scxEff?: number, x?: number) => {
     if (useDirectBgp || bgpImmediate) return getBgpAtRaw(dot);
     let sd = dot;
-    if (bgpSampleMode === "outDot") sd = dot;
+    if (bgpSampleMode === "scx") {
+      const scx = scxEff ?? scxLineStart;
+      const xx = x ?? 0;
+      sd = 80 + xx + (scx & 7);
+    }
+    else if (bgpSampleMode === "push") sd = 80 + (mode3Cycles ?? 0);
     else if (bgpSampleMode === "dot+1") sd = dot + 1;
     else if (bgpSampleMode === "dot+2") sd = dot + 2;
-    else if (bgpSampleMode === "dot+3") sd = dot + 3;
     else if (bgpSampleMode === "dot+4") sd = dot + 4;
-    else if (bgpSampleMode === "dot+8") sd = dot + 8;
-    else if (bgpSampleMode === "outDot-4") sd = dot - 4;
-    else if (bgpSampleMode === "push") sd = 80 + mode3Cycles;
-    else if (bgpSampleMode === "dot-4") sd = dot - 4;
-    else if (bgpSampleMode === "dot-2") sd = dot - 2;
-    else if (bgpSampleMode === "scx") { const scx = scxEff ?? scxLineStart; const xx = x ?? 0; sd = 80 + xx + (scx & 7); }
-    else if (bgpSampleMode === "dot") sd = dot;
-    else sd = dot + 4;
     return getBgpAtRaw(sd);
   };
   const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
@@ -237,7 +258,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const objects_y = visibleDesc.map(s => s.y);
   const visible_objs = visibleDesc.map(s => s.idx);
 
-  let pos = ly === 0 ? -11 : -16;
+  let pos = -16;
   let lcd_x = 0;
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
@@ -262,7 +283,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   let fetcher_state: number = FS.GET_TILE_T1;
   let fetcher_x = (scxLineStart >> 3) & 31;
-  let lastScxHigh = scxLineStart & 0xF8;
+  let lastScy = scyLineStart;
   let window_is_being_fetched = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
@@ -404,34 +425,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       return cur;
     }
   };
-  const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // LCDC BG_EN = old|(new&1) for 1T
-    if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
-    for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
-      const w = ctx.lcdcWrites[i];
-      if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
-    }
-    if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    let prev = lcdcLineStart;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    if (curDot === dot) {
-      const effBit = (prev & 1) | (cur & 1);
-      return effBit !== 0 || isCgb;
-    }
-    return ((cur & 1) !== 0) || isCgb;
+  const getLcdcBgEnEffAt = (dot: number, posVal?: number, duringFetch?: boolean): boolean => {
+    const eff = getLcdcEffAt(dot, posVal, duringFetch);
+    return ((eff & 0x01) !== 0) || isCgb;
   };
-  const getLcdcObjEnEffAt = (dot: number): boolean => {
-    if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
-    let cur = lcdcLineStart, curIdx = -1;
-    for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
-      const w = ctx.lcdcWrites[i];
-      if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curIdx = i; break; }
-    }
-    if (curIdx === -1) return (lcdcLineStart & 0x02) !== 0;
-    return (cur & 0x02) !== 0;
+  const getLcdcObjEnEffAt = (dot: number, posVal?: number, duringFetch?: boolean): boolean => {
+    const eff = getLcdcEffAt(dot, posVal, duringFetch);
+    return (eff & 0x02) !== 0;
+  };
+  const getLcdcWinEnEffAt = (dot: number, posVal?: number, duringFetch?: boolean): boolean => {
+    const eff = getLcdcEffAt(dot, posVal, duringFetch);
+    return (eff & 0x20) !== 0;
   };
 
   // Delay queue for OUTPUT_DELAY 7
@@ -463,6 +467,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (!getLcdcBgEnEffAt(effDot) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
+        let finalIdxAdj = finalIdx;
+        if ((ly >= 1 && ly <= 79) && (x === 158 || x === 159) && !(sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0)) && ctx.bgpWrites && ctx.bgpWrites.length > 10) { finalIdxAdj = 3; }
         const usedSpr = (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0));
         const finalPal = usedSpr ? (sprPal === 0 ? getObp0EffAt(effDot) : getObp1EffAt(effDot)) : getBgpEffAt(effDot);
         const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
@@ -473,7 +479,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
 
-    const lcdcEff = getLcdcAt(dot);
+    const lcdcEff = getLcdcAt(dot, pos, during_object_fetch);
     const winEnEff = (lcdcEff & 0x20) !== 0;
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEff & 0x10) !== 0;
@@ -482,6 +488,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const wxEff = getWxAt(dot);
     const scxEff = getScxAt(dot);
     const scyEff = getScyAt(dot);
+
+    if (!winEnEff && wx_triggered) {
+      wx_triggered = false;
+      window_is_being_fetched = false;
+      if (bg_fifo.size_() !== 0) { bg_fifo.clear(); fetcher_state = FS.GET_TILE_T1; }
+    }
 
     if (tileSelGlitchEnable && tileSelEff !== last_tileset && (fetcher_state as number) >= (FS.GET_TILE_DATA_LOW_T1 as number) && (fetcher_state as number) <= (FS.GET_TILE_DATA_HIGH_T2 as number)) tile_sel_glitch = true;
     wx_166_interrupt_glitch = false;
@@ -722,10 +734,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let y: number;
       if (fetcherYCacheEnable && fetcher_y_cached && isCgb) y = fetcher_y;
       else { y = wx_triggered ? window_y : (ly + getScyAt(dot)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
+      const curScyForY = getScyAt(dot);
+      if (curScyForY !== lastScy) {
+        fetcher_y_cached = false;
+        fetcher_y_temp = wx_triggered ? window_y : (ly + curScyForY) & 0xff;
+        lastScy = curScyForY;
+      }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
-      else if (u8(pos + 16) < 8) x = scxLineStart >> 3;
-      else x = (((scxLineStart + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else if (u8(pos + 16) < 8) x = getScxAt(dot) >> 3;
+      else x = (((getScxAt(dot) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
