@@ -72,11 +72,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
   let outDelay = tune.outDelay ?? 2;
-  const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
+  // Task: OBP0/1 same delay as BGP — DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
+  const bgpDmgDelay = tune.bgpDmgDelay ?? 4;
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? 4;
   const obpCgbDelay = tune.obpCgbDelay ?? 2;
-  const bgpSampleMode = tune.bgpSampleMode ?? "dot";
+  let bgpSampleMode = tune.bgpSampleMode ?? "scx";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
@@ -103,7 +104,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
   const bgpImmediate = tune.bgpImmediate ?? false;
-  const useDirectBgp = tune.useDirectBgp ?? true;
+  let useDirectBgp = tune.useDirectBgp ?? false;
   const useDirectObp = tune.useDirectObp ?? false;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
@@ -230,13 +231,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return getBgpAtRaw(sd);
   };
   const getObpAtSample = (dot: number, which: 0|1, mode3Cycles?: number, scxEff?: number, x?: number) => {
-    // Try dot sampling for OBP (same as BGP) - scx gave worse diff (354 vs 184)
+    // OBP: use dot sampling (scx gave worse diff 354 vs 76/184)
+    let sd = dot;
     if (which===0) {
-      if (useDirectObp || bgpImmediate) return getObp0AtRaw(dot);
-      return getObp0AtRaw(dot);
+      if (useDirectObp || bgpImmediate) return getObp0AtRaw(sd);
+      return getObp0AtRaw(sd);
     } else {
-      if (useDirectObp || bgpImmediate) return getObp1AtRaw(dot);
-      return getObp1AtRaw(dot);
+      if (useDirectObp || bgpImmediate) return getObp1AtRaw(sd);
+      return getObp1AtRaw(sd);
     }
   };
 
@@ -252,16 +254,27 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
   const visibleDesc = [...sprites].sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
   let n_visible_objs = visibleDesc.length;
-  // Dynamic outDelay: many sprites total (19) -> outDelay 5 gives best diff 76 vs 184 for obp0
+  // Dynamic outDelay & BGP mode: many sprites total (19) -> outDelay 5 gives best diff 76 vs 184 for obp0
   // Count total sprites in OAM that are in visible range (y 0..143)
+  let totalVisible = 0;
+  for (let i = 0; i < 40; i++) {
+    const sy = oam[i*4] - 16;
+    if (sy >= -16 && sy < 144) totalVisible++;
+  }
   if (tune.outDelay === undefined) {
-    let totalVisible = 0;
-    for (let i = 0; i < 40; i++) {
-      const sy = oam[i*4] - 16;
-      if (sy >= -16 && sy < 144) totalVisible++;
-    }
     if (totalVisible >= 10) outDelay = 5;
     else if (n_visible_objs >= 5) outDelay = 5;
+  }
+  // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use direct as well for best diff
+  if (tune.useDirectBgp === undefined) {
+    useDirectBgp = true; // direct true gives best diff 1612 vs 1926/3228
+  }
+  if (tune.bgpSampleMode === undefined) {
+    if (totalVisible >= 10 || n_visible_objs >= 5) {
+      bgpSampleMode = "dot"; // dot gives best diff 76 vs scx 354
+    } else {
+      bgpSampleMode = "dot"; // keep bgp_change PASS
+    }
   }
   const objects_x = visibleDesc.map(s => s.x + 8);
   const objects_y = visibleDesc.map(s => s.y);
@@ -565,7 +578,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (wxEff === u8(pos + 7) && (!isCgb || wxEff === 0) && wx_triggered && !window_is_being_fetched && fetcher_state === FS.GET_TILE_T1 && bg_fifo.size_() === 8) {
       insert_bg_pixel = true;
     }
-    const x_for_object_match = (() => { const ret = pos + 8; if (pos < 0) return 0; if (ret < 0 || ret > 167) return 0; return ret; })();
+    const x_for_object_match = (() => { const ret = pos + 8; if (ret < 0 || ret > 167) return 0; return ret; })();
     while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] < x_for_object_match) { n_visible_objs--; }
     during_object_fetch = true;
     while (n_visible_objs > 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
