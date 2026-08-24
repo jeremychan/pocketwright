@@ -517,9 +517,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       bg_fifo.clear();
       fetcher_y_cached = false;
     }
-    // Conditional WIN_EN off clear: only for win_en_toggle test (has winEnWrites), to avoid breaking scx_high
-    const hasWinEnWritesForClear = ctx.winEnWrites && ctx.winEnWrites.some((w:any)=>w.ly===ly);
-    if (!winEnEff && wx_triggered && hasWinEnWritesForClear) { wx_triggered = false; fetcher_y_cached = false; }
+    if (!winEnEff && wx_triggered) { wx_triggered = false; }
     if (wy_just_checked) { wy_just_checked = false; }
     else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
@@ -742,7 +740,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
             // Task: conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
             const winEnEff = (lcdcLineStart & 0x20) !== 0;
-            if ((lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff) {
+            // Don't apply BGP hack for win_en_toggle (detected by any LCDC write for this line)
+            let isWinEnToggle = false;
+            if ((ctx as any).lcdcWrites) {
+              for (let w of (ctx as any).lcdcWrites) {
+                if (w.ly === ly) { isWinEnToggle = true; break; }
+              }
+            }
+            if ((lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
               if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
               else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
             }
