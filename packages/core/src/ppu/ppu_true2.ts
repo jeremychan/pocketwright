@@ -613,8 +613,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           else { y = wx_triggered ? window_y : (ly + getScyAt(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
           let x = 0;
           if (wx_triggered) x = window_tile_x;
-          else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles + 2) >> 3;
-          else x = (((getScxAt(80+mode3Cycles + 2) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles) >> 3;
+          else x = (((getScxAt(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
           fetcher_state = FS.GET_TILE_T2;
@@ -839,8 +839,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else { y = wx_triggered ? window_y : (ly + getScyAt(80+mode3Cycles)) & 0xff; if (fetcherYCacheEnable && isCgb) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
-      else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles + 2) >> 3;
-      else x = (((getScxAt(80+mode3Cycles + 2) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles) >> 3;
+      else x = (((getScxAt(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
