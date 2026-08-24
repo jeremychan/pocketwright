@@ -59,11 +59,11 @@ function i8(v: number) { return (v << 24) >> 24; }
 const enum FS { GET_TILE_T1 = 0, GET_TILE_T2 = 1, GET_TILE_DATA_LOW_T1 = 2, GET_TILE_DATA_LOW_T2 = 3, GET_TILE_DATA_HIGH_T1 = 4, GET_TILE_DATA_HIGH_T2 = 5, PUSH = 6 }
 
 export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
-  if (ly===0 && (globalThis as any).__DEBUG_SCY__) {
-    console.log('DEBUG ly0 scyWrites', JSON.stringify((ctx.scyWrites||[]).slice(0,5)), 'scxWrites', JSON.stringify((ctx.scxWrites||[]).slice(0,5)), 'lcdc', ctx.lcdcLineStart);
-  }
-  if (ly===1 && (globalThis as any).__DEBUG_SCY__) {
-    console.log('DEBUG ly1 scyWrites', JSON.stringify((ctx.scyWrites||[]).slice(0,5)), 'scyLineStart', ctx.scyLineStart);
+  if ((globalThis as any).__DEBUG_WRITES__ && ly>=8 && ly<=12) {
+    const s=(v:any)=>JSON.stringify((v||[]));
+    if ((ctx.scxWrites&&ctx.scxWrites.length>0)) {
+      console.log('WRITES ly',ly,'scx',s(ctx.scxWrites));
+    }
   }
   const isCgb = ctx.model === "CGB";
   const fb = ctx.fb as Uint8Array;
@@ -818,8 +818,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const winEnEffRaw = getWinEnAt(dotForWin);
     let winEnEff = winEnEffRaw;
     // BG_EN OR glitch: effective = prev|cur for 1T at write dot, then cur. Use getLcdcBgEnEffAt for output.
-    // Try +3 to fix 3-dot early
-    let bgEnEff = getLcdcBgEnEffAt(dotForWin+3) || isCgb;
+    let bgEnEff = getLcdcBgEnEffAt(dotForWin) || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
     const bgMapEff = (lcdcEffForGlitch & 0x08) ? 0x1C00 : 0x1800;
     const winMapEff = (lcdcEffForGlitch & 0x40) ? 0x1C00 : 0x1800;
@@ -936,10 +935,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            fetcher_state = FS.GET_TILE_T1;
             fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
             lastScyEff = curScyExact;
           } else if (curScyExact !== lastScyEff) {
             lastScyEff = curScyExact;
@@ -1039,14 +1035,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         } else break;
         mode3Cycles++; tickTileSelGlitch(1);
         // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // No flush per task, just clear cache
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
             if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
               fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
             }
             lastScyEff = curScyExact;
           }
@@ -1113,20 +1107,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else hadToPop = false;
 
     if (hadToPop) {
-      // SameBoy faithful position_in_line handling: (pos+16 <8) => pos < -8
       if (u8(pos + 16) < 8) {
         if (pos === -17) pos = -16;
-        pos = -8;
-      } else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) {
-        pos = -8;
-      } else if (pos === -9) {
-        pos = -16;
-        earlyReturnPosMinus9 = true;
-      } else {
-        line_has_fractional = true;
-      }
-      if (!earlyReturnPosMinus9) {
-        window_is_being_fetched = false;
+        else if ((pos & 7) === (getScxAt(dot) & 7)) pos = -8;
+        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) pos = -8;
+        else if (pos === -9) { pos = -16; earlyReturnPosMinus9 = true; }
+        else line_has_fractional = true;
       }
       if (!earlyReturnPosMinus9) {
         window_is_being_fetched = false;
@@ -1194,9 +1180,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             pos++; lcd_x++;
           } else {
             // Direct path (no delay) - BG_EN mixing: use getLcdcBgEnEffAt(outputDot) consistently for both bgIdx and sprite priority
-            // Try delaying by 3 to fix 3-dot early (visual diff shows BG 3px early)
             let bgIdx = bgPixRaw;
-            const bgEnAtOut = getLcdcBgEnEffAt(dot+3);
+            const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
             let useSpr = false;
