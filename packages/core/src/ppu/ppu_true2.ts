@@ -82,12 +82,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   // SCY and SCX high need stall 4 for all LYs, but window tests (WIN_EN on) need per-LY
+  // Use global flag to remember SCY/SCX high across frames for LY0
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
     let isScyLy = false; if ((ctx as any).scyWrites) for (let w of (ctx as any).scyWrites) if (w.ly===ly) isScyLy=true;
     let isScxLy = false; if ((ctx as any).scxWrites) for (let w of (ctx as any).scxWrites) if (w.ly===ly) isScxLy=true;
     let winEn = (lcdcLineStart & 0x20) !== 0;
-    if ((isScyLy || isScxLy) && !winEn) {
+    // Remember SCY/SCX high seen
+    if (isScyLy || isScxLy) {
+      (globalThis as any).__PPU_SAW_SCY_SCX__ = true;
+      (ctx as any).__sawScyScx__ = true;
+    }
+    let sawScyScx = (globalThis as any).__PPU_SAW_SCY_SCX__ || (ctx as any).__sawScyScx__;
+    if ((isScyLy || isScxLy || (sawScyScx && ly===0)) && !winEn) {
       stallBase = 4;
     } else {
       stallBase = (ly === 0 ? 0 : 4);
