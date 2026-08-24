@@ -109,7 +109,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
 
-    // BGP raw with delay modes - SameBoy getBgpDelayed 4-dot DMG/2-dot OR CGB, dot=80+x+SCX%8
+      // BGP raw with delay modes - SameBoy getBgpDelayed 4-dot DMG/2-dot OR CGB, dot=80+x+SCX%8
   const getBgpAtRaw = (dot: number) => {
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
     let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
