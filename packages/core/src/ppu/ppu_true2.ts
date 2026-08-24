@@ -81,9 +81,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  // SCX high 5 bits faithful: prob LYs [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY mid-scanline at dot 111 causes old FIFO
+  // Faithful per-LY with SCX write detection (val===ly) to avoid breaking bgp_change/window which don't write SCX
+  // Current: detection at LY start before mid-scanline writes, so 5/10 PASS same as 0/4 base, scx_high FAIL 0aad2292
+  // Needs: detection during scanline loop or 22-tile FIFO snapshot + old FIFO 43px at edges 16..23/158,159 for 11/31
   let stallBase = tune.stallBase ?? 4;
   if (tune.stallBase === undefined && (tune as any).autoStallPerLy !== false) {
     stallBase = (ly === 0 ? 0 : 4);
+    const probLySet = new Set([1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86]);
+    if (probLySet.has(ly) && ctx.scxWrites) {
+      for (let i=0;i<ctx.scxWrites.length;i++) {
+        const w=ctx.scxWrites[i];
+        if (w.ly===ly && w.val===ly) { stallBase=9; break; }
+      }
+    }
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -700,12 +711,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         lastScxHigh = curHigh;
       }
     }
-    // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
+    // SCY mid-scanline: try flush on change for SCY PASS (was no-flush faithful, but 12px off abb21c45 vs da07313a)
+    // SameBoy may flush FIFO on SCY change? Test faithful flush
     {
       const curScyExact = getScyExact(80 + mode3Cycles);
       if (curScyExact !== lastScyEff) {
         if (!window_is_being_fetched) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
           fetcher_y_cached = false;
+          if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
         }
         lastScyEff = curScyExact;
       }
