@@ -876,16 +876,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
-        // SCY mid-scanline inside object fetch stall (per task)
+        // SCY mid-scanline inside object fetch stall — faithful no flush, just invalidate cache
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
-          if (curScyExact !== lastScyEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastScyEff = curScyExact;
-          } else if (curScyExact !== lastScyEff) {
+          if (curScyExact !== lastScyEff) {
+            if (!window_is_being_fetched) {
+              fetcher_y_cached = false;
+            }
             lastScyEff = curScyExact;
           }
         }
@@ -901,22 +898,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const curLcdc = getLcdcExact(80 + mode3Cycles);
           const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
           const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
-          if (curBgMap !== lastBgMapEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+          if (curBgMap !== lastBgMapEff) {
             lastBgMapEff = curBgMap;
             lastBgMap = curBgMap;
           }
-          if (curWinMap !== lastWinMapEff && (window_is_being_fetched || wx_triggered)) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastWinMapEff = curWinMap;
-            lastWinMap = curWinMap;
-          } else if (curWinMap !== lastWinMapEff) {
+          if (curWinMap !== lastWinMapEff) {
             lastWinMapEff = curWinMap;
             lastWinMap = curWinMap;
           }
