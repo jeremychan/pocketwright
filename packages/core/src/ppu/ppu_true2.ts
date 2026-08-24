@@ -109,6 +109,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
+  const bgMapFlushEnable = tune.bgMapFlushEnable ?? true;
+  const winMapFlushEnable = tune.winMapFlushEnable ?? true;
+  const bgEnFlushEnable = tune.bgEnFlushEnable ?? false;
+  const bgMapClearOam = tune.bgMapClearOam ?? false;
+  const bgMapClearOutput = tune.bgMapClearOutput ?? false;
+  const winMapClearOam = tune.winMapClearOam ?? false;
+  const winMapClearOutput = tune.winMapClearOutput ?? false;
+  const bgEnClearOam = tune.bgEnClearOam ?? false;
+  const bgEnClearOutput = tune.bgEnClearOutput ?? false;
+  const scxUseExactForHigh = tune.scxUseExactForHigh ?? false;
+  const scxUseExactForX = tune.scxUseExactForX ?? false;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -693,8 +704,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
     // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
     {
-      const curScxDirect = getScxDirect(80 + mode3Cycles);
-      const curHigh = (curScxDirect >> 3) & 31;
+      const curScx = scxUseExactForHigh ? getScxExact(80 + mode3Cycles) : getScxDirect(80 + mode3Cycles);
+      const curHigh = (curScx >> 3) & 31;
       if (curHigh !== lastScxHigh) {
         fetcher_x = curHigh & 31;
         lastScxHigh = curHigh;
