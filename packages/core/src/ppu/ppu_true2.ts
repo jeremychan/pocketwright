@@ -71,11 +71,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = ((globalThis as any).__PPU_TUNE__ || {});
-  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP
+  const outDelay = tune.outDelay ?? 2; // faithful SameBoy pos -16 junk, 2 gives 12L4W first16 match for BGP, 4 gives correct y1-15 1W 12L
   const bgpDmgDelay = tune.bgpDmgDelay ?? 0;
+  const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
+  const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
+  const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
   const bgpSampleMode = tune.bgpSampleMode ?? "dot";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
-  const stallBase = tune.stallBase ?? 0;
+  const obpDelayMode = tune.obpDelayMode ?? 0;
+  const stallBase = tune.stallBase ?? 4; // 4 gives diff 179 (ceiling) vs 0→1796, 6→1796, 4→179 best per brute force 2026-08-24 06:xx BST
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
@@ -85,12 +89,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? isCgb;
   const bgpImmediate = tune.bgpImmediate ?? false;
   const useDirectBgp = tune.useDirectBgp ?? true;
+  const useDirectObp = tune.useDirectObp ?? tune.useDirectBgp ?? true;
   const fwT2 = tune.fetcherWaitT2 ?? 0;
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
   const useOutputDelay = tune.useOutputDelay ?? false;
   const outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
+  const spriteModeGlobal = (globalThis as any).__SPRITE_MODE__;
+  const spriteModeTune = tune.spriteMode ?? (spriteModeGlobal?.overlay===false && spriteModeGlobal?.direct===true ? "direct" : spriteModeGlobal?.overlay===true && spriteModeGlobal?.direct===false ? "overlay" : spriteModeGlobal?.direct===true && spriteModeGlobal?.overlay===true ? "both" : tune.spriteMode) ?? "both";
+
 
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
   const getScyAt = (dot: number) => ctx.getScyAt ? ctx.getScyAt(dot) : scyLineStart;
