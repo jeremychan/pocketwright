@@ -682,18 +682,21 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
     // SCX high 5 bits mid-scanline handling - SameBoy faithful (2-dot DMG early)
-    // Per task: when SCX high changes, FIFO clear, fetcher reset, y_cached false, update fetcher_x
-    // Skip flush when window_is_being_fetched (window tiles independent of SCX)
+    // When SCX high changes, FIFO clear, fetcher reset, y_cached false, update fetcher_x
+    // Skip flush only when window_is_being_fetched (window tiles independent), but still flush when WX=0 window active per task
     {
       const curScxExact = getScxExact(80 + mode3Cycles);
       const curHigh = (curScxExact >> 3) & 31;
       if (curHigh !== lastScxHigh) {
         if (!window_is_being_fetched) {
+          bg_fifo.clear();
           fetcher_state = FS.GET_TILE_T1;
           fetcher_y_cached = false;
+          fetcher_x = curHigh & 31;
           if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-} else {
-}
+        } else {
+          fetcher_x = curHigh & 31;
+        }
         lastScxHigh = curHigh;
       }
     }
@@ -1030,6 +1033,23 @@ lastScxHigh = curHigh;
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
+        // SCX high change2: continuous tracking per T-cycle
+        {
+          const curScxExact = getScxExact(80 + mode3Cycles);
+          const curHigh = (curScxExact >> 3) & 31;
+          if (curHigh !== lastScxHigh) {
+            if (!window_is_being_fetched) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              fetcher_x = curHigh & 31;
+              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            } else {
+              fetcher_x = curHigh & 31;
+            }
+            lastScxHigh = curHigh;
+          }
+        }
       }
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
