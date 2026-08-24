@@ -315,7 +315,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   let fetcher_state: number = FS.GET_TILE_T1;
   let fetcher_x = (scxLineStart >> 3) & 31;
-  let prevScxHigh = (scxLineStart >> 3) & 31;
   let window_is_being_fetched = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
@@ -832,17 +831,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxAt(80+mode3Cycles + 2) >> 3;
       else x = (((getScxAt(80+mode3Cycles + 2) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
-      // SCX high change2: flush on high 5 bits change
-      if (!wx_triggered && x !== prevScxHigh && (getScxAt(80+mode3Cycles+2) & 0x07) === (scxLineStart & 0x07)) {
-        // Only flush when high bits change but low bits same (to avoid low bits jitter)
-        // Actually always flush when x changes due to SCX high bits change
-        if (Math.abs(x - prevScxHigh) > 1 || (getScxAt(80+mode3Cycles+2) >> 3) !== prevScxHigh) {
-          bg_fifo.clear();
-          bg_fifo.pushBgRow(0,0,0,false,false);
-          // Don't update prev yet, will update after
-        }
-      }
-      prevScxHigh = x;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
