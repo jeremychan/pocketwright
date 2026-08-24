@@ -89,6 +89,12 @@ export class PPU {
   private win_match_prev = false;
   private weMasterPending = false;
 
+  // Window persistence (SameBoy window_y, window_tile_x, wx_triggered)
+  private window_y = -1;
+  private window_tile_x = 0;
+  private wx_triggered = false;
+  private window_pixels_drawn = 0;
+
   // first line after LCD enable has no OAM search (mode 0 -> mode 3) per Mooneye lcdon_timing-GS
   private firstLineAfterEnable = false;
   private secondLineAfterEnable = false;
@@ -208,6 +214,10 @@ export class PPU {
     this.win_start_pending = false;
     this.win_match_prev = false;
     this.weMasterPending = false;
+    this.window_y = -1;
+    this.window_tile_x = 0;
+    this.wx_triggered = false;
+    this.window_pixels_drawn = 0;
     this.firstLineAfterEnable = false;
     this.secondLineAfterEnable = false;
     this.thirdLineAfterEnable = false;
@@ -789,6 +799,10 @@ export class PPU {
           this.win_start_pending = false;
           this.win_match_prev = false;
           this.weMasterPending = false;
+          this.window_y = -1;
+          this.window_tile_x = 0;
+          this.wx_triggered = false;
+          this.window_pixels_drawn = 0;
           this.firstLineAfterEnable = false;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -826,6 +840,11 @@ export class PPU {
           this.wy2_delay = 0;
           this.win_start_pending = false;
           this.win_match_prev = false;
+          this.weMasterPending = false;
+          this.window_y = -1;
+          this.window_tile_x = 0;
+          this.wx_triggered = false;
+          this.window_pixels_drawn = 0;
           this.weMasterPending = false;
           this.clearMidScanlineHistory();
           this.latchLineStart();
@@ -1066,6 +1085,14 @@ export class PPU {
           this.win_start_pending = false;
           this.win_match_prev = false;
           this.weMasterPending = false;
+          this.window_y = -1;
+          this.window_tile_x = 0;
+          this.wx_triggered = false;
+          this.window_pixels_drawn = 0;
+          this.window_y = -1;
+          this.window_tile_x = 0;
+          this.wx_triggered = false;
+          this.window_pixels_drawn = 0;
         }
         try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
       }
@@ -1376,6 +1403,10 @@ export class PPU {
           this.win_start_pending = false;
           this.win_match_prev = false;
           this.weMasterPending = false;
+          this.window_y = -1;
+          this.window_tile_x = 0;
+          this.wx_triggered = false;
+          this.window_pixels_drawn = 0;
           this.firstLineAfterEnable = false;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
@@ -2680,6 +2711,10 @@ export class PPU {
       wy2_delay: this.wy2_delay,
       win_start_pending: this.win_start_pending,
       weMasterPending: this.weMasterPending,
+      window_y: this.window_y,
+      window_tile_x: this.window_tile_x,
+      wx_triggered: this.wx_triggered,
+      window_pixels_drawn: this.window_pixels_drawn,
       firstLineAfterEnable: this.firstLineAfterEnable,
       vblankIrqPending: this.vblankIrqPending,
       statIrqPending: this.statIrqPending,
@@ -2734,6 +2769,10 @@ export class PPU {
     this.wy2_delay = s.wy2_delay ?? 0;
     this.win_start_pending = s.win_start_pending ?? false;
     this.weMasterPending = s.weMasterPending ?? false;
+    this.window_y = s.window_y ?? -1;
+    this.window_tile_x = s.window_tile_x ?? 0;
+    this.wx_triggered = s.wx_triggered ?? false;
+    this.window_pixels_drawn = s.window_pixels_drawn ?? 0;
     this.firstLineAfterEnable = s.firstLineAfterEnable ?? false;
     this.vblankIrqPending = s.vblankIrqPending ?? false;
     this.statIrqPending = s.statIrqPending ?? false;
