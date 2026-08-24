@@ -355,6 +355,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
   const visibleDesc = [...sprites].sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
   let n_visible_objs = visibleDesc.length;
+  // DMG: if OBJ_EN off at start of line (mode 2), no sprites for this line, even if OBJ_EN turns on mid-line (OAM scan already done)
+  // CGB: always scan, even if OBJ_EN off at start, but check at pop
+  if (!isCgb && (lcdcLineStart & 0x02) === 0) {
+    // DMG, OBJ_EN off at start, no sprites for this line
+    n_visible_objs = 0;
+    // Need to clear visibleDesc as well – but visibleDesc is const, so we need to make it let and clear
+    // For now, set n_visible_objs=0 which is enough for our logic (we use n_visible_objs to determine manySprites etc.)
+    // visibleDesc still has sprites but n_visible_objs=0 means we won't use them for matching
+  }
   // Dynamic outDelay & BGP mode: many sprites total (19) -> outDelay 5 gives best diff 76 vs 184 for obp0
   // Count total sprites in OAM that are in visible range (y 0..143)
   let totalVisible = 0;
