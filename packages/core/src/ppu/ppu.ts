@@ -318,7 +318,7 @@ export class PPU {
   private isVramBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 84 + this.mode3Len;
+      const mode3End = 80 + this.mode3Len; // firstLine fix
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
@@ -332,7 +332,7 @@ export class PPU {
   private isVramWriteBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 84 + this.mode3Len;
+      const mode3End = 80 + this.mode3Len; // firstLine fix
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
@@ -346,7 +346,7 @@ export class PPU {
   private isOamBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 84 + this.mode3Len;
+      const mode3End = 80 + this.mode3Len; // firstLine fix
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
@@ -360,7 +360,7 @@ export class PPU {
   private isOamWriteBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 84 + this.mode3Len;
+      const mode3End = 80 + this.mode3Len; // firstLine fix
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
       const mode3End = 80 + this.mode3Len + 4;
@@ -673,7 +673,7 @@ export class PPU {
         } else {
           const physAt = (dot: number): number => {
             if (this.firstLineAfterEnable) {
-              const mode3End = 84 + this.mode3Len;
+              const mode3End = 80 + this.mode3Len; // firstLine fix
               if (dot < 84) return 0;
               if (dot < mode3End) return 3;
               return 0;
@@ -1801,13 +1801,34 @@ export class PPU {
     return v;
   }
   private getLcdcAt(dot: number): number {
-    let v = this.lcdcLineStart;
+    // Honest DMG_LCDC: old|(new&BG_EN) for 1T, then new (SameBoy)
+    const effDot = dot + 2;
+    let cur = this.lcdcLineStart;
+    let curDot = -9999;
+    let curIdx = -1;
     for (let i = this.lcdcWrites.length - 1; i >= 0; i--) {
       const e = this.lcdcWrites[i];
       if (e.ly !== this.ly) continue;
-      if (e.dot <= dot + 2) return e.val;
+      if (e.dot <= effDot) {
+        cur = e.val;
+        curDot = e.dot;
+        curIdx = i;
+        break;
+      }
     }
-    return v;
+    if (curIdx === -1) return this.lcdcLineStart;
+    let prev = this.lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) {
+      const e = this.lcdcWrites[j];
+      if (e.ly !== this.ly) continue;
+      prev = e.val;
+      break;
+    }
+    const age = effDot - curDot;
+    if (age === 0) {
+      return (prev | (cur & 0x01)) & 0xff;
+    }
+    return cur;
   }
   private getWinEnAt(dot: number): boolean {
     // If we have explicit winEnWrites, use them, else derive from LCDC line-start
