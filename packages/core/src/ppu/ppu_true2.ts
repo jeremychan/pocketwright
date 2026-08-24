@@ -927,14 +927,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         {
           const curScxExact = getScxExact(80 + mode3Cycles);
           const curHigh = (curScxExact >> 3) & 31;
-          if (curHigh !== lastScxHigh && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-lastScxHigh = curHigh;
-          } else if (curHigh !== lastScxHigh) {
-lastScxHigh = curHigh;
+          if (curHigh !== lastScxHigh) {
+            if (!window_is_being_fetched) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              fetcher_x = curHigh & 31;
+              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            } else {
+              fetcher_x = curHigh & 31;
+            }
+            lastScxHigh = curHigh;
           }
         }
         {
@@ -1033,6 +1036,19 @@ lastScxHigh = curHigh;
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
+        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        {
+          const curScyExact = getScyExact(80 + mode3Cycles);
+          if (curScyExact !== lastScyEff) {
+            if (!window_is_being_fetched) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            }
+            lastScyEff = curScyExact;
+          }
+        }
         // SCX high change2: continuous tracking per T-cycle
         {
           const curScxExact = getScxExact(80 + mode3Cycles);
