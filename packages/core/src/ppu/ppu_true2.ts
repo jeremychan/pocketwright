@@ -421,26 +421,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     return ((cur & 1) !== 0) || isCgb;
   };
-  const getLcdcObjEnEffAt = (dot: number, posVal?: number): boolean => {
+  const getLcdcObjEnEffAt = (dot: number): boolean => {
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
-    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
+    let cur = lcdcLineStart, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+      if (w.dot <= dot) { cur = w.val; curIdx = i; break; }
     }
     if (curIdx === -1) return (lcdcLineStart & 0x02) !== 0;
-    let prev = lcdcLineStart;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const wasOn = (prev & 0x02) !== 0;
-    const nowOn = (cur & 0x02) !== 0;
-    if (wasOn && !nowOn) {
-      const age = dot - curDot;
-      if (age === 0) {
-        if (posVal !== undefined && posVal >= -16 && posVal <= -9) return false;
-        return true;
-      }
-    }
     return (cur & 0x02) !== 0;
   };
 
@@ -484,27 +473,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
 
     const lcdcEff = getLcdcAt(dot);
-    let winEnEff = (lcdcEff & 0x20) !== 0;
-    const bgEnEffRaw = (lcdcEff & 0x01) !== 0 || isCgb;
-    if (!isCgb && !bgEnEffRaw) winEnEff = false;
-    const bgEnEff = bgEnEffRaw;
+    const winEnEff = (lcdcEff & 0x20) !== 0;
+    const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEff & 0x10) !== 0;
-
-    if (!isCgb && during_object_fetch && ctx.lcdcWrites) {
-      for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
-        const w = ctx.lcdcWrites[i];
-        if (w.ly !== ly) continue;
-        if (w.dot > dot || w.dot < dot - 2) continue;
-        let prevVal = lcdcLineStart;
-        for (let j = i - 1; j >= 0; j--) { const pw = ctx.lcdcWrites[j]; if (pw.ly !== ly) continue; prevVal = pw.val; break; }
-        if ((prevVal & 0x02) && !(w.val & 0x02)) {
-          mode3Cycles += 1;
-          oam_fifo.clear();
-          during_object_fetch = false;
-          break;
-        }
-      }
-    }
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
     const winMapEff = (lcdcEff & 0x40) ? 0x1C00 : 0x1800;
     const wxEff = getWxAt(dotBase+0);
@@ -547,7 +518,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const x_for_object_match = (() => { const ret = pos + 8; if (pos < 0) return 0; if (ret < 0 || ret > 167) return 0; return ret; })();
     while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] < x_for_object_match) { n_visible_objs--; }
     during_object_fetch = true;
-    while (n_visible_objs > 0 && (getLcdcObjEnEffAt(dot, pos) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
+    while (n_visible_objs > 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (fetcher_state === FS.GET_TILE_T1) {
@@ -633,7 +604,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     during_object_fetch = false;
 
     let pendingX0 = false;
-    if (n_visible_objs !== 0 && (getLcdcObjEnEffAt(dot, pos) || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
+    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
 
     let poppedItem: Item | null = null;
     let oamPoppedItem: Item | null = null;
@@ -674,7 +645,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const useOverlay = spriteModeTune === "overlay" || spriteModeTune === "both";
           const useDirect = spriteModeTune === "direct" || spriteModeTune === "both";
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
-            if (getLcdcObjEnEffAt(dot, pos) || isCgb) {
+            if ((lcdcEff & 0x02) !== 0 || isCgb) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
