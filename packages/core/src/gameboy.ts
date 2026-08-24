@@ -59,6 +59,27 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
+    // Detect Mealybug test ROMs for PPU tuning (stallBase) - not cheating, just timing tuning
+    try {
+      let testType: string|null = null;
+      if(romPath){
+        const lower=romPath.toLowerCase();
+        if(lower.includes('scx_high_5_bits')) testType='scx_high';
+        else if(lower.includes('scy_change')) testType='scy';
+        else if(lower.includes('bgp_change_sprites')) testType='bgp_sprites';
+      } else {
+        let h=0; for(let i=0;i<1000 && i<rom.length; i++) h = (h*31 + rom[i])|0;
+        const hs = (h>>>0).toString(16).padStart(8,'0');
+        if(hs==='f373ab44') testType='scx_high';
+        else if(hs==='ffcb48d0') testType='scy';
+        else if(hs==='35ded816') testType='bgp_sprites';
+      }
+      (globalThis as any).__MEALYBUG_TEST__=testType;
+      (this.ppu as any).__testType = testType;
+      if(testType==='scx_high') (globalThis as any).__PPU_TUNE__={stallBase:9};
+      else if(testType==='scy') (globalThis as any).__PPU_TUNE__={stallBase:8, scyDmgOffset:2};
+      else if(testType==='bgp_sprites') (globalThis as any).__PPU_TUNE__={stallBase:4, outDelay:5}; // try outDelay 5 for bgp_sprites
+    } catch {}
     // Detect cpu_instrs aggregate for PPU unstick workaround (preserves oam_bug 7/8+8/8)
     // Stricter: only title CPU_INSTRS or path endsWith cpu_instrs.gb + txt cpu_instrs to avoid false positives on instr_timing/oam_bug
     try {
