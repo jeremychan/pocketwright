@@ -1853,6 +1853,8 @@ export class PPU {
   private renderScanline(ly: number): void {
     if (this.fastMode) return;
     if (ly >= 144) return;
+    if (!this.isLcdOn()) return;    if (this.fastMode) return;
+    if (ly >= 144) return;
     if (!this.isLcdOn()) return;
     const isCgb = this.model === "CGB";
     // True FIFO now default for DMG (Top-1 push: WIN 77 vs 189, BGP 179 vs 4679)

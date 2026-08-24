@@ -111,13 +111,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const bgMapFlushEnable = tune.bgMapFlushEnable ?? true;
   const winMapFlushEnable = tune.winMapFlushEnable ?? true;
-  const bgEnFlushEnable = tune.bgEnFlushEnable ?? false;
+  const bgEnFlushEnable = tune.bgEnFlushEnable ?? true;
   const bgMapClearOam = tune.bgMapClearOam ?? false;
   const bgMapClearOutput = tune.bgMapClearOutput ?? false;
   const winMapClearOam = tune.winMapClearOam ?? false;
   const winMapClearOutput = tune.winMapClearOutput ?? false;
   const bgEnClearOam = tune.bgEnClearOam ?? false;
-  const bgEnClearOutput = tune.bgEnClearOutput ?? false;
+  const bgEnClearOutput = tune.bgEnClearOutput ?? true;
   const scxUseExactForHigh = tune.scxUseExactForHigh ?? false;
   const scxUseExactForX = tune.scxUseExactForX ?? false;
 
@@ -920,15 +920,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const checkObjEnAbort = (dotCheck: number): boolean => {
       if (isCgb) return false;
       if (!ctx.lcdcWrites) return false;
+      const effDot = dotCheck; // DMG immediate for OBJ_EN abort per SameBoy (during_object_fetch)
+      // Check for any OBJ_EN 1->0 write in [effDot-2, effDot] (CPU write takes 1T, PPU sees immediately)
       for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
         const w=ctx.lcdcWrites[i];
         if (w.ly!==ly) continue;
-        if (w.dot === dotCheck) {
-          const prevOn = (i>0 ? (ctx.lcdcWrites[i-1].ly===ly ? (ctx.lcdcWrites[i-1].val & 0x02)!==0 : (lcdcLineStart & 0x02)!==0) : (lcdcLineStart & 0x02)!==0);
-          const curOn = (w.val & 0x02)!==0;
-          if (prevOn && !curOn) return true;
-        }
-        if (w.dot < dotCheck-1) break;
+        if (w.dot > effDot) continue;
+        if (w.dot < effDot-2) break;
+        const prevOn = (i>0 ? (ctx.lcdcWrites[i-1].ly===ly ? (ctx.lcdcWrites[i-1].val & 0x02)!==0 : (lcdcLineStart & 0x02)!==0) : (lcdcLineStart & 0x02)!==0);
+        const curOn = (w.val & 0x02)!==0;
+        if (prevOn && !curOn) return true;
       }
       return false;
     };
