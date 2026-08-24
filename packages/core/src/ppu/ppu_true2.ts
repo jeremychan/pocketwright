@@ -182,9 +182,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const __mapDebug = (ly===20 && (globalThis as any).__DEBUG_MAP__);
   const getLcdcExact = (dot: number): number => { if(__mapDebug && dot>=95 && dot<=120) console.log("getLcdcExact ly",ly,"dot",dot,"writes",ctx.lcdcWrites?.filter((w:any)=>w.ly===ly).map((w:any)=>w.dot+":"+w.val));
-    // SameBoy DMG LCDC conflict faithful: intermediate = old | (new & BG_EN) for 1T, then new.
-    // Only BG_EN bit from new is ORed, all other bits keep old for 1T delayed.
-    const effDot = dot;
+    // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
+    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -192,7 +191,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
       const w=ctx.lcdcWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
+      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
     }
     if (curIdx===-1) {
       // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
@@ -204,9 +203,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.ly!==ly) continue;
       prev=w.val; break;
     }
-    const age = effDot - curDot;
+    const age = dot - curDot;
     if (age===0) {
-      return (prev | (cur & 0x01)) & 0xff;
+      const immediateMask = 0x08 | 0x10 | 0x40;
+      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
     return cur;
   };
@@ -532,15 +532,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
+  let prev_tile_sel_eff = false;
   let tile_sel_glitch_timer = 0;
-  let prev_tile_sel_eff = (lcdcLineStart & 0x10) !== 0;
   let data_for_sel_glitch = 0;
   let cgb_wx_glitch = false;
   let last_tile_attributes = 0;
   let current_tile_attributes = 0;
   let fetcher_wait = 0;
   let during_object_fetch = false;
-  const isCgbDModel = isCgb && !!((ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx as any).isCgbD || (tune as any)?.isCgbD);
+  (ctx as any).__duringObjectFetch = false;
+  (ctx as any).__fetchDots = new Set<number>();
 
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
@@ -552,16 +553,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const dataForTileSelGlitch = (shouldUse: { v: boolean }, cgbDGlitch: { v: boolean }) => {
     shouldUse.v = true; cgbDGlitch.v = false;
     if (last_tileset) {
-      if (!isCgbDModel) {
-        // CGB-C and earlier (including DMG if glitch were enabled): return tile index if bit7 clear
-        shouldUse.v = !(current_tile & 0x80);
-        return current_tile & 0xff;
-      }
+      if (!isCgb) { shouldUse.v = !(current_tile & 0x80); return current_tile; }
       cgbDGlitch.v = true; shouldUse.v = false; last_tile_data_addr &= ~0x1000;
       if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) { cgbDGlitch.v = true; return 0; }
       return 0;
     }
-    return data_for_sel_glitch & 0xff;
+    return data_for_sel_glitch;
   };
   const checkWxJustChanged = (dot: number) => {
     if (!ctx.wxWrites) return false;
