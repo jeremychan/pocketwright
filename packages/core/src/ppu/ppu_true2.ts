@@ -488,7 +488,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
 
     const lcdcEff = getLcdcAt(dot);
-    const winEnEff = (lcdcEff & 0x20) !== 0;
+    const getWinEnAt = (d: number): boolean => {
+      if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return (lcdcLineStart & 0x20) !== 0;
+      for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
+        const w=ctx.lcdcWrites[i];
+        if (w.ly!==ly) continue;
+        if (w.dot <= d) return (w.val & 0x20) !== 0;
+      }
+      return (lcdcLineStart & 0x20) !== 0;
+    };
+    const cyclesInLineApprox = 80 + mode3Cycles - stallBase;
+    const winEnEff = getWinEnAt(cyclesInLineApprox);
     const bgEnEff = (lcdcEff & 0x01) !== 0 || isCgb;
     const tileSelEff = (lcdcEff & 0x10) !== 0;
     const bgMapEff = (lcdcEff & 0x08) ? 0x1C00 : 0x1800;
@@ -499,6 +509,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) tile_sel_glitch = true;
     wx_166_interrupt_glitch = false;
+    const winStop = false;
+    if (winStop && wx_triggered && !winEnEff) {
+      wx_triggered = false;
+      window_is_being_fetched = false;
+      fetcher_state = FS.GET_TILE_T1;
+      bg_fifo.clear();
+      fetcher_y_cached = false;
+    }
     if (wy_just_checked) { wy_just_checked = false; }
     else if (!wx_triggered && wyTriggered && winEnEff) {
       let should_activate = false;
