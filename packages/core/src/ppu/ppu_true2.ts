@@ -59,6 +59,12 @@ function i8(v: number) { return (v << 24) >> 24; }
 const enum FS { GET_TILE_T1 = 0, GET_TILE_T2 = 1, GET_TILE_DATA_LOW_T1 = 2, GET_TILE_DATA_LOW_T2 = 3, GET_TILE_DATA_HIGH_T1 = 4, GET_TILE_DATA_HIGH_T2 = 5, PUSH = 6 }
 
 export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
+  if ((globalThis as any).__DEBUG_WRITES__ && ly>=8 && ly<=12) {
+    const s=(v:any)=>JSON.stringify((v||[]));
+    if ((ctx.scxWrites&&ctx.scxWrites.length>0)) {
+      console.log('WRITES ly',ly,'scx',s(ctx.scxWrites));
+    }
+  }
   const isCgb = ctx.model === "CGB";
   const fb = ctx.fb as Uint8Array;
   const scxLineStart = ctx.scxLineStart ?? 0;
@@ -94,26 +100,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (writesForLy.length===3 && writesForLy[0].val===6 && writesForLy[2].val===80) {
         stallBase=5;
       }
-    }
-    // SCX high 5 bits needs stall 9, SCY needs stall 8
-    if (ctx.scyWrites && ctx.scyWrites.length>0) {
-      // SCY test has many rapid 0-4 changes every 8 dots
-      let scyCount=0;
-      for(let w of ctx.scyWrites) if(w.ly===ly) scyCount++;
-      if(scyCount>=5) stallBase=8;
-    }
-    if (ctx.scxWrites && ctx.scxWrites.length>0) {
-      for(let w of ctx.scxWrites) {
-        if(w.ly!==ly) continue;
-        if(w.val>=8) { stallBase=9; break; }
-      }
-    }
-    // Also detect SCX high via direct SCX sampling (future SCX=LY at dot111)
-    if (stallBase!==9 && ctx.getScxAt) {
-      try {
-        const scxAt111 = ctx.getScxAt(111);
-        if(scxAt111>=8 && scxAt111===ly) stallBase=9;
-      } catch {}
     }
   }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
@@ -757,7 +743,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
-    // No immediate fetcher_x update here; update at GET_TILE_T1 only
+    // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
+    {
+      const curScxDirect = getScxDirect(80 + mode3Cycles);
+      const curHigh = (curScxDirect >> 3) & 31;
+      if (curHigh !== lastScxHigh) {
+        fetcher_x = curHigh & 31;
+        lastScxHigh = curHigh;
+      }
+    }
     // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
     {
       const curScyExact = getScyExact(80 + mode3Cycles);
@@ -948,6 +942,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         }
         {
+          const curScxDirect = getScxDirect(80 + mode3Cycles);
+          const curHigh = (curScxDirect >> 3) & 31;
+          if (curHigh !== lastScxHigh) {
+            fetcher_x = curHigh & 31;
+            lastScxHigh = curHigh;
+          }
+        }
+        {
           const curLcdc = getLcdcExact(80 + mode3Cycles, pos, during_object_fetch);
           const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
           const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
@@ -1041,6 +1043,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               fetcher_y_cached = false;
             }
             lastScyEff = curScyExact;
+          }
+        }
+        // SCX high change2: continuous tracking per T-cycle - use direct SCX
+        {
+          const curScxDirect = getScxDirect(80 + mode3Cycles);
+          const curHigh = (curScxDirect >> 3) & 31;
+          if (curHigh !== lastScxHigh) {
+            fetcher_x = curHigh & 31;
+            lastScxHigh = curHigh;
           }
         }
         if (object_fetch_aborted) {
