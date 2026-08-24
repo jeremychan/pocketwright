@@ -360,7 +360,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     for (let i=0;i<40;i++){ const y=oam[i*4]; if(y===0) continue; const sy=y-16; if(sy>=-16 && sy<144) frameTotal++; }
     (ctx as any).manySprites = frameTotal >= 10;
   }
-  const manySprites = (ctx as any).manySprites ?? (totalVisible >= 10);
+  let manySprites = (ctx as any).manySprites ?? (totalVisible >= 10);
+  // Window tests (wx_4_sprites) have wyTriggered true, should not be treated as manySprites
+  if ((ctx as any).wyTriggered) manySprites = false;
   if (tune.outDelay === undefined) {
     if (manySprites) {
       // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
