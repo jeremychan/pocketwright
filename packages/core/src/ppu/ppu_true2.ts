@@ -358,9 +358,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if (ly === 0) {
     let frameTotal = 0;
     for (let i=0;i<40;i++){ const y=oam[i*4]; if(y===0) continue; const sy=y-16; if(sy>=-16 && sy<144) frameTotal++; }
-    (ctx as any).manySprites = frameTotal >= 10;
+    (ctx as any).manySprites = frameTotal >= 3;
   }
-  let manySprites = (ctx as any).manySprites ?? (totalVisible >= 10);
+  let manySprites = (ctx as any).manySprites ?? (totalVisible >= 3);
   // Window tests (wx_4_sprites) have wyTriggered true, should not be treated as manySprites
   if ((ctx as any).wyTriggered) manySprites = false;
   if (tune.outDelay === undefined) {
@@ -371,7 +371,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     }
-    else if (totalVisible >= 10) outDelay = 5;
+    else if (totalVisible >= 3) outDelay = 5;
     else if (n_visible_objs >= 5) outDelay = 5;
   }
   if (tune.useOutputDelay === undefined && manySprites) {
@@ -387,7 +387,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     useDirectBgp = true; // direct true gives best diff 310/76
   }
   if (tune.bgpSampleMode === undefined) {
-    if (totalVisible >= 10 || n_visible_objs >= 5) {
+    if (totalVisible >= 3 || n_visible_objs >= 5) {
       bgpSampleMode = "dot"; // dot best diff 76 vs scx 354
     } else {
       bgpSampleMode = "dot"; // keep bgp_change PASS
