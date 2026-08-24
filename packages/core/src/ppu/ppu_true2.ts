@@ -111,6 +111,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
+  const scyFlushMode = tune.scyFlushMode ?? "continuous"; // "continuous" | "tileBoundary" | "noFlush"
+  const scyContinuous = tune.scyContinuous ?? (scyFlushMode === "continuous");
+  const scyTileBoundary = tune.scyTileBoundary ?? (scyFlushMode === "tileBoundary");
+
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -885,17 +889,30 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
-        // SCY mid-scanline inside object fetch stall (per task)
+        // SCY mid-scanline inside object fetch stall (per task) — tunable flush
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
-          if (curScyExact !== lastScyEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastScyEff = curScyExact;
-          } else if (curScyExact !== lastScyEff) {
-            lastScyEff = curScyExact;
+          if (curScyExact !== lastScyEff) {
+            if (scyFlushMode === "noFlush" || scyTileBoundary) {
+              if (!window_is_being_fetched) fetcher_y_cached = false;
+              lastScyEff = curScyExact;
+            } else if (scyContinuous) {
+              if (!window_is_being_fetched) {
+                bg_fifo.clear();
+                fetcher_state = FS.GET_TILE_T1;
+                fetcher_y_cached = false;
+                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+              }
+              lastScyEff = curScyExact;
+            } else {
+              if (!window_is_being_fetched) {
+                bg_fifo.clear();
+                fetcher_state = FS.GET_TILE_T1;
+                fetcher_y_cached = false;
+                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+              }
+              lastScyEff = curScyExact;
+            }
           }
         }
         {
@@ -1002,17 +1019,27 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle (like SCX high) — tunable vs tileBoundary
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
-            if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            if (scyFlushMode === "tileBoundary") {
+              // tileBoundary: only invalidate cache, wait for next GET_TILE_T1 (first block handles)
+              if (!window_is_being_fetched) fetcher_y_cached = false;
+              lastScyEff = curScyExact;
+            } else if (scyFlushMode === "noFlush") {
+              if (!window_is_being_fetched) fetcher_y_cached = false;
+              lastScyEff = curScyExact;
+            } else {
+              // continuous (default faithful)
+              if (!window_is_being_fetched) {
+                bg_fifo.clear();
+                fetcher_state = FS.GET_TILE_T1;
+                fetcher_y_cached = false;
+                if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+              }
+              lastScyEff = curScyExact;
             }
-            lastScyEff = curScyExact;
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX
