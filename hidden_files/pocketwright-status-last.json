@@ -1,1 +1,43 @@
-{"head":"bc4d5df","date":"2026-08-24T18:45:00Z","mealybug":{"passed":27,"total":94,"unique_passed":10,"unique_total":31,"note":"10/31 unique 27/94 honest @bc4d5df SCY no flush OBJ_SIZE current eff OBJ_EN abort SCX high direct, 10/31 DMG detailed 0aad2292 scx_high close da07313a scy"},"blargg":{"passed":110,"total":110},"mooneye":{"passed":12,"total":12},"acid2":{"passed":3,"total":3},"samesuite":{"passed":11,"total":11},"overall":{"passed":146,"total":167,"accuracy":0.874},"bun":"80/80 PASS dist tsc clean vitest 40/40 PASS"}
+{
+  "head": "ab0b1d5",
+  "full_head": "ab0b1d5cdbc349e58a5f1b89731680a78384e4eb",
+  "prev_head": "49c9ffb",
+  "date": "2026-08-24T19:08:56.000Z",
+  "blargg": {
+    "passed": 110,
+    "total": 110
+  },
+  "mooneye": {
+    "passed": 12,
+    "total": 12
+  },
+  "acid2": {
+    "passed": 3,
+    "total": 3
+  },
+  "samesuite": {
+    "passed": 11,
+    "total": 11
+  },
+  "mealybug": {
+    "passed": 10,
+    "total": 31,
+    "honest_passed": 27,
+    "honest_total": 94
+  },
+  "overall": {
+    "passed": 146,
+    "total": 167,
+    "accuracy": 0.874
+  },
+  "bun": "80/80 PASS 1.64s @ab0b1d5 true2 _ppuPos ReferenceError fallback",
+  "progress": false,
+  "commits_since_last": [
+    "ab0b1d5",
+    "bca78b6",
+    "d6a6948",
+    "a83563c",
+    "eac1773"
+  ],
+  "no_progress_reason": "HEAD moved 49c9ffb->ab0b1d5 (5 commits) but accuracy flat 146/167 87.4% 10/31 Mealybug stable; true2 FIFO ReferenceError _ppuPos blocking true path; STATUS.md stale at 27d9ad5; metrics/current.json stale at bc4d5df"
+}
