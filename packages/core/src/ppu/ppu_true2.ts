@@ -532,6 +532,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
+  let tile_sel_glitch_timer = 0;
   let data_for_sel_glitch = 0;
   let cgb_wx_glitch = false;
   let last_tile_attributes = 0;
@@ -721,18 +722,56 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         lastScyEff = curScyExact;
       }
     }
-    // BG_MAP/WIN_MAP mid-scanline: SameBoy faithful — map sampled at GET_TILE_T1, no FIFO flush
+    // BG_MAP/WIN_MAP mid-scanline: sampled at GET_TILE_T1, flush when conditions met (tunable)
     {
       const curLcdcMap = getLcdcExact(80 + mode3Cycles);
       const curBgMap = (curLcdcMap & 0x08) ? 0x1C00 : 0x1800;
       const curWinMap = (curLcdcMap & 0x40) ? 0x1C00 : 0x1800;
+      let needFlushBg = false;
+      let needFlushWin = false;
       if (curBgMap !== lastBgMapEff) {
+        needFlushBg = true;
         lastBgMapEff = curBgMap;
         lastBgMap = curBgMap;
       }
       if (curWinMap !== lastWinMapEff) {
+        needFlushWin = true;
         lastWinMapEff = curWinMap;
         lastWinMap = curWinMap;
+      }
+      if (needFlushBg && bgMapFlushEnable && !window_is_being_fetched) {
+        if (fetcher_state === FS.GET_TILE_T1 || (tune as any).bgMapFlushImmediate) {
+          bg_fifo.clear();
+          if (bgMapClearOam) oam_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          if (bgMapClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+        }
+      }
+      if (needFlushWin && winMapFlushEnable && (window_is_being_fetched || wx_triggered)) {
+        if (fetcher_state === FS.GET_TILE_T1 || (tune as any).winMapFlushImmediate) {
+          bg_fifo.clear();
+          if (winMapClearOam) oam_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          if (winMapClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+        }
+      }
+    }
+    // BG_EN mid-scanline: tunable flush
+    {
+      const curBgEn = getLcdcBgEnEffAt(80 + mode3Cycles) || isCgb;
+      if (curBgEn !== lastBgEnEff) {
+        if (bgEnFlushEnable && !window_is_being_fetched) {
+          if (fetcher_state === FS.GET_TILE_T1 || (tune as any).bgEnFlushImmediate) {
+            bg_fifo.clear();
+            if (bgEnClearOam) oam_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            if (bgEnClearOutput && useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+          }
+        }
+        lastBgEnEff = curBgEn;
       }
     }
 
@@ -785,7 +824,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) tile_sel_glitch = true;
+    // TILE_SEL glitch: DMG reset-only 1T window, keep old last_tileset during glitch
+    if (tile_sel_glitch_timer > 0) {
+      tile_sel_glitch_timer--;
+      if (tile_sel_glitch_timer === 0) tile_sel_glitch = false;
+    }
+    if (tileSelGlitchEnable && !tile_sel_glitch && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      // Both directions glitch for DMG/CGB per SameBoy data_for_tile_sel_glitch (reset uses tile index, set uses sprite data)
+      tile_sel_glitch = true;
+      tile_sel_glitch_timer = 1; // 1T window DMG reset-only (and set)
+      // Don't update last_tileset here, keep old for glitch data
+    }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
     // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
@@ -1040,7 +1089,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
-      const tall = (lcdcLineStart & 0x04) !== 0; // use lineStart for size_change, not eff, per SameBoy OAM scan timing
+      const tall = (getLcdcExact(dotBase) & 0x04) !== 0; // use current eff per task, not lineStart
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
@@ -1078,9 +1127,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (hadToPop) {
       if (u8(pos + 16) < 8) {
-        if (pos === -17) pos = -16;
-        else if ((pos & 7) === (getScxAt(dot) & 7)) pos = -8;
-        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) pos = -8;
+        if (pos === -17) { pos = -16; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
+        else if ((pos & 7) === (getScxAt(dot) & 7)) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
+        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
         else if (pos === -9) { pos = -16; earlyReturnPosMinus9 = true; }
         else line_has_fractional = true;
       }
@@ -1309,7 +1358,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (fetcher_state === FS.PUSH) {
       if (bg_fifo.size_() === 0) {
         bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
-        tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1;
+        tile_sel_glitch = false; tile_sel_glitch_timer = 0; cgb_wx_glitch = false;
+        // Update last_tileset to current LCDC for next tile (SameBoy: sampled at next LOW_T1/HIGH_T1, but ensure we move to new after glitch)
+        if (!tile_sel_glitch) last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
+        else last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0; // always update after PUSH
+        fetcher_state = FS.GET_TILE_T1;
         if (!fetcherYCacheEffective) fetcher_y_cached = false;
       }
     }
