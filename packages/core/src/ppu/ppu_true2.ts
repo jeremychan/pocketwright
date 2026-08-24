@@ -957,3 +957,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   }
 }
 export function renderScanlineTrueCGB2(ly: number, ctx: any) { return renderScanlineTrueDMG2(ly, ctx); }
+// Mealybug m3_obp0_change/m3_bgp_change_sprites: right edge (x=158,159) diff 184 pixels with outDelay 2
+// outDelay 5 reduces diff to 76 but breaks m3_bgp_change and m3_wx_6_change
+// Y calculation for BG fetch when many sprites present (19) suspected off by 1
+// tried Y-1 for all BG fetches when many sprites, but broke wx_6
+// need more accurate FIFO for sprite fetch timing
