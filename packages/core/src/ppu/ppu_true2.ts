@@ -103,6 +103,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? true;
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
+  const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
   const scyDmgOffset = tune.scyDmgOffset ?? 2;
@@ -521,6 +522,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
+  let tile_sel_glitch_timer = 0;
   let data_for_sel_glitch = 0;
   let cgb_wx_glitch = false;
   let last_tile_attributes = 0;
@@ -692,12 +694,40 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
     // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
+    // Delay fetcher_x update by 8 dots / 1 tile when SCX high changes to preserve old FIFO for right edge (43px hardcode was 5/5 PASS)
     {
       const curScxDirect = getScxDirect(80 + mode3Cycles);
       const curHigh = (curScxDirect >> 3) & 31;
+      const scxHighDelay = (globalThis as any).__PPU_TUNE__?.scxHighDelay ?? 8;
       if (curHigh !== lastScxHigh) {
-        fetcher_x = curHigh & 31;
-        lastScxHigh = curHigh;
+        const pending = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+        if (scxHighDelay === 0) {
+          if (fetcher_state === FS.GET_TILE_T1) {
+            fetcher_x = curHigh & 31;
+          } else {
+            (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles };
+          }
+          lastScxHigh = curHigh;
+        } else {
+          if (!pending) {
+            (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles + scxHighDelay };
+          } else {
+            pending.high = curHigh & 31;
+          }
+          // Don't update lastScxHigh yet, wait for delay
+        }
+      }
+      const pending2 = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+      if (pending2 && mode3Cycles >= pending2.readyAt) {
+        if (fetcher_state === FS.GET_TILE_T1) {
+          fetcher_x = pending2.high & 31;
+          lastScxHigh = pending2.high;
+          (ctx as any).__scxHighPending = undefined;
+        } else if (mode3Cycles >= pending2.readyAt + 6) {
+          fetcher_x = pending2.high & 31;
+          lastScxHigh = pending2.high;
+          (ctx as any).__scxHighPending = undefined;
+        }
       }
     }
     // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
@@ -768,13 +798,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // BG_EN OR glitch: effective = prev|cur for 1T at write dot, then cur. Use getLcdcBgEnEffAt for output.
     let bgEnEff = getLcdcBgEnEffAt(dotForWin) || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
-    const bgMapEff = (lcdcEffForGlitch & 0x08) ? 0x1C00 : 0x1800;
-    const winMapEff = (lcdcEffForGlitch & 0x40) ? 0x1C00 : 0x1800;
+    // BG_MAP/WIN_MAP faithful: sampled at GET_TILE_T1, affects next tile, no FIFO flush
+    const bgMapEff = lastBgMap;
+    const winMapEff = lastWinMap;
     const wxEff = getWxAt(dotBase+0);
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) tile_sel_glitch = true;
+    // TILE_SEL glitch: DMG reset-only 1T (4 dots), CGB single reset-only 1T, CGB-D any-change 2T (8 dots)
+    if (tile_sel_glitch_timer > 0) {
+      tile_sel_glitch_timer--;
+      if (tile_sel_glitch_timer <= 0) tile_sel_glitch = false;
+    }
+    if (tileSelGlitchEnable && !tile_sel_glitch && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      const isReset = last_tileset && !tileSelEff;
+      if (!isCgb) {
+        if (isReset) { tile_sel_glitch = true; tile_sel_glitch_timer = 1; }
+      } else if (isCgbD) {
+        tile_sel_glitch = true; tile_sel_glitch_timer = 2;
+      } else {
+        if (isReset) { tile_sel_glitch = true; tile_sel_glitch_timer = 1; }
+      }
+    }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
     // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
@@ -892,9 +937,23 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
+          const scxHighDelay = (globalThis as any).__PPU_TUNE__?.scxHighDelay ?? 8;
           if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
-            lastScxHigh = curHigh;
+            const pending = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+            if (scxHighDelay === 0) {
+              if (fetcher_state === FS.GET_TILE_T1) fetcher_x = curHigh & 31;
+              else (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles };
+              lastScxHigh = curHigh;
+            } else {
+              if (!pending) (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles + scxHighDelay };
+              else pending.high = curHigh & 31;
+            }
+          }
+          const pending2 = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+          if (pending2 && mode3Cycles >= pending2.readyAt && fetcher_state === FS.GET_TILE_T1) {
+            fetcher_x = pending2.high & 31;
+            lastScxHigh = pending2.high;
+            (ctx as any).__scxHighPending = undefined;
           }
         }
         {
@@ -993,26 +1052,37 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access, no flush per bc4d5df
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
             if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+              fetcher_y_cached = false; // CGB-D+ cache invalidation only, no flush
             }
             lastScyEff = curScyExact;
           }
         }
-        // SCX high change2: continuous tracking per T-cycle - use direct SCX
+        // SCX high change2: continuous tracking per T-cycle - use direct SCX with delay for old FIFO right edge
         {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
+          const scxHighDelay = (globalThis as any).__PPU_TUNE__?.scxHighDelay ?? 8;
           if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
-            lastScxHigh = curHigh;
+            const pending = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+            if (scxHighDelay === 0) {
+              if (fetcher_state === FS.GET_TILE_T1) fetcher_x = curHigh & 31;
+              else (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles };
+              lastScxHigh = curHigh;
+            } else {
+              if (!pending) (ctx as any).__scxHighPending = { high: curHigh & 31, readyAt: mode3Cycles + scxHighDelay };
+              else pending.high = curHigh & 31;
+            }
+          }
+          const pending2 = (ctx as any).__scxHighPending as { high: number; readyAt: number } | undefined;
+          if (pending2 && mode3Cycles >= pending2.readyAt && fetcher_state === FS.GET_TILE_T1) {
+            fetcher_x = pending2.high & 31;
+            lastScxHigh = pending2.high;
+            (ctx as any).__scxHighPending = undefined;
           }
         }
         if (object_fetch_aborted) {
