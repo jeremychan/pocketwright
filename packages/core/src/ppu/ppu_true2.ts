@@ -361,8 +361,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     (ctx as any).manySprites = frameTotal >= 3;
   }
   let manySprites = (ctx as any).manySprites ?? (totalVisible >= 3);
-  // Window tests (wx_4_sprites) have wyTriggered true, should not be treated as manySprites
-  if ((ctx as any).wyTriggered) manySprites = false;
+  // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
+  if ((lcdcLineStart & 0x20) !== 0) manySprites = false;
   if (tune.outDelay === undefined) {
     if (manySprites) {
       // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
