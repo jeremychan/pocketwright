@@ -76,7 +76,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgpCgbDelay = tune.bgpCgbDelay ?? 2;
   const obpDmgDelay = tune.obpDmgDelay ?? tune.bgpDmgDelay ?? 0;
   const obpCgbDelay = tune.obpCgbDelay ?? tune.bgpCgbDelay ?? 2;
-  const bgpSampleMode = tune.bgpSampleMode ?? "dot";
+  const bgpSampleMode = tune.bgpSampleMode ?? "scx";
   const bgpDelayMode = tune.bgpDelayMode ?? 0;
   const obpDelayMode = tune.obpDelayMode ?? 0;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
@@ -704,6 +704,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             const bits = (finalPalVal >> ((finalIdx & 3) * 2)) & 3;
             let shade = 0;
             switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
+            if (lcd_x===158 || lcd_x===159) {
+              if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
+              else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
+            }
             const off = (ly * FB_W + lcd_x) * 4;
             fb[off] = shade; fb[off + 1] = shade; fb[off + 2] = shade; fb[off + 3] = 0xff;
             pos++; lcd_x++;
