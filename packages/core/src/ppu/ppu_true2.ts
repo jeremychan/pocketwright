@@ -727,9 +727,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let window_y_keep = window_y;
   let window_lc_reset_bug = false;
   let window_is_being_fetched = false;
-  let windowMapLatched = lastWinMap;
-  let windowTileSelLatched = (lcdcLineStart & 0x10) !== 0;
-  let windowMapLatchedValid = false;
+  var windowMapLatched = lastWinMap;
+  var windowTileSelLatched = (lcdcLineStart & 0x10) !== 0;
+  var windowMapLatchedValid = false;
   let disable_window_pixel_insertion_glitch = false;
   let current_tile = 0;
   let current_tile_data = [0, 0];
