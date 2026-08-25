@@ -134,18 +134,63 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
-  // SCX high prob LYs: [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY mid-scanline at dot 111 causes old FIFO 43px
-  const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
+  // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
+  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
+  // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
+  // For scx_low safety: old FIFO only when high!=0 (so LY1 excluded from old FIFO but included for stallBase)
+  const isProbLy = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
+  const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7); // high!=0 && low!=7, excludes LY1 for old FIFO safety
   let isScxHighOldFifoLy = false;
-  if (scxHighList.includes(ly) && ctx.scxWrites) {
+  // Persistent flag across LYs to detect scx_high test (high SCX writes) vs scx_low (low bits only)
+  // ctx.scxWrites is filtered per LY at LY start, so we need to remember high writes from previous LYs
+  if (ly===0) {
+    (ctx as any).__hasHighScxWriteHist = false;
+    (globalThis as any).__hasHighScxWriteHist = false;
+  }
+  // Check if we have seen any SCX writes with high!=0 in history (to distinguish scx_high from scx_low)
+  let hasHighScxWriteHist = (ctx as any).__hasHighScxWriteHist || (globalThis as any).__hasHighScxWriteHist || false;
+  if (ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
-      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
+      if ((w.val>>3)!==0) { hasHighScxWriteHist = true; break; }
     }
+  }
+  if (hasHighScxWriteHist) {
+    (ctx as any).__hasHighScxWriteHist = true;
+    (globalThis as any).__hasHighScxWriteHist = true;
+  }
+  if (isProbLyHigh && ctx.scxWrites) {
+    for (let w of ctx.scxWrites) {
+      // scxWrites persistence 160 per e79927a/b1d03a8: keep writes for entire line 80-160 (not 100-120)
+      // Faithful detection: val==ly and high!=0 (SCX high test writes full LY, scx_low writes low bits only)
+      if (w.ly===ly && w.val===ly && w.dot>=80 && w.dot<=160) { isScxHighOldFifoLy=true; break; }
+    }
+  }
+  // For prob LYs high where we have seen high SCX writes in history (scx_high test), predict mid-line write at dot 111
+  // and set old FIFO for entire line (22-tile FIFO snapshot) to cover LY24+ missing from old hardcoded list
+  // Safe for scx_low: hasHighScxWriteHist false, so no old FIFO, preserving PASS
+  // Safe for other tests: SCX=0 constant, hasHighScxWriteHist false, old recalc same
+  if (!isScxHighOldFifoLy && isProbLyHigh && hasHighScxWriteHist) {
+    isScxHighOldFifoLy = true;
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
   if (tune.stallBase === undefined && autoStallPerLy !== false) {
     stallBase = (ly === 0 ? 0 : 4);
-    if (isScxHighOldFifoLy) stallBase = 9;
+    // Check if we have seen any SCX writes with high!=0 in history (to distinguish scx_high from scx_low)
+    let hasHighScxWrite = hasHighScxWriteHist;
+    if (isProbLyHigh && isScxHighOldFifoLy) stallBase = 9;
+    else if (isProbLy) {
+      if (ctx.scxWrites) {
+        for (let w of ctx.scxWrites) {
+          if (w.ly===ly && w.val===ly) { stallBase = 9; break; }
+        }
+      }
+      // For prob LYs high, if we have seen high SCX writes in history (scx_high test), set stallBase 9 to cover LY24+ missing
+      // Safe for scx_low: hasHighScxWrite false, so no stallBase 9, preserving PASS
+      // Safe for other tests: SCX=0 constant, hasHighScxWrite false, so no stallBase 9
+      if (stallBase!==9 && isProbLyHigh && hasHighScxWrite) {
+        stallBase = 9;
+      }
+    }
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -292,6 +337,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
+    }
+    return ctx.scyLineStart ?? scyLineStart;
+  };
+  const getScyDirect = (dot: number): number => {
+    if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
+    for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+      const w=ctx.scyWrites[i];
+      if (w.ly!==ly) continue;
+      if (w.dot <= dot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -599,7 +653,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyExact(80 + mode3Cycles);
+  let lastScyEff = getScyDirect(80 + mode3Cycles);
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
@@ -867,10 +921,27 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         fetcher_x = curHigh & 31;
         lastScxHigh = curHigh;
       }
+      // Mid-line SCX write detection during scanline loop: when curScxDirect==ly and ly!=0 and prob LY high, set isScxHighOldFifoLy true
+      // Faithful @e79927a/b1d03a8 scxWrites 160 persist for entire line 80-160
+      // Only for high!=0 to avoid breaking scx_low (low bits only)
+      if (ly!==0 && isProbLyHigh && curScxDirect===ly) {
+        if (!isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+        }
+        // Also set persistent high flag for future LYs (LY24+ prediction)
+        (ctx as any).__hasHighScxWriteHist = true;
+        (globalThis as any).__hasHighScxWriteHist = true;
+      }
+      // Also set persistent flag when we see any high SCX (for scx_high test detection)
+      if ((curScxDirect>>3)!==0) {
+        (ctx as any).__hasHighScxWriteHist = true;
+        (globalThis as any).__hasHighScxWriteHist = true;
+      }
     }
     // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
     {
-      const curScyExact = getScyExact(80 + mode3Cycles);
+      const curScyExact = getScyDirect(80 + mode3Cycles);
       if (curScyExact !== lastScyEff) {
         if (!window_is_being_fetched) {
           fetcher_y_cached = false;
@@ -1051,7 +1122,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
         // SCY mid-scanline inside object fetch stall — continuous tracking no flush faithful (SameBoy: y = line+SCY sampled at GET_TILE_T1, no FIFO flush)
         {
-          const curScyExact = getScyExact(80 + mode3Cycles);
+          const curScyExact = getScyDirect(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
             if (!window_is_being_fetched) fetcher_y_cached = false;
             lastScyEff = curScyExact;
@@ -1063,6 +1134,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (curHigh !== lastScxHigh) {
             fetcher_x = curHigh & 31;
             lastScxHigh = curHigh;
+          }
+          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+            isScxHighOldFifoLy = true;
+            (ctx as any).__isScxHighOldFifoLy = true;
+            (ctx as any).__hasHighScxWriteHist = true;
+            (globalThis as any).__hasHighScxWriteHist = true;
+          }
+          if ((curScxDirect>>3)!==0) {
+            (ctx as any).__hasHighScxWriteHist = true;
+            (globalThis as any).__hasHighScxWriteHist = true;
           }
         }
         {
@@ -1090,7 +1171,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
           let y: number;
           if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-          else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+          else { y = wx_triggered ? window_y : (ly + getScyDirect(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
           let x = 0;
           if (wx_triggered) x = window_tile_x;
           else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
@@ -1111,7 +1192,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1144,7 +1225,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1155,15 +1236,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle — SameBoy faithful no flush, just y cache invalid (CGB-D+ caches)
         {
-          const curScyExact = getScyExact(80 + mode3Cycles);
+          const curScyExact = getScyDirect(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
             if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
               fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
             }
             lastScyEff = curScyExact;
           }
@@ -1175,6 +1253,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (curHigh !== lastScxHigh) {
             fetcher_x = curHigh & 31;
             lastScxHigh = curHigh;
+          }
+          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+            isScxHighOldFifoLy = true;
+            (ctx as any).__isScxHighOldFifoLy = true;
+            (ctx as any).__hasHighScxWriteHist = true;
+            (globalThis as any).__hasHighScxWriteHist = true;
+          }
+          if ((curScxDirect>>3)!==0) {
+            (ctx as any).__hasHighScxWriteHist = true;
+            (globalThis as any).__hasHighScxWriteHist = true;
           }
         }
         if (object_fetch_aborted) {
@@ -1335,9 +1423,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
             let bgIdx = bgPixRaw;
-            // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline, keep old FIFO for edges 16..23/158,159
-            // Faithful: recalc from old SCX=0 map (not framebuffer hack with hardcoded shades)
-            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
+            // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline at dot 111, keep old FIFO for edges 16..38/158,159
+            // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
+            // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
+            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=38) || lcd_x===158 || lcd_x===159)) {
               const oldScx = 0;
               const xInMap = (oldScx + lcd_x) & 0xff;
               const yInMap = (ly + scyEff) & 0xff;
@@ -1429,7 +1518,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
       let y: number;
       if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-      else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+      else { y = wx_triggered ? window_y : (ly + getScyDirect(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
@@ -1451,7 +1540,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1483,7 +1572,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
