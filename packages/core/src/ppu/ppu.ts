@@ -1271,15 +1271,23 @@ export class PPU {
         if (this.earlyLyDone) {
           this.earlyLyDone = false;
           this.lyEarly = 0;
-          if (oldLy === 0 && this.firstLineAfterEnable) {
+          // oldLy already incremented at dot 452, so prevLy is the line that just finished
+          const prevLy = (oldLy - 1 + 154) % 154;
+          if (prevLy === 0 && this.firstLineAfterEnable) {
             this.firstLineAfterEnable = false;
             this.secondLineAfterEnable = true;
             this.thirdLineAfterEnable = false;
-          } else if (oldLy === 1 && this.secondLineAfterEnable) {
+          } else if (prevLy === 1 && this.secondLineAfterEnable) {
             this.secondLineAfterEnable = false;
             this.thirdLineAfterEnable = true;
-          } else if (oldLy === 2 && this.thirdLineAfterEnable) {
+          } else if (prevLy === 2 && this.thirdLineAfterEnable) {
             this.thirdLineAfterEnable = false;
+          }
+          // Also clear for prevLy>=2 and oldLy>=3 (regular lines)
+          if (prevLy >= 2 && oldLy >= 3) {
+            if (this.firstLineAfterEnable && prevLy >= 1) this.firstLineAfterEnable = false;
+            if (this.secondLineAfterEnable && prevLy !== 1) this.secondLineAfterEnable = false;
+            if (this.thirdLineAfterEnable && prevLy !== 2) this.thirdLineAfterEnable = false;
           }
           if (this.ly < 144) {
             if (oldLy !== 153) {
