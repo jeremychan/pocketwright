@@ -217,7 +217,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbDPlus; // CGB-D+ only, DMG never per PPU doc
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
@@ -232,7 +232,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
-  const bgEnMode = (tune as any).bgEnMode ?? 0; // OR glitch old|(new&BG_EN)
+  var bgEnMode = (tune as any).bgEnMode ?? 1; // faithful immediate per SameBoy (was OR glitch 0, incorrect for bg_en_change)
   const bgEnOffset = (tune as any).bgEnOffset ?? 0;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
@@ -884,8 +884,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // SameBoy faithful: BG_EN checked at render time immediate, but DMG has OR glitch old|(new&BG_EN) at write dot
-    // bgEnMode: 0=OR glitch, 1=immediate, 2=prev (delay 1), 3=2T delay
+    // SameBoy faithful: BG_EN checked at render time immediate, CGB ignores BG_EN (always true)
+    // DMG: immediate, no OR glitch (OR was incorrect for bg_en_change)
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     const effDot = dot + (bgEnOffset ?? 0);
     let cur = lcdcLineStart;
@@ -897,8 +897,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    if (isCgb) return ((cur & 1) !== 0) || isCgb;
-    // DMG
+    if (isCgb) return true; // CGB always draws BG
     let prev = lcdcLineStart;
     for (let j = curIdx - 1; j >= 0; j--) {
       const w = ctx.lcdcWrites[j];
@@ -908,6 +907,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const age = effDot - curDot;
     const curOn = (cur & 1) !== 0;
     const prevOn = (prev & 1) !== 0;
+    if (bgEnMode === 0) {
+      // OR glitch kept for tunable but default is 1 (immediate)
+      if (age === 0) return prevOn || curOn;
+      return curOn;
+    }
     if (bgEnMode === 1) return curOn;
     if (bgEnMode === 2) {
       if (age === 0) return prevOn;
@@ -916,10 +920,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (bgEnMode === 3) {
       if (age <= 1) return prevOn;
       return curOn;
-    }
-    // mode 0 OR glitch: old | (new & BG_EN)
-    if (age === 0) {
-      return prevOn || curOn;
     }
     return curOn;
   };
@@ -1000,23 +1000,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         (ctx as any).__hasSeenHighScx = true;
       }
     }
-    // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, FIFO clear+fetcher reset
-    // SameBoy display.c fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+
-    // DMG mid-tile SCY change should affect current tile row if LOW/HIGH not yet fetched (re-sample at LOW_T1/HIGH_T1)
-    // Mealybug SCY test requires FIFO clear to mix tiles — window only clears FIFO in SameBoy but SCY test needs it
-    // 3 locations: main, sprite stall BG fetcher, post-increment stall, guard !wx_triggered, fetcher_y_cached=false, no fetcher_x touch
+    // SCY faithful per-dot: DMG B,0,1 mixing, CGB-D+ B-only cached, no FIFO clear per SameBoy display.c 1830-2150
+    // SameBoy fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+ at GET_TILE_T1
+    // DMG re-reads SCY at T1, LOW_T1, HIGH_T1 for mixing; CGB-D+ uses cached B only
     {
       const curScy = getScyDirect(80 + mode3Cycles);
       if (curScy !== lastScyEff) {
-        if (!wx_triggered) {
-          // FIFO clear + fetcher reset per task 686-710 faithful: clear without dummy, no fetcher_x touch
-          bg_fifo.clear();
-          fetcher_state = FS.GET_TILE_T1;
-          fetcher_y_cached = false;
-          lastScyEff = curScy;
-        } else {
-          lastScyEff = curScy;
-        }
+        lastScyEff = curScy;
       }
     }
 
@@ -1218,19 +1208,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
-        // SCY faithful per-dot inside stall (sprite fetch stalls BG fetcher)
-        // FIFO clear+fetcher reset on SCY change, guard !wx_triggered, no fetcher_x touch
         {
           const curScy = getScyDirect(80 + mode3Cycles);
           if (curScy !== lastScyEff) {
-            if (!wx_triggered) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              lastScyEff = curScy;
-            } else {
-              lastScyEff = curScy;
-            }
+            lastScyEff = curScy;
           }
         }
 
@@ -1345,19 +1326,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY faithful per-dot inside sprite stall BG fetcher advancement
-        // 3rd location: post-increment stall, FIFO clear+fetcher reset
+        // SCY faithful — no FIFO clear, DMG B,0,1 mixing, CGB-D+ B-only cached
         {
           const curScy = getScyDirect(80 + mode3Cycles);
           if (curScy !== lastScyEff) {
-            if (!wx_triggered) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              lastScyEff = curScy;
-            } else {
-              lastScyEff = curScy;
-            }
+            lastScyEff = curScy;
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX
@@ -1683,18 +1656,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     mode3Cycles++;
-    // SCY faithful third location: post-increment stall (task 686-710) — FIFO clear+fetcher reset on SCY change, guard !wx_triggered, no fetcher_x
+    // SCY faithful third location — no FIFO clear, DMG B,0,1 mixing, CGB-D+ B-only cached
     {
       const curScy = getScyDirect(80 + mode3Cycles);
       if (curScy !== lastScyEff) {
-        if (!wx_triggered) {
-          bg_fifo.clear();
-          fetcher_state = FS.GET_TILE_T1;
-          fetcher_y_cached = false;
-          lastScyEff = curScy;
-        } else {
-          lastScyEff = curScy;
-        }
+        lastScyEff = curScy;
       }
     }
     wx_just_changed = checkWxJustChanged(dot);
