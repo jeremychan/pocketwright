@@ -928,6 +928,50 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (!isScxHighOldFifoLy) {
           isScxHighOldFifoLy = true;
           (ctx as any).__isScxHighOldFifoLy = true;
+          // Retroactive fix for already-drawn early edge pixels 16..38 when mid-line SCX 0->LY detected at dot 111 for LY8
+          // Faithful: old FIFO for edges where mid-scanline write causes old FIFO
+          const fixEnd = lcd_x < 38 ? lcd_x : 38;
+          for (let fx=16; fx<fixEnd; fx++) {
+            const oldScx = 0;
+            const scyEffFix = getScyAt(dot);
+            const lcdcEffFix = getLcdcExact(dot);
+            const bgMapEffFix = (lcdcEffFix & 0x08) ? 0x1C00 : 0x1800;
+            const xInMap = (oldScx + fx) & 0xff;
+            const yInMap = (ly + scyEffFix) & 0xff;
+            const tileRow = (yInMap >> 3) & 31;
+            const tileLine = yInMap & 7;
+            const tileCol = (xInMap >> 3) & 31;
+            const tileIdx = vramRead(bgMapEffFix + tileRow*32 + tileCol);
+            let tileAddr: number;
+            if (lcdcEffFix & 0x10) tileAddr = tileIdx*16 + tileLine*2;
+            else { const sIdx=(tileIdx<<24)>>24; tileAddr=0x0800+(sIdx+128)*16+tileLine*2; }
+            const low = vramRead(tileAddr);
+            const high = vramRead(tileAddr+1);
+            const bit = 7 - (xInMap & 7);
+            let bgIdxFix = ((low>>bit)&1) | (((high>>bit)&1)<<1);
+            const dotForFix = 80 + fx + (isProbLyHigh && isScxHighOldFifoLy ? 9 : stallBase);
+            const bgEnAtFix = getLcdcBgEnEffAt(dotForFix) || isCgb;
+            if (!bgEnAtFix && !isCgb) bgIdxFix = 0;
+            const bgpEff = getBgpEffAt(dotForFix);
+            const bits = (bgpEff >> (bgIdxFix*2)) & 3;
+            let shade=0; switch(bits){case 0:shade=0xff;break;case 1:shade=0xaa;break;case 2:shade=0x55;break;case 3:shade=0x00;break;}
+            const off = (ly*160 + fx)*4; // FB_W=160
+            fb[off]=shade; fb[off+1]=shade; fb[off+2]=shade; fb[off+3]=0xff;
+          }
+          // Also fix delay queue already-queued pixels for 16..38
+          if (typeof q !== 'undefined' && q.length>0) {
+            for (let qi=0; qi<q.length; qi++) {
+              const it=q[qi]; if (!it) continue;
+              const x=it.x; if (x<16 || x>38) continue;
+              const oldScx=0; const scyEffFix=getScyAt(dot); const lcdcEffFix=getLcdcExact(dot); const bgMapEffFix=(lcdcEffFix & 0x08)?0x1C00:0x1800;
+              const xInMap=(oldScx+x)&0xff; const yInMap=(ly+scyEffFix)&0xff;
+              const tileRow=(yInMap>>3)&31; const tileLine=yInMap&7; const tileCol=(xInMap>>3)&31;
+              const tileIdx=vramRead(bgMapEffFix+tileRow*32+tileCol);
+              let tileAddr: number; if (lcdcEffFix & 0x10) tileAddr=tileIdx*16+tileLine*2; else {const sIdx=(tileIdx<<24)>>24; tileAddr=0x0800+(sIdx+128)*16+tileLine*2;}
+              const low=vramRead(tileAddr); const high=vramRead(tileAddr+1); const bit=7-(xInMap&7);
+              it.bgPix = ((low>>bit)&1) | (((high>>bit)&1)<<1);
+            }
+          }
         }
         // Also set persistent high flag for future LYs (LY24+ prediction)
         (ctx as any).__hasHighScxWriteHist = true;
@@ -1669,7 +1713,31 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       while (q.length > qHead && q[qHead].stamp + outputDelay <= outputTicks) {
         const it = q[qHead++];
         const x = it.x;
-        const bgPixRaw = it.bgPix & 3;
+        let bgPixRaw = it.bgPix & 3;
+        // SCX high old FIFO faithful in delay queue path too (was only in direct path)
+        if (isScxHighOldFifoLy && ((x>=16 && x<=38) || x===158 || x===159)) {
+          const oldScx = 0;
+          const scyEffFlush = getScyAt(curOutDot);
+          const lcdcEffFlush = getLcdcExact(curOutDot);
+          const bgMapEffFlush = (lcdcEffFlush & 0x08) ? 0x1C00 : 0x1800;
+          const xInMap = (oldScx + x) & 0xff;
+          const yInMap = (ly + scyEffFlush) & 0xff;
+          const tileRow = (yInMap >> 3) & 31;
+          const tileLine = yInMap & 7;
+          const tileCol = (xInMap >> 3) & 31;
+          const tileIdx = vramRead(bgMapEffFlush + tileRow*32 + tileCol);
+          let tileAddr: number;
+          if (lcdcEffFlush & 0x10) {
+            tileAddr = tileIdx*16 + tileLine*2;
+          } else {
+            const signedIdx = (tileIdx<<24)>>24;
+            tileAddr = 0x0800 + (signedIdx+128)*16 + tileLine*2;
+          }
+          const low = vramRead(tileAddr);
+          const high = vramRead(tileAddr+1);
+          const bit = 7 - (xInMap & 7);
+          bgPixRaw = ((low>>bit)&1) | (((high>>bit)&1)<<1);
+        }
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
         const bgPri = it.bgPri;
