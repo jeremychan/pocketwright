@@ -214,16 +214,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
-  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbDPlus;
+  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB" && !(ctx as any).cgbModel) || false;
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
-  var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
+  var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0x08 | 0x40); // WIN_MAP live T1, BG_MAP live T1 for DMG too per task
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
-  var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
-  const fetcherYCacheEffective = false;
+  var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
+  const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+
   const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
@@ -1007,9 +1007,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const curScy = getScyDirect(80 + mode3Cycles);
       if (curScy !== lastScyEff) {
         if (!wx_triggered) {
-          // FIFO clear + fetcher reset per task 686-710
+          // FIFO clear + fetcher reset per task 686-710 faithful: clear without dummy, no fetcher_x touch
           bg_fifo.clear();
-          bg_fifo.pushBgRow(0, 0);
           fetcher_state = FS.GET_TILE_T1;
           fetcher_y_cached = false;
           lastScyEff = curScy;
@@ -1093,10 +1092,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (tileSelGlitchEnable && !wx_triggered && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
-      // Faithful TILE_SEL glitch: restart at GET_TILE_DATA_LOW_T1 with same tile index but new base (last_tileset = new)
-      // For $8800 mode, tile index is s8 (i8(current_tile)) — handled in tileAddr calc
-      // Window uses latched tile sel, so excluded via !wx_triggered
+    const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble );
+    const tileSelShouldGlitch = isDoubleSpeed ? (tileSelEff !== last_tileset) : (last_tileset && !tileSelEff);
+    if (tileSelGlitchEnable && !wx_triggered && tileSelShouldGlitch && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      // Faithful TILE_SEL glitch: SameBoy sm83_cpu.c 271-299 DMG never, CGB single 1->0 only, double any
       if (!window_is_being_fetched) {
         last_tileset = tileSelEff;
         fetcher_state = FS.GET_TILE_DATA_LOW_T1;
@@ -1225,7 +1224,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (curScy !== lastScyEff) {
             if (!wx_triggered) {
               bg_fifo.clear();
-              bg_fifo.pushBgRow(0, 0);
               fetcher_state = FS.GET_TILE_T1;
               fetcher_y_cached = false;
               lastScyEff = curScy;
@@ -1353,7 +1351,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (curScy !== lastScyEff) {
             if (!wx_triggered) {
               bg_fifo.clear();
-              bg_fifo.pushBgRow(0, 0);
               fetcher_state = FS.GET_TILE_T1;
               fetcher_y_cached = false;
               lastScyEff = curScy;
@@ -1438,9 +1435,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (hadToPop) {
       if (u8(pos + 16) < 8) {
-        if (pos === -17) { pos = -16; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
-        else if ((pos & 7) === (getScxAt(dot) & 7)) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
-        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
+        // Faithful pos handling no fetcher_x reset, SCX direct, pos -16/-15 LY0/LY>0 retain
+        if (pos === -17) { pos = -16; }
+        else if ((pos & 7) === (getScxAt(dot) & 7)) { pos = -8; }
+        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) { pos = -8; }
         else if (pos === -9) { pos = -16; earlyReturnPosMinus9 = true; }
         else line_has_fractional = true;
       }
