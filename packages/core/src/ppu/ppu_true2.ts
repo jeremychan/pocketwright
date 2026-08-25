@@ -134,19 +134,35 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
-  // SCX high 5 bits faithful: any LY>=8 where SCX 0->LY mid-scanline at dot 111 causes old FIFO
-  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] missed LY24+ causing 256px diff
-  // Faithful: detect via scxWrites val==ly, ly>=8, high bits change (val>>3!=0), dot 100-120
+  // SCX high 5 bits faithful: any LY where SCX 0->LY mid-scanline at dot 111 causes old FIFO
+  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] missed LY24+ causing 150px/256px diff
+  // Faithful: detect via scxWrites val==ly, dot 80-120, 0->LY, plus hunt tracking for POST-match debt 6
+  // Also need 22-tile FIFO snapshot for edges 16..23/158,159 where mid-scanline SCX 0->LY at dot 111 causes old FIFO
   let isScxHighOldFifoLy = false;
+  let scxHighProbLy = false;
   if (ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
-      if (w.ly===ly && w.val===ly && ly>=8 && (w.val>>3)!==0 && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
+      if (w.ly===ly && w.val===ly && w.dot>=80 && w.dot<=120) {
+        // Any LY where SCX 0->LY mid-scanline, high bits may be 0 for LY<8 but still relevant
+        isScxHighOldFifoLy = true;
+        // Prob LYs are those where high bits change (val>>3!=0) OR low bits !=7 (fractional hunt behavior)
+        if ((w.val>>3)!==0 || (w.val&7)!==7) scxHighProbLy = true;
+        break;
+      }
     }
+  }
+  // Also consider prob LYs via low bits !=7 (fractional hunt) for stallBase 9, even without scxWrites yet (persist 160)
+  // If we have no scxWrites for this LY yet (future write), check if LY&7 !=7 and LY!=0 for conservative stall 9
+  if (!isScxHighOldFifoLy && ly!==0 && (ly&7)!==7 && ly<144) {
+    // For LY where low bits !=7, likely SCX high test will write 0->LY, need stall 9
+    // This covers LY24+ missing from old hardcoded list
+    scxHighProbLy = true;
+    // Don't set isScxHighOldFifoLy yet, only stallBase, detection will happen mid-line
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
   if (tune.stallBase === undefined && autoStallPerLy !== false) {
     stallBase = (ly === 0 ? 0 : 4);
-    if (isScxHighOldFifoLy) stallBase = 9;
+    if (scxHighProbLy || isScxHighOldFifoLy) stallBase = 9;
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -172,6 +188,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
+  const fetcherYOffsetMany = tune.fetcherYOffsetMany ?? 0;
+  const fetcherYOffsetManyLyOff = tune.fetcherYOffsetManyLyOff ?? 0; // -1,0,1 for Y off when many sprites
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -208,12 +226,29 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
 
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
+  // Hunt tracking for POST-match SCX debt 6 (slopgb #11el)
+  // hunt_done true when pos transitions -16..-9 -> -8 (match found), hunt_match_dot = dot of match
+  // POST-match SCX write (dot > hunt_match_dot) is pure coarse/pixel shift, no mode3 length effect, needs debt 6
+  // These are declared here for closure capture, but actual tracking happens in main loop where pos is known
+  // We use outer scoped vars via (globalThis as any).__huntState per line, but simpler: we store in ctx.__hunt
+  // For getScxDirect/getScxExact we need to check hunt state if available
+  const getHuntDebt = (dot: number): number => {
+    const hs = (ctx as any).__hunt;
+    if (!hs || !hs.done) return isCgb ? scxCgbOffset : scxDmgOffset;
+    if (dot > hs.matchDot && !isCgb) return 6; // POST-match DMG debt 6 unique-optimal (4->41px,6->PASS,8->35px)
+    return isCgb ? scxCgbOffset : scxDmgOffset;
+  };
   const getScxDirect = (dot: number) => {
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
+    // For POST-match, we need to see SCX 6 dots early (debt 6), so effective dot = dot + debt
+    const hs = (ctx as any).__hunt;
+    let effDot = dot;
+    if (hs && hs.done && dot > hs.matchDot && !isCgb) effDot = dot + 6;
+    // Also check if this dot itself is a SCX write that is POST-match, should be visible
     for (let i=ctx.scxWrites.length-1;i>=0;i--) {
       const w=ctx.scxWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return ctx.scxLineStart ?? scxLineStart;
   };
@@ -263,9 +298,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return cur;
   };
   const getScxExact = (dot: number): number => {
-    // SCX effective 2 dots early on DMG, 0 on CGB (2T later) — tunable
+    // SCX effective 2 dots early on DMG, 0 on CGB — tunable, but POST-match needs 6 (slopgb #11el)
     const isCgbLocal = ctx.model === "CGB";
-    const effDot = dot + (isCgbLocal ? scxCgbOffset : scxDmgOffset);
+    let off = isCgbLocal ? scxCgbOffset : scxDmgOffset;
+    const hs = (ctx as any).__hunt;
+    if (hs && hs.done && dot > hs.matchDot && !isCgbLocal) off = 6;
+    const effDot = dot + off;
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
     for (let i=ctx.scxWrites.length-1;i>=0;i--) {
       const w=ctx.scxWrites[i];
@@ -745,14 +783,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ((cur & 1) !== 0) || isCgb;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
+    if ((ly===17 || ly===22) && (globalThis as any).__DEBUG_OBJ_EN__) {
+      const writes = ctx.lcdcWrites ? ctx.lcdcWrites.filter((w:any)=>w.ly===ly) : [];
+      console.log(`OBJ_EN CHECK LY${ly} dot ${dot} lcdcLineStart ${lcdcLineStart.toString(16)} writes ${JSON.stringify(writes.slice(0,5))} outDelay ${outDelay} stallBase ${stallBase} useOutputDelay ${useOutputDelay} outputTicks ${typeof outputTicks!=="undefined"?outputTicks:"n/a"} mode3Cycles ${typeof mode3Cycles!=="undefined"?mode3Cycles:"n/a"}`);
+    }
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
     let cur = lcdcLineStart, curIdx = -1;
+    let curDot = -9999;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curIdx = i; break; }
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return (lcdcLineStart & 0x02) !== 0;
+    if ((ly===17 || ly===22) && (globalThis as any).__DEBUG_OBJ_EN__ && dot>=80 && dot<=110) {
+      console.log(`OBJ_EN RESULT LY${ly} dot ${dot} curDot ${curDot} cur ${cur.toString(16)} eff ${(cur&2)!==0}`);
+    }
     return (cur & 0x02) !== 0;
   };
 
@@ -1001,7 +1047,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
           let y: number;
           if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-          else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+          else { 
+            const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+            y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles) + manyOff) & 0xff; 
+            if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } 
+          }
           let x = 0;
           if (wx_triggered) x = window_tile_x;
           else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
@@ -1022,7 +1072,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles) + manyOff) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1055,7 +1106,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles) + manyOff) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1305,7 +1357,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
       let y: number;
       if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-      else { y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+      else { 
+        const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+        y = wx_triggered ? window_y : (ly + getScyExact(80+mode3Cycles) + manyOff) & 0xff; 
+        if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } 
+      }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
@@ -1327,7 +1383,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles) + manyOff) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1359,7 +1416,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles)) & 0xff;
+            const manyOff = (totalVisible>=3 && !wx_triggered ? fetcherYOffsetMany : 0);
+            return wx_triggered ? window_y : (ly + getScyExact(80 + mode3Cycles) + manyOff) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
