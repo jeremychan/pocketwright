@@ -239,8 +239,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const wx0Special = tune.wx0Special ?? true;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (isCgb ? 0 : 2);
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (isCgb ? 0 : 4);
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
