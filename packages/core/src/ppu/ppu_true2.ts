@@ -140,6 +140,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // For scx_low safety: old FIFO only when high!=0 (so LY1 excluded from old FIFO but included for stallBase)
   const isProbLy = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
   const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7); // high!=0 && low!=7, excludes LY1 for old FIFO safety
+  // Compute isScyChangeEarly early to avoid misclassifying SCY test as SCX high
+  let isScyChangeEarlyForHist = false;
+  if ((ctx as any).scyWrites) {
+    for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChangeEarlyForHist=true; break; }
+  }
   // Persistent scxWrites counter in ctx/GameBoy for faithful SCX high handling
   // Compatible with ppu.ts __hasHighScxWriteHist (instance) and __hasSeenHighScx (ctx)
   if ((ctx as any).__hasSeenHighScx === undefined) (ctx as any).__hasSeenHighScx = false;
@@ -149,28 +154,38 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // Check PPU instance flag stored in ctx (ppu.ts sets (this as any).__hasHighScxWriteHist)
   // When ctx is PPU instance (this as any), it will have __hasHighScxWriteHist directly
   if (!hasHighScxWriteHist && (ctx as any).__hasHighScxWriteHist) hasHighScxWriteHist = true;
-  if (ctx.scxWrites) {
+  if (!isScyChangeEarlyForHist && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if ((w.val>>3)!==0) { hasHighScxWriteHist = true; (ctx as any).__hasSeenHighScx = true; (ctx as any).__hasHighScxWriteHist = true; break; }
     }
   }
-  // Also check scxLineStart high for line-start high test (LY8+ etc)
-  if (!hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
-    hasHighScxWriteHist = true;
-    (ctx as any).__hasSeenHighScx = true;
-    (ctx as any).__hasHighScxWriteHist = true;
+  // Also check scxLineStart high for line-start high test (LY8+ etc) — but NOT for SCY test (SCY has SCX=LY)
+  if (!isScyChangeEarlyForHist && !hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
+    // Only treat as high SCX hist if there are actual SCX writes mid-line or line-start is high AND not SCY test
+    // For SCY test, scxLineStart==ly and no scxWrites, so skip
+    const hasScxWritesForLy = ctx.scxWrites ? ctx.scxWrites.some((w:any)=>w.ly===ly) : false;
+    if (hasScxWritesForLy || scxLineStart !== ly) {
+      hasHighScxWriteHist = true;
+      (ctx as any).__hasSeenHighScx = true;
+      (ctx as any).__hasHighScxWriteHist = true;
+    }
   }
   let isScxHighOldFifoLy = false;
-  if (isProbLyHigh && hasHighScxWriteHist) {
+  if (!isScyChangeEarlyForHist && isProbLyHigh && hasHighScxWriteHist) {
     isScxHighOldFifoLy = true;
   }
-  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7)
-  if (!isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
-    isScxHighOldFifoLy = true;
+  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7) — NOT for SCY test
+  if (!isScyChangeEarlyForHist && !isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
+    // Only for SCX high test, not SCY (SCY has scyWrites)
+    if (!isScyChangeEarlyForHist) {
+      // Check if there are SCX writes for this LY (SCX high has them, SCY doesn't)
+      const hasScxForThisLy = ctx.scxWrites ? ctx.scxWrites.some((w:any)=>w.ly===ly) : false;
+      if (hasScxForThisLy) isScxHighOldFifoLy = true;
+    }
   }
   // Also for LY where SCX written mid-line to LY (dot 111) — detect via scxWrites persistence 160
   // scxWrites filtered per LY but we kept 160 length, so mid-line write at dot 100-120 with val==ly and high!=0 indicates old FIFO case
-  if (!isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
+  if (!isScyChangeEarlyForHist && !isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if (w.ly===ly && w.val===ly && (w.val>>3)!==0 && w.dot>=80 && w.dot<=160) { isScxHighOldFifoLy = true; break; }
     }

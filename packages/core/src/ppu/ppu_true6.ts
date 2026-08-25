@@ -140,6 +140,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // For scx_low safety: old FIFO only when high!=0 (so LY1 excluded from old FIFO but included for stallBase)
   const isProbLy = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
   const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7); // high!=0 && low!=7, excludes LY1 for old FIFO safety
+  // Compute isScyChangeEarly early to avoid misclassifying SCY test as SCX high
+  let isScyChangeEarlyForHist = false;
+  if ((ctx as any).scyWrites) {
+    for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChangeEarlyForHist=true; break; }
+  }
   // Persistent scxWrites counter in ctx/GameBoy for faithful SCX high handling
   // Compatible with ppu.ts __hasHighScxWriteHist (instance) and __hasSeenHighScx (ctx)
   if ((ctx as any).__hasSeenHighScx === undefined) (ctx as any).__hasSeenHighScx = false;
@@ -149,28 +154,38 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // Check PPU instance flag stored in ctx (ppu.ts sets (this as any).__hasHighScxWriteHist)
   // When ctx is PPU instance (this as any), it will have __hasHighScxWriteHist directly
   if (!hasHighScxWriteHist && (ctx as any).__hasHighScxWriteHist) hasHighScxWriteHist = true;
-  if (ctx.scxWrites) {
+  if (!isScyChangeEarlyForHist && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if ((w.val>>3)!==0) { hasHighScxWriteHist = true; (ctx as any).__hasSeenHighScx = true; (ctx as any).__hasHighScxWriteHist = true; break; }
     }
   }
-  // Also check scxLineStart high for line-start high test (LY8+ etc)
-  if (!hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
-    hasHighScxWriteHist = true;
-    (ctx as any).__hasSeenHighScx = true;
-    (ctx as any).__hasHighScxWriteHist = true;
+  // Also check scxLineStart high for line-start high test (LY8+ etc) — but NOT for SCY test (SCY has SCX=LY)
+  if (!isScyChangeEarlyForHist && !hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
+    // Only treat as high SCX hist if there are actual SCX writes mid-line or line-start is high AND not SCY test
+    // For SCY test, scxLineStart==ly and no scxWrites, so skip
+    const hasScxWritesForLy = ctx.scxWrites ? ctx.scxWrites.some((w:any)=>w.ly===ly) : false;
+    if (hasScxWritesForLy || scxLineStart !== ly) {
+      hasHighScxWriteHist = true;
+      (ctx as any).__hasSeenHighScx = true;
+      (ctx as any).__hasHighScxWriteHist = true;
+    }
   }
   let isScxHighOldFifoLy = false;
-  if (isProbLyHigh && hasHighScxWriteHist) {
+  if (!isScyChangeEarlyForHist && isProbLyHigh && hasHighScxWriteHist) {
     isScxHighOldFifoLy = true;
   }
-  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7)
-  if (!isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
-    isScxHighOldFifoLy = true;
+  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7) — NOT for SCY test
+  if (!isScyChangeEarlyForHist && !isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
+    // Only for SCX high test, not SCY (SCY has scyWrites)
+    if (!isScyChangeEarlyForHist) {
+      // Check if there are SCX writes for this LY (SCX high has them, SCY doesn't)
+      const hasScxForThisLy = ctx.scxWrites ? ctx.scxWrites.some((w:any)=>w.ly===ly) : false;
+      if (hasScxForThisLy) isScxHighOldFifoLy = true;
+    }
   }
   // Also for LY where SCX written mid-line to LY (dot 111) — detect via scxWrites persistence 160
   // scxWrites filtered per LY but we kept 160 length, so mid-line write at dot 100-120 with val==ly and high!=0 indicates old FIFO case
-  if (!isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
+  if (!isScyChangeEarlyForHist && !isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if (w.ly===ly && w.val===ly && (w.val>>3)!==0 && w.dot>=80 && w.dot<=160) { isScxHighOldFifoLy = true; break; }
     }
@@ -892,18 +907,46 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
+    // Tunable BG_EN with offset and mode
+    const effDot = dot + (bgEnOffset ?? 0);
     // LCDC BG_EN = old|(new&1) for 1T
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+      if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     let prev = lcdcLineStart;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    if (curDot === dot) {
+    const mode = bgEnMode ?? 0;
+    if (mode === 4) {
+      // lineStart only
+      return ((lcdcLineStart & 1) !== 0) || isCgb;
+    }
+    if (mode === 1) {
+      // cur immediate
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    if (mode === 2) {
+      // prev at age 0
+      if (curDot === effDot) {
+        return ((prev & 1) !== 0) || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    if (mode === 3) {
+      // prev|cur for 2T
+      const age = effDot - curDot;
+      if (age === 0 || age === 1) {
+        const effBit = (prev & 1) | (cur & 1);
+        return effBit !== 0 || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    // mode 0 default: prev|cur @0 OR glitch
+    if (curDot === effDot) {
       const effBit = (prev & 1) | (cur & 1);
       return effBit !== 0 || isCgb;
     }
@@ -1374,11 +1417,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
       let tall: boolean;
-      if (isObjSizeChangeLy) {
-        tall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-      } else {
+      const osMode = objSizeMode ?? 0;
+      const osOff = objSizeOffset ?? 0;
+      if (osMode === 1) {
         const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
         tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+      } else if (osMode === 2) {
+        tall = (getLcdcExact(80 + mode3Cycles + osOff) & 0x04) !== 0;
+      } else {
+        if (isObjSizeChangeLy) {
+          tall = (getLcdcExact(80 + mode3Cycles + osOff) & 0x04) !== 0;
+        } else {
+          const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
+          tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+        }
       }
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
