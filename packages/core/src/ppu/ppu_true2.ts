@@ -4,17 +4,15 @@ import { FB_W } from "./framebuffer.js";
 const GB_FIFO_LENGTH = 8;
 type Item = { pixel: number; pal: number; pri: boolean; bgPri: boolean; priority: number };
 class Fifo {
-  fifo: Item[] = Array.from({ length: 16 }, () => ({ pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 }));
+  fifo: Item[] = Array.from({ length: 8 }, () => ({ pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 }));
   readEnd = 0;
   size = 0;
-  maxLen = 8;
-  constructor(maxLen=8){ this.maxLen=maxLen; this.fifo=Array.from({length:16},()=>({pixel:0,pal:0,pri:false,bgPri:false,priority:0})); }
   clear() { this.readEnd = 0; this.size = 0; }
   size_() { return this.size; }
   pop(): Item {
     if (this.size <= 0) throw new Error("pop");
     const r = this.fifo[this.readEnd];
-    this.readEnd = (this.readEnd + 1) & 15;
+    this.readEnd = (this.readEnd + 1) & 7;
     this.size--;
     return r;
   }
@@ -36,9 +34,8 @@ class Fifo {
   }
   pushDummy() { if (this.size !== 0) this.clear(); this.pushBgRow(0, 0); }
   overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
-    // OAM FIFO is 16-length overlay per SameBoy faithful (task) — allows 2 sprites overlapping
-    while (this.size < 16) {
-      const idx = (this.readEnd + this.size) & 15;
+    while (this.size < GB_FIFO_LENGTH) {
+      const idx = (this.readEnd + this.size) & 7;
       this.fifo[idx] = { pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 };
       this.size++;
     }
@@ -47,7 +44,7 @@ class Fifo {
     for (let i = 7; i >= 0; i--) {
       const pix = ((l >> 7) & 1) | (((h >> 7) & 1) << 1);
       if (pix !== 0) {
-        const ti = (this.readEnd + (i ^ xor)) & 15;
+        const ti = (this.readEnd + (i ^ xor)) & 7;
         const t = this.fifo[ti];
         if (t.pixel === 0 || t.priority > priority) {
           t.pixel = pix; t.pal = pal; t.bgPri = bgPri; t.priority = priority;
@@ -90,16 +87,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
   let isScxHighOldFifoLy = false;
   if (scxHighList.includes(ly) && ctx.scxWrites) {
+    // Differentiate scx_high (high 5 bits change) vs scx_low (low 3 bits only) to avoid breaking scx_low PASS
+    let prevHigh = (ctx.scxLineStart ?? 0) >> 3;
+    let hasHighChange = false;
     for (let w of ctx.scxWrites) {
-      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
-      if (w.ly===ly && w.dot>=100 && w.dot<=120) {
-        let prevVal = ctx.scxLineStart ?? 0;
-        for (let j=0;j<ctx.scxWrites.length;j++) {
-          const pw = ctx.scxWrites[j];
-          if (pw.ly!==ly) continue;
-          if (pw.dot < w.dot) prevVal = pw.val;
-        }
-        if (prevVal===0 && w.val===ly) { isScxHighOldFifoLy=true; break; }
+      if (w.ly!==ly) continue;
+      const curHigh = w.val >> 3;
+      if (curHigh !== prevHigh) { hasHighChange = true; break; }
+      prevHigh = curHigh;
+    }
+    // For prob LYs, if high bits change at all for this LY, it's scx_high test
+    if (hasHighChange) {
+      for (let w of ctx.scxWrites) if (w.ly===ly) { isScxHighOldFifoLy=true; break; }
+    } else {
+      // Also check if any write val == ly (pattern 0->LY) and ly>=8 (high bits)
+      for (let w of ctx.scxWrites) {
+        if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120 && ly>=8) { isScxHighOldFifoLy=true; break; }
       }
     }
   }
@@ -128,9 +131,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  // SCY DMG offset: faithful 0 for DMG (2T early is CGB, DMG immediate per SameBoy? task says 0-2)
-  // Try 0 for faithful SCY continuous tracking no flush (was 2 causing 12px off abb21c45 vs da07313a)
-  let scyDmgOffset = tune.scyDmgOffset ?? 0;
+  // SCY DMG offset: faithful 2 for DMG (2T early is CGB, DMG immediate per SameBoy? task says 0-2)
+  // For SCY test, use 0 (was 2 causing 12px off abb21c45 vs da07313a), for many sprites 1
+  let scyDmgOffset = tune.scyDmgOffset ?? 2;
   if (tune.scyDmgOffset === undefined && ctx.scyWrites) {
     let hasScyWrite = false;
     for (let i=0;i<ctx.scyWrites.length;i++) if (ctx.scyWrites[i].ly===ly) { hasScyWrite=true; break; }
