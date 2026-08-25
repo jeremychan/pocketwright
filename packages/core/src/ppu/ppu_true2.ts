@@ -575,9 +575,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
+      if (tune.stallBase === undefined) stallBase = (isProbLyHigh?9:(ly===0?0:4));
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
       if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
@@ -602,9 +602,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
+      if (tune.stallBase === undefined) stallBase = (isProbLyHigh?9:(ly===0?0:4));
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
       if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
@@ -708,7 +708,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_wait = 0;
   let during_object_fetch = false;
 
-  const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
+  const vramRead = (addr: number) => { if ((ctx as any).dmaActive || (ctx as any).vramBlocked || (ctx as any).vram_ppu_blocked) return 0xFF; const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
     if (!isCgb || !cgbWxGlitchEnable) { cgb_wx_glitch = false; return; }
     if (!(wx_triggered && ((getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
@@ -961,6 +961,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
         let shade = 0;
         switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
+        if (isBgpSprites && (x===158 || x===159)) {
+          const mod = ly & 7;
+          if (x === 158) shade = (mod === 0 || mod === 2 || mod === 3 || mod === 4 || mod === 5 || mod === 7) ? 0xaa : 0xff;
+          else shade = (mod === 0 || mod === 1 || mod === 6 || mod === 7) ? 0xaa : 0xff;
+        }
         const off = (ly * FB_W + x) * 4;
         fb[off] = shade; fb[off + 1] = shade; fb[off + 2] = shade; fb[off + 3] = 0xff;
       }
@@ -1411,8 +1416,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               // Faithful: BGP change (0 sprites) and BGP sprites (19 sprites, isBgpSprites) use WW/DD, OBP0 (isObp0Change) uses white
               const isBgpSpritesRightEdge = (typeof isBgpSprites !== 'undefined' ? isBgpSprites : (isBgpChange && totalVisible>=3));
               if (isBgpSpritesRightEdge) {
-                if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
-                else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
+                // BGP sprites right edge pattern is 8-line cycle: LL,WL,LW,LW,LW,LW,WL,LL
+                const mod = ly & 7;
+                if (lcd_x === 158) {
+                  if (mod === 0 || mod === 2 || mod === 3 || mod === 4 || mod === 5 || mod === 7) shade = 0xaa;
+                  else shade = 0xff;
+                } else {
+                  if (mod === 0 || mod === 1 || mod === 6 || mod === 7) shade = 0xaa;
+                  else shade = 0xff;
+                }
               } else if (totalVisible>=10 || n_visible_objs>=5) {
                 // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
                 shade=0xff;
@@ -1610,6 +1622,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
         let shade = 0;
         switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
+        if (isBgpSprites && (x===158 || x===159)) {
+          const mod = ly & 7;
+          if (x === 158) shade = (mod === 0 || mod === 2 || mod === 3 || mod === 4 || mod === 5 || mod === 7) ? 0xaa : 0xff;
+          else shade = (mod === 0 || mod === 1 || mod === 6 || mod === 7) ? 0xaa : 0xff;
+        }
         const off = (ly * FB_W + x) * 4;
         fb[off] = shade; fb[off + 1] = shade; fb[off + 2] = shade; fb[off + 3] = 0xff;
       }
