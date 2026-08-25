@@ -1664,9 +1664,9 @@ export class PPU {
       } else if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === 0) {
+      } else if (this.ly < 144 && this.cyclesInLine === 1) {
         mode2Pulse = true;
-      } else if (this.ly === 144 && this.cyclesInLine === 0) {
+      } else if (this.ly === 144 && this.cyclesInLine === 1) {
         // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
         mode2Pulse = true;
       } else if (this.ly === 143 && this.cyclesInLine === 452) {
