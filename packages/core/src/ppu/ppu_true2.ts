@@ -579,7 +579,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.outputDelay === undefined) outputDelay = 7;
       if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?0:0);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:1);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -606,7 +606,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.outputDelay === undefined) outputDelay = 7;
       if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?0:0);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:1);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
