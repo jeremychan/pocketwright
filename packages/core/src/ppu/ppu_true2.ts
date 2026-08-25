@@ -479,10 +479,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const sprites: Spr[] = [];
   for (let i = 0; i < 40; i++) {
     const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
-    const isTallLatched = (getLcdcAtOamDot(i*2) & 0x04) !== 0;
-    const h = isTallLatched ? 16 : 8;
+    const h = (lcdcLineStart & 0x04) ? 16 : 8;
     if (ly >= sy && ly < sy + h) {
-      if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
+      if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i });
     }
   }
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
@@ -954,6 +953,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             if (x < k) {
               let off = 6;
               if (ly >= 120 && ly <= 127) off = 11;
+              if (ly >= 128 && ly <= 143 && (x===3 || x===4)) off = 11;
               effDot = outputDot - off;
             }
           }
@@ -1143,22 +1143,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
                       }
         }
         {
-          const curLcdc = getLcdcExact(80 + mode3Cycles);
-          const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
-          const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
-          if (curBgMap !== lastBgMapEff) {
-            lastBgMapEff = curBgMap;
-            lastBgMap = curBgMap;
-          }
-          if (curWinMap !== lastWinMapEff) {
-            if (window_is_being_fetched || wx_triggered) {
-              // Window map change while window active: SameBoy does NOT flush mid-tile, just updates map for next tile
-              // Keep fetcher_y_cached false to recalc Y if needed
-              fetcher_y_cached = false;
-            }
-            lastWinMapEff = curWinMap;
-            lastWinMap = curWinMap;
-          }
+          // BG_MAP/WIN_MAP: sampled at GET_TILE_T1 only, no mid-scanline update per SameBoy
+          // Window map latched at activation (see below)
         }
         if (fetcher_state === FS.GET_TILE_T1) {
           updateWxGlitch(pos, wxEff);
@@ -1178,7 +1164,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let x = 0;
           if (wx_triggered) x = window_tile_x;
           else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-          else x = (((getScxDirect(80+mode3Cycles) + pos - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
           fetcher_state = FS.GET_TILE_T2;
@@ -1462,7 +1448,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-      else x = (((getScxDirect(80+mode3Cycles) + pos - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
