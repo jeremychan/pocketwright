@@ -212,12 +212,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
   const wx0Special = tune.wx0Special ?? true;
-  const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? true;
+  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
+  const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbDPlus;
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
-  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 1;
+  const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
@@ -283,8 +283,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+    // Faithful SameBoy DMG LCDC conflict: old|(new&BG_EN) for 1T, then new
+    // BG_EN/BG_MAP/TILE_SEL/WIN_MAP sampled at GET_TILE_T1 only per SameBoy display.c 919-931
+    // No immediateMask 0x08|0x10|0x40 — all bits except BG_EN delayed 1T (prev), BG_EN OR glitch
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -306,8 +307,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     const age = dot - curDot;
     if (age===0) {
-      const immediateMask = 0x08 | 0x10 | 0x40;
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+      // SameBoy sm83_cpu.c 276: DMG LCDC conflict old|(new&BG_EN) for 1T, others delayed
+      return (prev | (cur & 0x01)) & 0xff;
     }
     return cur;
   };
@@ -357,13 +358,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ctx.scyLineStart ?? scyLineStart;
   };
   const getScyDirect = (dot: number): number => {
-    const isCgbLocal = ctx.model === "CGB";
-    const effDot = dot + (isCgbLocal ? 0 : 1);
+    // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.dot <= dot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
