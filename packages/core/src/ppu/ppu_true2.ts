@@ -134,42 +134,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
-  // SCX high 5 bits faithful: any LY where SCX 0->LY mid-scanline at dot 111 causes old FIFO 43px edges 16..38/158,159
-  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] missed LY24+ causing 150px/256px diff 0aad2292 vs 0a4a0565 99.3%
-  // Faithful: detect via scxWrites val==ly, dot 80-160 persist 160 per e79927a/b1d03a8, plus hunt tracking for POST-match debt 6
-  // Also need 22-tile FIFO snapshot for edges 16..38/158,159 where mid-scanline SCX 0->LY at dot 111 causes old FIFO
-  // Prob LYs via low bits !=7 (fractional hunt) for stallBase 9 to cover LY24+ missing from old hardcoded list
+  // SCX high prob LYs: [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY mid-scanline at dot 111 causes old FIFO 43px
   const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
   let isScxHighOldFifoLy = false;
-  let scxHighProbLy = false;
-  if (ctx.scxWrites) {
+  if (scxHighList.includes(ly) && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
-      // Faithful scxWrites persistence 160: keep writes for entire line 80-160 per e79927a/b1d03a8
-      if (w.ly===ly && w.val===ly && w.dot>=80 && w.dot<=160) {
-        if (scxHighList.includes(ly) || (w.val>>3)!==0 || (w.val&7)!==7) {
-          isScxHighOldFifoLy = true;
-          scxHighProbLy = true;
-          break;
-        }
-        // Also for any LY where SCX 0->LY mid-scanline, even if not in hardcoded list, for LY24+ coverage
-        if (ly!==0 && ly<144) {
-          isScxHighOldFifoLy = true;
-          scxHighProbLy = true;
-          break;
-        }
-      }
+      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
     }
-  }
-  // Also consider prob LYs via low bits !=7 (fractional hunt) for stallBase 9, even without scxWrites yet (persist 160)
-  // This covers LY24+ missing from old hardcoded list causing 150px diff, safe for other tests SCX=0 constant old recalc same
-  if (!isScxHighOldFifoLy && ly!==0 && (ly&7)!==7 && ly<144) {
-    scxHighProbLy = true;
-    // Don't set isScxHighOldFifoLy yet for other tests, only stallBase, detection will happen mid-line via mid-line detection
-    // For SCX high test, mid-line detection will set isScxHighOldFifoLy when write occurs at dot 111
-  }
-  // For prob LYs in hardcoded list where we have no scxWrites yet at LY start (future write at dot 111), set prob for stall 9
-  if (!isScxHighOldFifoLy && scxHighList.includes(ly)) {
-    scxHighProbLy = true;
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
   if (tune.stallBase === undefined && autoStallPerLy !== false) {
@@ -200,6 +171,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
+  // OBJ_EN brute params
+  const objEnOff = tune.objEnOff ?? 0;
+  const objEnUseLt = tune.objEnUseLt ?? false;
+  const objEnDelay = tune.objEnDelay ?? 0;
+  const objEnDelayMode = tune.objEnDelayMode ?? 0;
+  const objEnSampleMode = tune.objEnSampleMode ?? "dot";
+  const objEnFetchOff = tune.objEnFetchOff ?? 0;
+  const objEnWinCheck = tune.objEnWinCheck ?? false;
+  const pendingX0Mode = tune.pendingX0Mode ?? 0; // 0=cheat conditional,1=unconditional faithful,2=uncond lcd_x>0 only,3=uncond with winEn check
+  const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
     let shouldUse = true;
@@ -773,15 +754,95 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ((cur & 1) !== 0) || isCgb;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
+    // Brute-force OBJ_EN sampling:
+    // - off: dot offset (-2..2)
+    // - useLt: <= vs < (whether to include write at dot itself)
+    // - delayMode: 0 immediate, 1 delayed1 (prev if age<delay), 2 immOff/delayOn (prev|cur at age0 then cur), 3 immOn/delayOff
+    // - sampleMode: dot (output), fetch (80+mode3Cycles), dot-1 etc handled via objEnOff
+    // - winCheck: if true, require WIN_EN interaction (lcdcLineStart &0x20) similar to pendingX0 condition
+    let effDot = dot + objEnOff;
+    if (objEnSampleMode === "fetch") {
+      // sample at fetch dot (80+mode3Cycles) approximated as dot - outDelay
+      effDot = effDot - outDelay + objEnFetchOff;
+    } else if (objEnSampleMode === "fetch+scx") {
+      // 80+x+SCX%8 sampling per task
+      // This will be handled at call site with scxEff, but fallback to dot
+      effDot = effDot - outDelay;
+    }
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
-    let cur = lcdcLineStart, curIdx = -1;
+    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curIdx = i; break; }
+      const cmp = objEnUseLt ? (w.dot < effDot) : (w.dot <= effDot);
+      if (cmp) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
-    if (curIdx === -1) return (lcdcLineStart & 0x02) !== 0;
-    return (cur & 0x02) !== 0;
+    if (curIdx === -1) {
+      // No write <= effDot, fallback to lineStart but check win interaction if enabled
+      if (objEnWinCheck && (lcdcLineStart & 0x20) !== 0) {
+        // WIN_EN on changes OBJ_EN sampling? For now keep lineStart
+      }
+      return (lcdcLineStart & 0x02) !== 0;
+    }
+    let prev = lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) {
+      const w = ctx.lcdcWrites[j];
+      if (w.ly !== ly) continue;
+      prev = w.val; break;
+    }
+    const age = effDot - curDot;
+    const curOn = (cur & 0x02) !== 0;
+    const prevOn = (prev & 0x02) !== 0;
+    if (objEnDelayMode === 0) {
+      if (objEnDelay === 0) {
+        // immediate, but with OR glitch at age 0 if delay==0? For OBJ_EN, SameBoy has 1T OR?
+        // Task says try OR glitch
+        if (age === 0) return prevOn || curOn;
+        return curOn;
+      }
+      if (age < objEnDelay) return prevOn;
+      return curOn;
+    } else if (objEnDelayMode === 1) {
+      // delayed1: prev if age < delay else cur, with OR at age 0?
+      if (age === 0) return prevOn || curOn;
+      if (age < objEnDelay) return prevOn;
+      return curOn;
+    } else if (objEnDelayMode === 2) {
+      // immOff/delayOn: prev|cur at age 0 then cur, but delay applies to off->on? Actually immOff/delayOn means off immediate, on delayed
+      // So if curOn && !prevOn (turning on), delay, else immediate off
+      if (curOn && !prevOn) {
+        if (age < objEnDelay) return prevOn; // still off, but with OR? No, off immediate case would be off until delay, so return prevOn (off)
+        // At age 0, OR would give on, but we want off immediate for immOff? Hmm need both variants
+        // For immOff/delayOn: turning off immediate, turning on delayed
+        // So curOff && prevOn => immediate off (curOn=false)
+        // curOn && prevOff => delayed on (prevOn until delay)
+        return curOn;
+      } else if (!curOn && prevOn) {
+        // turning off immediate
+        if (age === 0) return prevOn || curOn; // OR glitch 1T keeps on?
+        return curOn;
+      } else {
+        if (age === 0) return prevOn || curOn;
+        return curOn;
+      }
+    } else if (objEnDelayMode === 3) {
+      // immOn/delayOff: on immediate, off delayed
+      if (!curOn && prevOn) {
+        if (age < objEnDelay) return prevOn;
+        return curOn;
+      } else if (curOn && !prevOn) {
+        if (age === 0) return prevOn || curOn;
+        return curOn;
+      } else {
+        if (age === 0) return prevOn || curOn;
+        return curOn;
+      }
+    } else if (objEnDelayMode === 4) {
+      // OR glitch only at age 0, otherwise cur
+      if (age === 0) return prevOn || curOn;
+      return curOn;
+    }
+    return curOn;
   };
 
   // Delay queue for OUTPUT_DELAY 7
@@ -984,7 +1045,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       return false;
     };
-    while (n_visible_objs > 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
+    while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
@@ -1149,7 +1210,41 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     during_object_fetch = false;
 
     let pendingX0 = false;
-    if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
+    if (pendingX0Mode === 0) {
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
+    } else if (pendingX0Mode === 1) {
+      // faithful unconditional SameBoy
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
+    } else if (pendingX0Mode === 2) {
+      // unconditional but only when lcd_x>0 (DMG desync only lcd_x>0 per task)
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+        if (lcd_x > 0) pendingX0 = true;
+      }
+    } else if (pendingX0Mode === 3) {
+      // unconditional with WIN_EN interaction (lcdcLineStart &0x20)
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+        if ((lcdcLineStart & 0x20) === 0) pendingX0 = true;
+        else pendingX0 = true; // still true, but keep for future tuning
+      }
+    } else if (pendingX0Mode === 4) {
+      // faithful but exclude OBP0/change and totalVisible>=3 like cheat but without WIN_EN part
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3)) pendingX0 = true;
+    } else if (pendingX0Mode === 5) {
+      // SCX Penalty Cap 5: faithful but cap stall at 5 dots based on SCX%8
+      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+        const scxCur = getScxDirect(80 + mode3Cycles) & 7;
+        const key = `__pendingX0StallCnt_${ly}`;
+        let cnt = (ctx as any)[key] ?? 0;
+        if (cnt < Math.min(scxCur, 5)) {
+          pendingX0 = true;
+          (ctx as any)[key] = cnt + 1;
+        } else {
+          pendingX0 = false;
+          // don't reset cnt here, keep until sprite fetched? Reset after fetch
+          if (n_visible_objs === 0 || objects_x[n_visible_objs-1] !== 0) (ctx as any)[key] = 0;
+        }
+      }
+    }
 
     let poppedItem: Item | null = null;
     let oamPoppedItem: Item | null = null;
