@@ -890,6 +890,11 @@ export class PPU {
         if (this.isLcdOn() && this.ly < 144) {
           this.scxWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.scxWrites.length > 160) this.scxWrites.shift();
+          // Persistent flag for SCX high 5 bits faithful handling (not global, per-PPU instance)
+          if ((v>>3)!==0) {
+            (this as any).__hasHighScxWriteHist = true;
+          }
+          (this as any).__hasAnyScxWrite = true;
         }
         break;
       }
