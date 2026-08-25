@@ -1908,8 +1908,9 @@ export class PPU {
     let pendingWX = 0;
     let windowDelay = 0;
 
-    // --- SCX tuning hook for Mealybug low/high bits experiments ---
-    const __scxTune: any = (() => { try { return (globalThis as any).__SCX_TUNE__; } catch { return null; } })() || {};
+    // --- SCX tuning hook for Mealybug low/high bits experiments (legacy fallback) ---
+    // Faithful: no globals — use instance ppuTune or defaults
+    const __scxTune: any = (this as any).ppuTune?.scx ?? (this as any).ppuTune ?? {};
     const lowLatchDot: number | null = __scxTune.lowLatchDot ?? null;
     const highMode: string = __scxTune.highMode ?? "continuous";
     const stallBase: number = __scxTune.stallBase ?? 9;
@@ -1918,7 +1919,7 @@ export class PPU {
     const perTileSampleOffset: number = __scxTune.perTileSampleOffset ?? 0;
     const useLatchedLowForFetcher: boolean = __scxTune.useLatchedLowForFetcher ?? true;
     // --- BGP/PPU tuning hook for Mealybug brute force ---
-    const __ppuTune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
+    const __ppuTune: any = (this as any).ppuTune ?? {};
     const _stallBase = __ppuTune.stallBase ?? stallBase;
     const _outDelay = __ppuTune.outDelay ?? 7;
     const _bgpDmgDelay = __ppuTune.bgpDmgDelay ?? 4;
