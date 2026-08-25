@@ -577,9 +577,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?0:0);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -604,9 +604,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?0:0);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -989,7 +989,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (tileSelGlitchEnable && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) tile_sel_glitch = true;
+    if (isCgb && tileSelGlitchEnable && !wx_triggered && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      tile_sel_glitch = true;
+      // CGB faithful: TILE_SEL change mid-fetch causes corruption, restart at LOW_T1 with same tile index but new base
+      // For window, TILE_SEL is latched at window start, so no mid-window glitch
+      // DMG allows mixing (0 and 1 stages read separately), so no restart for DMG
+      if (!window_is_being_fetched) {
+        last_tileset = tileSelEff;
+        fetcher_state = FS.GET_TILE_DATA_LOW_T1;
+      }
+    }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
     // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
