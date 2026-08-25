@@ -229,7 +229,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const objEnSampleMode = tune.objEnSampleMode ?? "dot";
   const objEnFetchOff = tune.objEnFetchOff ?? 0;
   const objEnWinCheck = tune.objEnWinCheck ?? false;
-  const pendingX0Mode = tune.pendingX0Mode ?? 0; // 0=cheat conditional,1=unconditional faithful,2=uncond lcd_x>0 only,3=uncond with winEn check
+  const pendingX0Mode = tune.pendingX0Mode ?? 1; // 0=cheat conditional,1=unconditional faithful (default),2=uncond lcd_x>0 only,3=uncond with winEn check
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
@@ -482,7 +482,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
 
   type Spr = { x: number; y: number; tile: number; flags: number; idx: number };
-  const sprites: Spr[] = [];
+  let sprites: Spr[] = [];
   for (let i = 0; i < 40; i++) {
     const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
     const h = (lcdcLineStart & 0x04) ? 16 : 8;
@@ -491,16 +491,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   }
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
-  const visibleDesc = [...sprites].sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
+  let visibleDesc = [...sprites].sort((a, b) => (b.x - a.x) || (b.idx - a.idx));
   let n_visible_objs = visibleDesc.length;
   // DMG: if OBJ_EN off at start of line (mode 2), no sprites for this line, even if OBJ_EN turns on mid-line (OAM scan already done)
   // CGB: always scan, even if OBJ_EN off at start, but check at pop
+  // Faithful @a7d4aa2: clear both sprites and visibleDesc when OBJ_EN off at start (DMG)
   if (!isCgb && (lcdcLineStart & 0x02) === 0) {
-    // DMG, OBJ_EN off at start, no sprites for this line
     n_visible_objs = 0;
-    // Need to clear visibleDesc as well – but visibleDesc is const, so we need to make it let and clear
-    // For now, set n_visible_objs=0 which is enough for our logic (we use n_visible_objs to determine manySprites etc.)
-    // visibleDesc still has sprites but n_visible_objs=0 means we won't use them for matching
+    sprites = [];
+    visibleDesc = [];
   }
   // Dynamic outDelay & BGP mode: many sprites total (19) -> outDelay 5 gives best diff 76 vs 184 for obp0
   // Count total sprites in OAM that are in visible range (y 0..143)
@@ -687,6 +686,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return data_for_sel_glitch;
   };
   const checkWxJustChanged = (dot: number) => {
+    if ((ctx as any).wx_just_changed || (ctx as any).__wx_just_changed || (ctx as any).wxJustChanged) return true;
     if (!ctx.wxWrites) return false;
     for (let i = ctx.wxWrites.length - 1; i >= 0; i--) {
       const w = ctx.wxWrites[i];
@@ -811,19 +811,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ((cur & 1) !== 0) || isCgb;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
-    // Brute-force OBJ_EN sampling:
-    // - off: dot offset (-2..2)
-    // - useLt: <= vs < (whether to include write at dot itself)
-    // - delayMode: 0 immediate, 1 delayed1 (prev if age<delay), 2 immOff/delayOn (prev|cur at age0 then cur), 3 immOn/delayOff
-    // - sampleMode: dot (output), fetch (80+mode3Cycles), dot-1 etc handled via objEnOff
-    // - winCheck: if true, require WIN_EN interaction (lcdcLineStart &0x20) similar to pendingX0 condition
+    // Brute-force OBJ_EN sampling with suppression at pixel_x==0 or during sprite fetch (vibeboy a4baa97)
     let effDot = dot + objEnOff;
     if (objEnSampleMode === "fetch") {
-      // sample at fetch dot (80+mode3Cycles) approximated as dot - outDelay
       effDot = effDot - outDelay + objEnFetchOff;
     } else if (objEnSampleMode === "fetch+scx") {
-      // 80+x+SCX%8 sampling per task
-      // This will be handled at call site with scxEff, but fallback to dot
       effDot = effDot - outDelay;
     }
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
@@ -835,9 +827,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (cmp) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) {
-      // No write <= effDot, fallback to lineStart but check win interaction if enabled
       if (objEnWinCheck && (lcdcLineStart & 0x20) !== 0) {
-        // WIN_EN on changes OBJ_EN sampling? For now keep lineStart
       }
       return (lcdcLineStart & 0x02) !== 0;
     }
@@ -850,40 +840,44 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const age = effDot - curDot;
     const curOn = (cur & 0x02) !== 0;
     const prevOn = (prev & 0x02) !== 0;
+    // OBJ_EN suppression: if disabling OBJ_EN and lcd_x==0 or during sprite fetch, clear old bit before glitch (no OR)
+    const isDisabling = prevOn && !curOn;
+    if (isDisabling) {
+      const pos = (ctx as any).pos ?? (ctx as any).position_in_line ?? (ctx as any).__pos ?? -999;
+      const lcdX = (ctx as any).lcd_x ?? (ctx as any).__lcd_x ?? -1;
+      const duringFetch = (ctx as any).during_object_fetch ?? (ctx as any).__during_object_fetch ?? (ctx as any).sprite_fetch_active ?? false;
+      // SameBoy: position_in_line==0 (pos==0) or during_object_fetch
+      if (pos === 0 || duringFetch) {
+        return curOn;
+      }
+      // Also check lcd_x==0 as fallback (vibeboy pixel_x==0)
+      if (lcdX === 0) {
+        return curOn;
+      }
+    }
     if (objEnDelayMode === 0) {
       if (objEnDelay === 0) {
-        // immediate, but with OR glitch at age 0 if delay==0? For OBJ_EN, SameBoy has 1T OR?
-        // Task says try OR glitch
         if (age === 0) return prevOn || curOn;
         return curOn;
       }
       if (age < objEnDelay) return prevOn;
       return curOn;
     } else if (objEnDelayMode === 1) {
-      // delayed1: prev if age < delay else cur, with OR at age 0?
       if (age === 0) return prevOn || curOn;
       if (age < objEnDelay) return prevOn;
       return curOn;
     } else if (objEnDelayMode === 2) {
-      // immOff/delayOn: prev|cur at age 0 then cur, but delay applies to off->on? Actually immOff/delayOn means off immediate, on delayed
-      // So if curOn && !prevOn (turning on), delay, else immediate off
       if (curOn && !prevOn) {
-        if (age < objEnDelay) return prevOn; // still off, but with OR? No, off immediate case would be off until delay, so return prevOn (off)
-        // At age 0, OR would give on, but we want off immediate for immOff? Hmm need both variants
-        // For immOff/delayOn: turning off immediate, turning on delayed
-        // So curOff && prevOn => immediate off (curOn=false)
-        // curOn && prevOff => delayed on (prevOn until delay)
+        if (age < objEnDelay) return prevOn;
         return curOn;
       } else if (!curOn && prevOn) {
-        // turning off immediate
-        if (age === 0) return prevOn || curOn; // OR glitch 1T keeps on?
+        if (age === 0) return prevOn || curOn;
         return curOn;
       } else {
         if (age === 0) return prevOn || curOn;
         return curOn;
       }
     } else if (objEnDelayMode === 3) {
-      // immOn/delayOff: on immediate, off delayed
       if (!curOn && prevOn) {
         if (age < objEnDelay) return prevOn;
         return curOn;
@@ -895,7 +889,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         return curOn;
       }
     } else if (objEnDelayMode === 4) {
-      // OR glitch only at age 0, otherwise cur
       if (age === 0) return prevOn || curOn;
       return curOn;
     }
@@ -911,6 +904,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let safety = 0;
   while (lcd_x < 160) {
     if (++safety > 8000) break;
+    // Expose pos and lcd_x and during_object_fetch for CPU LCDC_DMG glitch handling (OBJ_EN suppression at pos==0 or sprite fetch)
+    (ctx as any).pos = pos;
+    (ctx as any).position_in_line = pos;
+    (ctx as any).__pos = pos;
+    (ctx as any).lcd_x = lcd_x;
+    (ctx as any).__lcd_x = lcd_x;
+    (ctx as any).during_object_fetch = during_object_fetch;
+    (ctx as any).__during_object_fetch = during_object_fetch;
+    (ctx as any).sprite_fetch_active = during_object_fetch;
+    // Debug for obj_en LY143
+    if (ly===143 && (ctx as any).lcdcWrites) {
+      const ws = (ctx as any).lcdcWrites.filter((w:any)=>w.ly===ly && w.dot>=100 && w.dot<=210);
+      if (ws.length && safety<5) {
+        // console.log(`LY143 dot ${80+mode3Cycles+outDelay} pos ${pos} lcd_x ${lcd_x} duringFetch ${during_object_fetch} writes`, JSON.stringify(ws));
+      }
+    }
     const dotBase = 80 + mode3Cycles;
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
@@ -1106,16 +1115,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     let object_fetch_aborted = false;
     const checkObjEnAbort = (dotCheck: number): boolean => {
       if (isCgb) return false;
+      // Faithful: read OBJ_EN through conflict mix (like LCD output), abort if effective goes from on->off during fetch
+      // Use getLcdcObjEnEffAt which already handles mix and pos==0/during_fetch suppression
+      const curEff = getLcdcObjEnEffAt(dotCheck);
+      const prevEff = getLcdcObjEnEffAt(dotCheck-1);
+      if (prevEff && !curEff) return true;
+      // Also check raw writes window for cases where mix not yet updated but write in progress (SameBoy's during_object_fetch check)
       if (!ctx.lcdcWrites) return false;
       for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
         const w=ctx.lcdcWrites[i];
         if (w.ly!==ly) continue;
-        if (w.dot === dotCheck) {
+        if (w.dot <= dotCheck && w.dot >= dotCheck-5) {
           const prevOn = (i>0 ? (ctx.lcdcWrites[i-1].ly===ly ? (ctx.lcdcWrites[i-1].val & 0x02)!==0 : (lcdcLineStart & 0x02)!==0) : (lcdcLineStart & 0x02)!==0);
           const curOn = (w.val & 0x02)!==0;
           if (prevOn && !curOn) return true;
         }
-        if (w.dot < dotCheck-1) break;
+        if (w.dot < dotCheck-6) break;
       }
       return false;
     };
@@ -1267,12 +1282,23 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (object_fetch_aborted) {
           // SameBoy: abort current object fetch, skip remaining sprites at same x
           // Clear n_visible_objs for sprites at same x
+          // SameBoy also does cycles_for_line += display_cycles/2 (extra stall)
           const abortX = x_for_object_match;
           while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
           object_fetch_aborted = false;
           during_object_fetch = false;
+          // Extra stall to simulate display_cycles/2 (approx 2 dots)
+          mode3Cycles += 2;
           break;
         }
+      }
+      // Check abort during OAM tile/flags read (2T) and VRAM reads
+      if (checkObjEnAbort(80 + mode3Cycles)) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        during_object_fetch = false;
+        mode3Cycles += 2;
+        continue;
       }
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
@@ -1284,7 +1310,21 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
       if (isCgb && (objFlags & 0x08)) lineAddr += 0x2000;
       const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
+      if (checkObjEnAbort(80 + mode3Cycles)) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        during_object_fetch = false;
+        mode3Cycles += 1;
+        continue;
+      }
       const high = vramRead((lineAddr + 1) & 0x1fff); mode3Cycles += 1;
+      if (checkObjEnAbort(80 + mode3Cycles)) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        during_object_fetch = false;
+        mode3Cycles += 1;
+        continue;
+      }
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;

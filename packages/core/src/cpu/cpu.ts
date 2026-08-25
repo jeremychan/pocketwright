@@ -200,29 +200,47 @@ export class CPU {
           that.pendingCycles = 6;
           raw.write8(addr, v & 0xff);
         } else if (kind==='WX_DMG') {
-          // WX_DMG: adv pending, write, set wx_just_changed flag 1 T, adv1, pending=3
+          // WX_DMG: adv pending, write, set wx_just_changed flag 1 T, adv1, pending=3 (vibeboy a4baa97)
           that.tick(that.pendingCycles);
           raw.write8(addr, v & 0xff);
-          // signal PPU wx glitch if available (optional flag)
-          try { const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu; if (p && 'wxJustChanged' in p) {} } catch {}
+          try {
+            const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu;
+            if (p) {
+              p.wx_just_changed = true;
+              p.__wx_just_changed = true;
+              p.wxJustChanged = true;
+            }
+          } catch {}
           that.tick(1);
+          try {
+            const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu;
+            if (p) {
+              p.wx_just_changed = false;
+              p.__wx_just_changed = false;
+              p.wxJustChanged = false;
+            }
+          } catch {}
           that.pendingCycles = 3;
         } else if (kind==='LCDC_DMG') {
           // DMG LCDC glitch: old = read, adv pending-2, display_sync, write old|BG_EN intermediate, adv1, write new, pending=5
-          // OBJ_EN clearing when pos==0 or during_object_fetch is handled in PPU getLcdcExact (has pos/during_fetch), not here, to be precise.
-          // Window disable glitch (WIN_EN off while window_is_being_fetched) also handled in PPU.
+          // OBJ_EN suppression at position_in_line==0 or during sprite fetch (SameBoy sm83_cpu.c:230-234, vibeboy a4baa97)
           let old = 0;
           try { old = raw.read8(addr) &0xff; } catch {}
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
-          // display_sync in SameBoy - our tick already advanced PPU, but ensure sync
+          let oldForGlitch = old;
           try {
             const ppu: any = (that as any).ppu ?? (that.rawBus as any)?.ppu ?? (that as any).bus?.ppu;
-            if (ppu && ppu.cyclesInLine !== undefined) {
-              // no-op, tick already synced
+            if (ppu) {
+              const pos = ppu.pos ?? ppu.position_in_line ?? ppu.__pos ?? -999;
+              const duringFetch = ppu.during_object_fetch ?? ppu.__during_object_fetch ?? ppu.sprite_fetch_active ?? false;
+              const isDisablingObjEn = (v & 0x02) === 0 && (old & 0x02) !== 0;
+              if (isDisablingObjEn && (pos === 0 || duringFetch)) {
+                oldForGlitch &= ~0x02;
+              }
             }
           } catch {}
-          const intermediate = (old | (v & 0x01)) &0xff; // old | BG_EN (faithful, no OBJ_EN clear here)
+          const intermediate = (oldForGlitch | (v & 0x01)) &0xff;
           try { raw.write8(addr, intermediate); } catch {}
           that.tick(1);
           that.pendingCycles = 5;
