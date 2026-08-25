@@ -223,7 +223,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
-  const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
+  const fetcherYCacheEffective = true; // try caching for DMG
   const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
