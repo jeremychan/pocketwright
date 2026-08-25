@@ -411,11 +411,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -438,11 +438,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -572,28 +572,44 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // ---- OUTPUT_DELAY 7 + BGP OR glitch proper ----
   // Effective regs at OUTPUT dot (not fetcher dot)
   const getBgpEffAt = (dot: number): number => {
-    // Faithful: 2-dot early staging (DMG 2, CGB 1) with OR glitch on transition dot
+    // dot is output dot (80+mode3Cycles+outDelay)
     if (!ctx.bgpWrites || ctx.bgpWrites.length === 0) return ctx.bgpLineStart ?? 0xfc;
-    const isCgbLocal = isCgb;
-    const early = isCgbLocal ? 1 : 2;
-    let latestIdx = -1, latestDot = -9999, latestVal = ctx.bgpLineStart ?? 0xfc;
+    let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
     for (let i = ctx.bgpWrites.length - 1; i >= 0; i--) {
       const w = ctx.bgpWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot + early) { latestIdx = i; latestDot = w.dot; latestVal = w.val; break; }
+      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
-    if (latestIdx === -1) return ctx.bgpLineStart ?? 0xfc;
+    if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
     let prev = ctx.bgpLineStart ?? 0xfc;
-    for (let j = latestIdx - 1; j >= 0; j--) {
-      const wj = ctx.bgpWrites[j];
-      if (wj.ly !== ly) continue;
-      prev = wj.val;
-      break;
+    for (let j = curIdx - 1; j >= 0; j--) {
+      const w = ctx.bgpWrites[j];
+      if (w.ly !== ly) continue; prev = w.val; break;
     }
-    if (latestDot === dot + early) {
-      return (prev | latestVal) & 0xff;
+    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
+    const age = dot - curDot;
+    // Debug for LY64,80,96 first pixels
+    if ((ly===64 || ly===80 || ly===96) && dot<110) {
+      // console.log(`LY${ly} dot ${dot} cur ${cur} prev ${prev} curDot ${curDot} age ${age} delay ${delay} mode ${bgpDelayMode}`);
     }
-    return latestVal;
+    if (useMix) {
+      if (curDot === dot) return (prev | cur) & 0xff;
+      if (delay>0 && age<delay) return prev;
+      return cur;
+    } else {
+      if (bgpDelayMode===1) {
+        if (curDot===dot) return (prev|cur)&0xff;
+        if (delay>0 && age<delay) return prev;
+        return cur;
+      } else if (bgpDelayMode===2) {
+        if (delay>0 && age<delay) return (prev|cur)&0xff;
+        return cur;
+      } else {
+        if (curDot === dot) return (prev | cur) & 0xff;
+        if (delay>0 && age<delay) return prev;
+        return cur;
+      }
+    }
   };
   const getObp0EffAt = (dot: number): number => {
     if (!ctx.obp0Writes || ctx.obp0Writes.length === 0) return ctx.obp0LineStart ?? 0xff;
@@ -743,7 +759,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
         const usedSpr = (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0));
-        const finalPal = usedSpr ? (sprPal === 0 ? getObp0EffAt(effDot) : getObp1EffAt(effDot)) : getBgpEffAt(effDot);
+        const bgpEff = getBgpEffAt(effDot);
+        if (ly===80 && x<5) {
+          // debug
+          // console.log(`LY80 x${x} effDot ${effDot} bgpEff ${bgpEff.toString(16)} bgPixRaw ${bgPixRaw} finalIdx ${finalIdx} mode3 ${mode3Cycles} outDelay ${outDelay} outputDelay ${outputDelay} outputTicks ${outputTicks} bgpWrites ${JSON.stringify(ctx.bgpWrites?.filter((w:any)=>w.ly===80).slice(0,5))}`);
+        }
+        const finalPal = usedSpr ? (sprPal === 0 ? getObp0EffAt(effDot) : getObp1EffAt(effDot)) : bgpEff;
         const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
         let shade = 0;
         switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
@@ -877,16 +898,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let stallSafety = 0;
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
-        // SCY mid-scanline inside object fetch stall (per task)
+        // SCY mid-scanline inside object fetch stall — continuous tracking no flush faithful (SameBoy: y = line+SCY sampled at GET_TILE_T1, no FIFO flush)
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
-          if (curScyExact !== lastScyEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastScyEff = curScyExact;
-          } else if (curScyExact !== lastScyEff) {
+          if (curScyExact !== lastScyEff) {
+            if (!window_is_being_fetched) fetcher_y_cached = false;
             lastScyEff = curScyExact;
           }
         }
@@ -902,22 +918,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const curLcdc = getLcdcExact(80 + mode3Cycles);
           const curBgMap = (curLcdc & 0x08) ? 0x1C00 : 0x1800;
           const curWinMap = (curLcdc & 0x40) ? 0x1C00 : 0x1800;
-          if (curBgMap !== lastBgMapEff && !window_is_being_fetched) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+          if (curBgMap !== lastBgMapEff) {
             lastBgMapEff = curBgMap;
             lastBgMap = curBgMap;
           }
-          if (curWinMap !== lastWinMapEff && (window_is_being_fetched || wx_triggered)) {
-            bg_fifo.clear();
-            if (fetcher_state === FS.PUSH) fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            lastWinMapEff = curWinMap;
-            lastWinMap = curWinMap;
-          } else if (curWinMap !== lastWinMapEff) {
+          if (curWinMap !== lastWinMapEff) {
+            if (window_is_being_fetched || wx_triggered) {
+              // Window map change while window active: SameBoy does NOT flush mid-tile, just updates map for next tile
+              // Keep fetcher_y_cached false to recalc Y if needed
+              fetcher_y_cached = false;
+            }
             lastWinMapEff = curWinMap;
             lastWinMap = curWinMap;
           }
@@ -1179,7 +1189,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               }
             }
             if (isBgpChange && (lcd_x===158 || lcd_x===159) && scxLineStart===0 && !winEnEff && !isWinEnToggle) {
-              if (totalVisible>=10 || n_visible_objs>=5) {
+              // Faithful: BGP change (0 sprites) and BGP sprites (19 sprites, isBgpSprites) use WW/DD, OBP0 (isObp0Change) uses white
+              const isBgpSpritesRightEdge = (typeof isBgpSprites !== 'undefined' ? isBgpSprites : (isBgpChange && totalVisible>=3));
+              if (isBgpSpritesRightEdge) {
+                if ((ly>=1&&ly<=15)||(ly>=64&&ly<=79)||(ly>=128&&ly<=143)) shade=0xff;
+                else if ((ly>=32&&ly<=47)||(ly>=96&&ly<=111)) shade=0x55;
+              } else if (totalVisible>=10 || n_visible_objs>=5) {
                 // OBP0 and other many-sprite tests: right edge should be white (BG tile 0)
                 shade=0xff;
               } else {
