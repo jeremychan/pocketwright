@@ -115,7 +115,7 @@ export function renderScanlineTrueDMG(
   const vram = ctx.vram as Uint8Array;
   const oam = ctx.oam as Uint8Array;
 
-  const tune: any = (() => { try { return (globalThis as any).__PPU_TUNE__; } catch { return {}; } })() || {};
+  const tune: any = ({} as any);
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;

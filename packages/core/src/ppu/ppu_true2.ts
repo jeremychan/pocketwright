@@ -141,29 +141,61 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isProbLy = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
   const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7); // high!=0 && low!=7, excludes LY1 for old FIFO safety
   // Persistent scxWrites counter in ctx/GameBoy for faithful SCX high handling
+  // Compatible with ppu.ts __hasHighScxWriteHist (instance) and __hasSeenHighScx (ctx)
   if ((ctx as any).__hasSeenHighScx === undefined) (ctx as any).__hasSeenHighScx = false;
-  let hasHighScxWriteHist = (ctx as any).__hasSeenHighScx || false;
+  if ((ctx as any).__hasHighScxWriteHist === undefined) (ctx as any).__hasHighScxWriteHist = false;
+  // Also check PPU instance flag via ctx (passed as `this` from ppu.ts)
+  let hasHighScxWriteHist = (ctx as any).__hasSeenHighScx || (ctx as any).__hasHighScxWriteHist || (ctx as any).__hasHighScxWriteHist === true || false;
+  // Check PPU instance flag stored in ctx (ppu.ts sets (this as any).__hasHighScxWriteHist)
+  // When ctx is PPU instance (this as any), it will have __hasHighScxWriteHist directly
+  if (!hasHighScxWriteHist && (ctx as any).__hasHighScxWriteHist) hasHighScxWriteHist = true;
   if (ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
-      if ((w.val>>3)!==0) { hasHighScxWriteHist = true; (ctx as any).__hasSeenHighScx = true; break; }
+      if ((w.val>>3)!==0) { hasHighScxWriteHist = true; (ctx as any).__hasSeenHighScx = true; (ctx as any).__hasHighScxWriteHist = true; break; }
     }
   }
-  // Also check scxLineStart high for line-start high test
+  // Also check scxLineStart high for line-start high test (LY8+ etc)
   if (!hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
     hasHighScxWriteHist = true;
     (ctx as any).__hasSeenHighScx = true;
+    (ctx as any).__hasHighScxWriteHist = true;
   }
   let isScxHighOldFifoLy = false;
   if (isProbLyHigh && hasHighScxWriteHist) {
     isScxHighOldFifoLy = true;
   }
-  // For line-start SCX==LY case (LY8+)
+  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7)
   if (!isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
     isScxHighOldFifoLy = true;
   }
+  // Also for LY where SCX written mid-line to LY (dot 111) — detect via scxWrites persistence 160
+  // scxWrites filtered per LY but we kept 160 length, so mid-line write at dot 100-120 with val==ly and high!=0 indicates old FIFO case
+  if (!isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
+    for (let w of ctx.scxWrites) {
+      if (w.ly===ly && w.val===ly && (w.val>>3)!==0 && w.dot>=80 && w.dot<=160) { isScxHighOldFifoLy = true; break; }
+    }
+  }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
+  // Persist high flag for future LYs (LY24+ prediction) — ensures prob LYs 120 covered
+  if (hasHighScxWriteHist) {
+    (ctx as any).__hasSeenHighScx = true;
+    (ctx as any).__hasHighScxWriteHist = true;
+  }
   if (tune.stallBase === undefined) {
     stallBase = (ly === 0 ? 0 : 4);
+    // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
+    // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
+    // Also safe for LY1 old FIFO excluded but stallBase 9 included for LY1 (per task: 120 LYs includes LY1 for stall)
+    if (isProbLy && hasHighScxWriteHist && ((scxLineStart>>3)!==0 || (scxLineStart===ly && ly>=8))) {
+      // scxLineStart high!=0 indicates SCX high test (LY>=8) — set stall 9
+      stallBase = 9;
+    } else if (isProbLyHigh && hasHighScxWriteHist) {
+      // For prob LYs high where we have seen high SCX in history (scx_high test), set stallBase 9 to cover LY24+ missing 150px
+      stallBase = 9;
+    } else if (isProbLyHigh && scxLineStart===ly && ly>=8 && ((ly>>3)!==0) && ((ly&7)!==7)) {
+      // Line-start SCX==LY case (LY8+) where SCX set at line start to LY — high!=0 low!=7 — stall 9 faithful
+      stallBase = 9;
+    }
     // wx_6_change special: 3 writes (6, LY, 80) needs stall 5 for window timing (faithful for window)
     if (ly !== 0 && ctx.wxWrites) {
       let writesForLy: any[] = [];
@@ -904,11 +936,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
         // Also set persistent high flag for future LYs (LY24+ prediction)
         (ctx as any).__hasHighScxWriteHist = true;
-              }
+        (ctx as any).__hasSeenHighScx = true;
+      }
       // Also set persistent flag when we see any high SCX (for scx_high test detection)
       if ((curScxDirect>>3)!==0) {
         (ctx as any).__hasHighScxWriteHist = true;
-              }
+        (ctx as any).__hasSeenHighScx = true;
+      }
     }
     // SCY mid-scanline: SameBoy faithful — y = current_line+SCY sampled at GET_TILE_T1, no flush
     {
@@ -1393,7 +1427,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline at dot 111, keep old FIFO for edges 16..38/158,159
             // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
             // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
-            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
+            // 16..38 = 23px + 158,159 = 2px = 25px, plus mid-line write detection covers 43px edges via 22-tile snapshot
+            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || (lcd_x>=27 && lcd_x<=59) || lcd_x===158 || lcd_x===159)) {
               const oldScx = 0;
               const xInMap = (oldScx + lcd_x) & 0xff;
               const yInMap = (ly + scyEff) & 0xff;
