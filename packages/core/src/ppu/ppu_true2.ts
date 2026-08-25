@@ -1248,7 +1248,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
         if (fetcher_state === FS.GET_TILE_T1) {
           updateWxGlitch(pos, wxEff);
-          const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
+          // BG_MAP faithful: sample at current PPU dot (pos-based), not mode3Cycles, for correct CPU-PPU sync
+          // SameBoy samples LCDC at current T-cycle (display_cycles), which is cyclesInLine ~ 80+pos
+          const dotForMap = 80 + pos + 8; // fetcher ahead of output by ~8 pixels
+          const lcdcAtT1 = getLcdcExact(dotForMap);
           // BG_MAP faithful per-dot, invalidate fetcher_y cache on change when not window — CGB-D+ only
           const curBgMap = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
           const curWinMapLive = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
