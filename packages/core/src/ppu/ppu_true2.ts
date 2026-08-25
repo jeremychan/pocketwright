@@ -1173,11 +1173,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           else {
             fetcher_wait = 0;
             if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); if (wx_triggered) last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:0)) & 0x10) !== 0; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:0)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); if (wx_triggered) last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
           updateWxGlitch(pos, wxEff);
-          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:0)) & 0x10) !== 0; // LOW+0
+          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; // LOW+3
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -1210,7 +1210,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
           updateWxGlitch(pos, wxEff);
-          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; // HIGH+3
+          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:1)) & 0x10) !== 0; // HIGH+1
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -1457,12 +1457,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else {
         fetcher_wait = 0;
         if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-        else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:0)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+        else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
       // last_tileset sampled at LOW_T1 per SameBoy display.c 976,1025
       // DMG/CGB-C re-read SCY at LOW_T1/HIGH_T1 for mixing (doc: SCY read during B,0,1 stages), CGB-D+ cached
-      last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:0)) & 0x10) !== 0; // LOW+0
+      last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; // HIGH+1
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -1494,7 +1494,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
-      last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:3)) & 0x10) !== 0; // HIGH+3
+      last_tileset = (getLcdcExact(80 + mode3Cycles + (isCgb?0:1)) & 0x10) !== 0; // HIGH+1
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
