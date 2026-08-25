@@ -1427,28 +1427,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline at dot 111, keep old FIFO for edges 16..38/158,159
             // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
             // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
-            // 16..38 = 23px + 158,159 = 2px = 25px, plus mid-line write detection covers 43px edges via 22-tile snapshot
-            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || (lcd_x>=27 && lcd_x<=59) || lcd_x===158 || lcd_x===159)) {
-              const oldScx = 0;
-              const xInMap = (oldScx + lcd_x) & 0xff;
-              const yInMap = (ly + scyEff) & 0xff;
-              const tileRow = (yInMap >> 3) & 31;
-              const tileLine = yInMap & 7;
-              const tileCol = (xInMap >> 3) & 31;
-              const tileIdx = vramRead(bgMapEff + tileRow*32 + tileCol);
-              let tileAddr: number;
-              if (lcdcEff & 0x10) {
-                tileAddr = tileIdx*16 + tileLine*2;
-              } else {
-                const signedIdx = (tileIdx<<24)>>24;
-                tileAddr = 0x0800 + (signedIdx+128)*16 + tileLine*2;
-              }
-              const low = vramRead(tileAddr);
-              const high = vramRead(tileAddr+1);
-              const bit = 7 - (xInMap & 7);
-              bgIdx = ((low>>bit)&1) | (((high>>bit)&1)<<1);
-            }
-            const bgEnAtOut = getLcdcBgEnEffAt(dot);
+                        const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
             let useSpr = false;
