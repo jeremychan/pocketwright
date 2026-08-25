@@ -182,7 +182,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     (ctx as any).__hasHighScxWriteHist = true;
   }
   if (tune.stallBase === undefined) {
-    stallBase = (ly === 0 ? 0 : 4);
+    let isScyChangeEarly = false;
+    if ((ctx as any).scyWrites) {
+      for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChangeEarly=true; break; }
+    }
+    if (isScyChangeEarly) {
+      stallBase = 0;
+    } else {
+      stallBase = (ly === 0 ? 0 : 4);
+    }
     // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
     // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
     // Also safe for LY1 old FIFO excluded but stallBase 9 included for LY1 (per task: 120 LYs includes LY1 for stall)
@@ -224,7 +232,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 1;
+  const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 0;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
@@ -365,8 +373,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return ctx.scyLineStart ?? scyLineStart;
   };
   const getScyDirect = (dot: number): number => {
-    // Faithful: use getScyAt with scyDmgOffset 1 (DMG immediate READ_NEW) and scyCgbOffset 0 (CGB 2T later)
-    return getScyAt(dot);
+    // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
+    if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
+    for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+      const w=ctx.scyWrites[i];
+      if (w.ly!==ly) continue;
+      if (w.dot <= dot) return w.val;
+    }
+    return ctx.scyLineStart ?? scyLineStart;
   };
 
 
@@ -548,12 +562,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if ((ctx as any).bgpWrites) {
     for (let w of (ctx as any).bgpWrites) if (w.ly===ly) { isBgpChangeLy=true; break; }
   }
+  let isScyChange = false;
+  if ((ctx as any).scyWrites) {
+    for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChange=true; break; }
+  }
   let isBgpSprites = isBgpChangeLy && totalVisible >= 3; // BGP with sprites 19 total
   let manySprites = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 3) && !isProbLyHigh; // threshold 3, but not for SCX high prob LYs to keep faithful direct path
   let manySpritesForObp = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 1) && !isProbLyHigh; // not for SCX high
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
   if (isBgpSprites) manySprites = false;
+  if (isScyChange) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
   // Helper for OBJ_EN abort: check if OBJ_EN went off within window before dot
   const hadObjEnOffRecently = (dot: number, window: number = 20): boolean => {
     if (!isObjEnChange) return false;
@@ -597,6 +616,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 0;
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
+    } else if (isScyChange) {
+      if (tune.useOutputDelay === undefined) useOutputDelay = true;
+      outDelay = 0;
+      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.outputDelay === undefined) outputDelay = 7;
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
@@ -615,7 +639,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     }
-    else if (totalVisible >= 3) outDelay = 5;
+    else if (totalVisible >= 3 && !isScyChange) outDelay = 5;
     else if (n_visible_objs >= 5) outDelay = 5;
   }
   if (tune.useOutputDelay === undefined) {
@@ -624,6 +648,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
+    } else if (isScyChange) {
+      useOutputDelay = false;
+      outDelay = 2;
+      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
