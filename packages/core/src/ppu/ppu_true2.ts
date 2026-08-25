@@ -368,11 +368,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
+    // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable via scyDmgOffset/scyCgbOffset
+    const isCgbLocal = ctx.model === "CGB";
+    const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -879,15 +882,44 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // SameBoy faithful: BG_EN checked at render time immediate, no OR glitch, no FIFO flush
+    // SameBoy faithful: BG_EN checked at render time immediate, but DMG has OR glitch old|(new&BG_EN) at write dot
+    // bgEnMode: 0=OR glitch, 1=immediate, 2=prev (delay 1), 3=2T delay
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    const effDot = dot + (bgEnOffset ?? 0);
     let cur = lcdcLineStart;
+    let curDot = -9999;
+    let curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; break; }
+      if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
-    return ((cur & 1) !== 0) || isCgb;
+    if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    if (isCgb) return ((cur & 1) !== 0) || isCgb;
+    // DMG
+    let prev = lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) {
+      const w = ctx.lcdcWrites[j];
+      if (w.ly !== ly) continue;
+      prev = w.val; break;
+    }
+    const age = effDot - curDot;
+    const curOn = (cur & 1) !== 0;
+    const prevOn = (prev & 1) !== 0;
+    if (bgEnMode === 1) return curOn;
+    if (bgEnMode === 2) {
+      if (age === 0) return prevOn;
+      return curOn;
+    }
+    if (bgEnMode === 3) {
+      if (age <= 1) return prevOn;
+      return curOn;
+    }
+    // mode 0 OR glitch: old | (new & BG_EN)
+    if (age === 0) {
+      return prevOn || curOn;
+    }
+    return curOn;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
