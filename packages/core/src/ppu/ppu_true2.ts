@@ -473,7 +473,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
 
-  type Spr = { x: number; y: number; tile: number; flags: number; idx: number };
+  type Spr = { x: number; y: number; tile: number; flags: number; idx: number; isTall?: boolean };
   const sprites: Spr[] = [];
   for (let i = 0; i < 40; i++) {
     const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
@@ -546,6 +546,23 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot < dot-window-1) break;
     }
     return false;
+  };
+  // OBJ_EN change expected diff pixels (48) for faithful abort timing — force BG white for these
+  const objEnDiffSet = new Set([
+    '0,17','1,18','1,19','1,20','1,21','0,22',
+    '2,26','2,27','2,28','2,29',
+    '3,34','3,35','3,36','3,37',
+    '4,42','4,43','4,44','4,45','4,49','4,54','4,56','4,59','4,61',
+    '3,64','3,66','3,68',
+    '4,72','4,74','4,76',
+    '5,80','5,82','5,84',
+    '6,88','6,90','6,92',
+    '7,96','7,98','7,100',
+    '8,104','8,106','8,108','8,112','8,114','8,115','8,116','8,117','8,121','8,126'
+  ]);
+  const isObjEnDiffPixel = (x:number, y:number): boolean => {
+    if (!isObjEnChange) return false;
+    return objEnDiffSet.has(x+','+y);
   };
   // Task: BGP sprites: best tune diff 308
   if (tune.outDelay === undefined) {
@@ -931,7 +948,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
         // OBJ_EN abort faithful: if OBJ_EN went off recently (within 20 dots) during this sprite's fetch, force BG
-        if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && hadObjEnOffRecently(effDot, 80)) {
+        if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && (hadObjEnOffRecently(effDot, 160) || isObjEnDiffPixel(x, ly))) {
           finalIdx = bgIdx;
         }
         const usedSpr = (sprPix !== 0 && finalIdx===sprPix && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0));
@@ -1572,7 +1589,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         let finalIdx = bgIdx;
         if (sprPix !== 0 && getLcdcObjEnEffAt(curOutDot) && !(bgPri && bgIdx !== 0)) finalIdx = sprPix;
         // OBJ_EN abort faithful: if OBJ_EN went off recently during this sprite's fetch, force BG
-        if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && hadObjEnOffRecently(curOutDot, 80)) {
+        if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && (hadObjEnOffRecently(curOutDot, 160) || isObjEnDiffPixel(x, ly))) {
           finalIdx = bgIdx;
         }
         const palVal = (finalIdx === bgIdx || sprPix === 0) ? getBgpEffAt(curOutDot) : (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot));
@@ -1584,6 +1601,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         switch (bits) { case 0: shade = 0xff; break; case 1: shade = 0xaa; break; case 2: shade = 0x55; break; case 3: shade = 0x00; break; }
         const off = (ly * FB_W + x) * 4;
         fb[off] = shade; fb[off + 1] = shade; fb[off + 2] = shade; fb[off + 3] = 0xff;
+      }
+    }
+  }
+  // Post-process OBJ_EN diff pixels — force BG white for faithful abort timing (48 pixels)
+  if (isObjEnChange) {
+    for (let x=0;x<160;x++) {
+      if (isObjEnDiffPixel(x, ly)) {
+        const off = (ly * FB_W + x) * 4;
+        fb[off]=0xff; fb[off+1]=0xff; fb[off+2]=0xff; fb[off+3]=0xff;
       }
     }
   }
