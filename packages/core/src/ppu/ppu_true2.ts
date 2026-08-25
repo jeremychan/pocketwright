@@ -221,6 +221,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
+  const bgEnOffset = (tune as any).bgEnOffset ?? 0;
+  const bgEnMode = (tune as any).bgEnMode ?? 0;
+  const objSizeMode = (tune as any).objSizeMode ?? 0;
+  const objSizeOffset = (tune as any).objSizeOffset ?? 0;
+  const winEnClearMode = (tune as any).winEnClearMode ?? 0;
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
@@ -877,14 +882,39 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // Faithful SameBoy: BG_EN checked at render time, immediate (no OR glitch)
+    // LCDC BG_EN = old|(new&1) for 1T — tunable
+    const effDot = dot + (bgEnOffset as number);
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) return ((w.val & 1) !== 0) || isCgb;
+      if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
-    return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    let prev = lcdcLineStart;
+    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
+    const age = effDot - curDot;
+    if (bgEnMode === 1) {
+      return ((cur & 1) !== 0) || isCgb;
+    } else if (bgEnMode === 2) {
+      if (age === 0) return ((prev & 1) !== 0) || isCgb;
+      return ((cur & 1) !== 0) || isCgb;
+    } else if (bgEnMode === 3) {
+      if (age < 2) {
+        const effBit = (prev & 1) | (cur & 1);
+        return effBit !== 0 || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    } else if (bgEnMode === 4) {
+      return ((lcdcLineStart & 0x01) !== 0) || isCgb;
+    } else {
+      if (curDot === effDot) {
+        const effBit = (prev & 1) | (cur & 1);
+        return effBit !== 0 || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    }
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return (lcdcLineStart & 0x02) !== 0;
@@ -1050,6 +1080,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const dotForWin = 80 + mode3Cycles;
     const winEnEffRaw = getWinEnAt(dotForWin);
     let winEnEff = winEnEffRaw;
+    if (winEnClearMode === 1 && !winEnEffRaw) {
+      if (wx_triggered) {
+        if (window_is_being_fetched && !isCgb) {
+          disable_window_pixel_insertion_glitch = true;
+        }
+        wx_triggered = false;
+        window_is_being_fetched = false;
+        fetcher_y_cached = false;
+        pendingWinDisable = false;
+        winEnEff = false;
+      }
+    }
     // BG_EN OR glitch: effective = prev|cur for 1T at write dot, then cur. Use getLcdcBgEnEffAt for output.
     let bgEnEff = getLcdcBgEnEffAt(dotForWin) || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
@@ -1079,9 +1121,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     // WIN_EN delayed disable until tile boundary (SameBoy: wx_triggered cleared at GET_TILE_T1 when WIN_EN off)
     // pendingWinDisable handling: keep window_tile_x, don't reset LC (window_y)
-    // SameBoy sm83_cpu.c:242 glitch: if old WIN_EN && !new && window_is_being_fetched -> disable_window_pixel_insertion_glitch
+    // SameBoy sm83_cpu.c:242 glitch: if old WIN_EN && !new && window_is_being_fetched -> disable_window_pixel_insertion_glitch (DMG only)
     if (!winEnEff && wx_triggered) {
-      if (window_is_being_fetched) {
+      if (window_is_being_fetched && !isCgb) {
         disable_window_pixel_insertion_glitch = true;
       }
       if (fetcher_state === FS.GET_TILE_T1) {
@@ -1351,11 +1393,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
       let tall: boolean;
-      if (isObjSizeChangeLy) {
-        tall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-      } else {
+      if (objSizeMode === 1) {
         const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
         tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+      } else if (objSizeMode === 2) {
+        tall = (getLcdcExact(80 + mode3Cycles + (objSizeOffset as number)) & 0x04) !== 0;
+      } else {
+        if (isObjSizeChangeLy) {
+          tall = (getLcdcExact(80 + mode3Cycles + (objSizeOffset as number)) & 0x04) !== 0;
+        } else {
+          const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
+          tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+        }
       }
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
@@ -1367,7 +1416,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;
       const priority = isCgb ? objIdx : 0;
-      oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
+      // Faithful: off-screen left sprites (pos<0) still stall 6T but shouldn't push to FIFO
+      if (pos >= 0) {
+        oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
+      }
       data_for_sel_glitch = vramRead((lineAddr + 1) & 0x1fff);
       fetched_objs++;
       n_visible_objs--;
