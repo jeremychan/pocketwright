@@ -749,7 +749,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const dataForTileSelGlitch = (shouldUse: { v: boolean }, cgbDGlitch: { v: boolean }) => {
     shouldUse.v = true; cgbDGlitch.v = false;
     if (last_tileset) {
-      if (!isCgb) { shouldUse.v = !(current_tile & 0x80); return current_tile; }
+      if (!isCgbDPlus) { shouldUse.v = !(current_tile & 0x80); return current_tile; }
       cgbDGlitch.v = true; shouldUse.v = false; last_tile_data_addr &= ~0x1000;
       if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) { cgbDGlitch.v = true; return 0; }
       return 0;
@@ -905,7 +905,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     if (!curOn && prevOn) {
       if (age === 0) {
-        if (!isCgb) {
+        if (!isCgbDPlus) {
           if (pos === 0 || during_object_fetch || lcd_x === 0) {
             return false;
           }
