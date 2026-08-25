@@ -229,6 +229,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
+  // Track V tunables for BG_EN / WIN_EN / OBJ_SIZE brute force
+  const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=prev|cur@0 OR glitch,1=cur immediate,2=prev@0,3=prev|cur 2T,4=lineStart only
+  const bgEnOffset = (tune as any).bgEnOffset ?? 0;
+  const objSizeMode = (tune as any).objSizeMode ?? 0; // 0=hybrid (isObjSizeChangeLy? live:latched),1=always latched,2=always live
+  const objSizeOffset = (tune as any).objSizeOffset ?? 0;
+  const winEnClearMode = (tune as any).winEnClearMode ?? 0; // 0=T1 only,1=every T-cycle immediate clear
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
@@ -886,18 +892,46 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
+    // Tunable BG_EN with offset and mode
+    const effDot = dot + (bgEnOffset ?? 0);
     // LCDC BG_EN = old|(new&1) for 1T
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
+      if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     let prev = lcdcLineStart;
     for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    if (curDot === dot) {
+    const mode = bgEnMode ?? 0;
+    if (mode === 4) {
+      // lineStart only
+      return ((lcdcLineStart & 1) !== 0) || isCgb;
+    }
+    if (mode === 1) {
+      // cur immediate
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    if (mode === 2) {
+      // prev at age 0
+      if (curDot === effDot) {
+        return ((prev & 1) !== 0) || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    if (mode === 3) {
+      // prev|cur for 2T
+      const age = effDot - curDot;
+      if (age === 0 || age === 1) {
+        const effBit = (prev & 1) | (cur & 1);
+        return effBit !== 0 || isCgb;
+      }
+      return ((cur & 1) !== 0) || isCgb;
+    }
+    // mode 0 default: prev|cur @0 OR glitch
+    if (curDot === effDot) {
       const effBit = (prev & 1) | (cur & 1);
       return effBit !== 0 || isCgb;
     }
@@ -1368,11 +1402,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
       let tall: boolean;
-      if (isObjSizeChangeLy) {
-        tall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-      } else {
+      const osMode = objSizeMode ?? 0;
+      const osOff = objSizeOffset ?? 0;
+      if (osMode === 1) {
         const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
         tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+      } else if (osMode === 2) {
+        tall = (getLcdcExact(80 + mode3Cycles + osOff) & 0x04) !== 0;
+      } else {
+        if (isObjSizeChangeLy) {
+          tall = (getLcdcExact(80 + mode3Cycles + osOff) & 0x04) !== 0;
+        } else {
+          const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
+          tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+        }
       }
       let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
       if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
