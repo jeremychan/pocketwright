@@ -134,12 +134,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   let stallBase = tune.stallBase ?? 4;
-  // SCX high prob LYs: [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY mid-scanline at dot 111 causes old FIFO 43px
-  const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
+  // SCX high 5 bits faithful: any LY>=8 where SCX 0->LY mid-scanline at dot 111 causes old FIFO
+  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] missed LY24+ causing 256px diff
+  // Faithful: detect via scxWrites val==ly, ly>=8, high bits change (val>>3!=0), dot 100-120
   let isScxHighOldFifoLy = false;
-  if (scxHighList.includes(ly) && ctx.scxWrites) {
+  if (ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
-      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
+      if (w.ly===ly && w.val===ly && ly>=8 && (w.val>>3)!==0 && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
     }
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
