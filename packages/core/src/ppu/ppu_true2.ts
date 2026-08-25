@@ -1428,29 +1428,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
             // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
             // 16..38 = 23px + 158,159 = 2px = 25px, plus mid-line write detection covers 43px edges via 22-tile snapshot
-            {
-              const bruteFifo = (globalThis as any).__BRUTE_FIFO__;
-              let fifoCond = false;
-              if (bruteFifo !== undefined) {
-                if (bruteFifo === "16..23") fifoCond = isScxHighOldFifoLy && lcd_x>=16 && lcd_x<=23;
-                else if (bruteFifo === "16..38") fifoCond = isScxHighOldFifoLy && lcd_x>=16 && lcd_x<=38;
-                else if (bruteFifo === "27..59") fifoCond = isScxHighOldFifoLy && lcd_x>=27 && lcd_x<=59;
-                else if (bruteFifo === "27..69") fifoCond = isScxHighOldFifoLy && lcd_x>=27 && lcd_x<=69;
-                else if (bruteFifo === "16..69") fifoCond = isScxHighOldFifoLy && lcd_x>=16 && lcd_x<=69;
-                else if (bruteFifo === "16..38+27..69+158,159") fifoCond = isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=38) || (lcd_x>=27 && lcd_x<=69) || lcd_x===158 || lcd_x===159);
-                else if (bruteFifo === "16..69+158,159") fifoCond = isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=69) || lcd_x===158 || lcd_x===159);
-                else if (bruteFifo === "0..175") fifoCond = isScxHighOldFifoLy && lcd_x>=0 && lcd_x<=175;
-                else if (bruteFifo === "0..127") fifoCond = isScxHighOldFifoLy && lcd_x>=0 && lcd_x<=127;
-                else if (bruteFifo === "0..95") fifoCond = isScxHighOldFifoLy && lcd_x>=0 && lcd_x<=95;
-                else if (bruteFifo === "0..79") fifoCond = isScxHighOldFifoLy && lcd_x>=0 && lcd_x<=79;
-                else if (bruteFifo === "16..23+158,159") fifoCond = isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159);
-                else if (bruteFifo === "22tile") fifoCond = isScxHighOldFifoLy && lcd_x<=175;
-                else if (bruteFifo === null) fifoCond = false;
-                else fifoCond = isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || (lcd_x>=27 && lcd_x<=59) || lcd_x===158 || lcd_x===159);
-              } else {
-                fifoCond = isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=38) || lcd_x===158 || lcd_x===159);
-              }
-              if (fifoCond) {
+            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || (lcd_x>=27 && lcd_x<=59) || lcd_x===158 || lcd_x===159)) {
               const oldScx = 0;
               const xInMap = (oldScx + lcd_x) & 0xff;
               const yInMap = (ly + scyEff) & 0xff;
@@ -1469,7 +1447,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               const high = vramRead(tileAddr+1);
               const bit = 7 - (xInMap & 7);
               bgIdx = ((low>>bit)&1) | (((high>>bit)&1)<<1);
-              }
             }
             const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
