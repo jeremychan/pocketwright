@@ -311,14 +311,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     return cur;
   };
-  const getLcdcAtOamDot = (dot: number): number => {
-    let v = ctx.lcdcLineStart ?? lcdcLineStart;
-    for (const w of (ctx.lcdcWrites||[])) {
-      if (w.ly===ly && w.dot<=dot) v = w.value;
-      else if (w.ly>ly) break;
-    }
-    return v;
-  };
   const getScxExact = (dot: number): number => {
     // SCX effective 2 dots early on DMG, 0 on CGB (2T later) — tunable
     const isCgbLocal = ctx.model === "CGB";
@@ -487,9 +479,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const sprites: Spr[] = [];
   for (let i = 0; i < 40; i++) {
     const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
-    const h = (lcdcLineStart & 0x04) ? 16 : 8;
+    const isTallLatched = (getLcdcAtOamDot(i*2) & 0x04) !== 0;
+    const h = isTallLatched ? 16 : 8;
     if (ly >= sy && ly < sy + h) {
-      if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i });
+      if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
     }
   }
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
@@ -1170,7 +1163,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (fetcher_state === FS.GET_TILE_T1) {
           updateWxGlitch(pos, wxEff);
           const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
-          let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800; if (wx_triggered) map = (getLcdcExact(80 + mode3Cycles + (5)) & 0x40) ? 0x1C00 : 0x1800;
+          let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
+          if (wx_triggered) map = windowMapLatched;
           let y: number;
           if (wx_triggered) {
             y = window_y;
@@ -1184,7 +1178,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           let x = 0;
           if (wx_triggered) x = window_tile_x;
           else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-          else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+          else x = (((getScxDirect(80+mode3Cycles) + pos - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
           fetcher_state = FS.GET_TILE_T2;
@@ -1460,14 +1454,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (fetcher_state === FS.GET_TILE_T1) {
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931
       const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
-      let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800; if (wx_triggered) map = (getLcdcExact(80 + mode3Cycles + (5)) & 0x40) ? 0x1C00 : 0x1800;
+      let map = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
+      if (wx_triggered) map = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
       let y: number;
       if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
       else { y = wx_triggered ? window_y : (ly + getScyDirect(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-      else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      else x = (((getScxDirect(80+mode3Cycles) + pos - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
       last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
       fetcher_y_temp = y;
       fetcher_state = FS.GET_TILE_T2;
