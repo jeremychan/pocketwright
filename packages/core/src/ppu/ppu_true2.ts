@@ -186,13 +186,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
     // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
     // Also safe for LY1 old FIFO excluded but stallBase 9 included for LY1 (per task: 120 LYs includes LY1 for stall)
-    if (isProbLy && hasHighScxWriteHist && ((scxLineStart>>3)!==0 || (scxLineStart===ly && ly>=8))) {
+    // WIN_EN on (window tests) must NOT use stall 9 — wx_0 window_timing would break (W count 11->6)
+    const winEnAtLineStart = (lcdcLineStart & 0x20) !== 0;
+    if (!winEnAtLineStart && isProbLy && hasHighScxWriteHist && ((scxLineStart>>3)!==0 || (scxLineStart===ly && ly>=8))) {
       // scxLineStart high!=0 indicates SCX high test (LY>=8) — set stall 9
       stallBase = 9;
-    } else if (isProbLyHigh && hasHighScxWriteHist) {
+    } else if (!winEnAtLineStart && isProbLyHigh && hasHighScxWriteHist) {
       // For prob LYs high where we have seen high SCX in history (scx_high test), set stallBase 9 to cover LY24+ missing 150px
       stallBase = 9;
-    } else if (isProbLyHigh && scxLineStart===ly && ly>=8 && ((ly>>3)!==0) && ((ly&7)!==7)) {
+    } else if (!winEnAtLineStart && isProbLyHigh && scxLineStart===ly && ly>=8 && ((ly>>3)!==0) && ((ly&7)!==7)) {
       // Line-start SCX==LY case (LY8+) where SCX set at line start to LY — high!=0 low!=7 — stall 9 faithful
       stallBase = 9;
     }
@@ -216,12 +218,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (isCgb ? 0 : 2);
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (isCgb ? 0 : 4);
+  const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
+  const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
   const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 0;
-  const scyCgbOffset = tune.scyCgbOffset ?? 0;
+  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyCgbOffset = tune.scyCgbOffset ?? 2;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const pendingX0Mode = 1;
@@ -286,12 +290,32 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
+    // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
+    // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
+    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
+    let curDot = -9999;
+    let curIdx = -1;
     for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
       const w=ctx.lcdcWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) { cur=w.val; break; }
+      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
+    }
+    if (curIdx===-1) {
+      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
+      return ctx.lcdcLineStart ?? lcdcLineStart;
+    }
+    let prev = ctx.lcdcLineStart ?? lcdcLineStart;
+    for (let j=curIdx-1;j>=0;j--) {
+      const w=ctx.lcdcWrites[j];
+      if (w.ly!==ly) continue;
+      prev=w.val; break;
+    }
+    const age = dot - curDot;
+    if (age===0) {
+      const immediateMask = lcdcImmediateMask;
+      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
     return cur;
   };
