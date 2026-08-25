@@ -1683,6 +1683,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     mode3Cycles++;
+    // SCY faithful third location: post-increment stall (task 686-710) — FIFO clear+fetcher reset on SCY change, guard !wx_triggered, no fetcher_x
+    {
+      const curScy = getScyDirect(80 + mode3Cycles);
+      if (curScy !== lastScyEff) {
+        if (!wx_triggered) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          lastScyEff = curScy;
+        } else {
+          lastScyEff = curScy;
+        }
+      }
+    }
     wx_just_changed = checkWxJustChanged(dot);
     if (pos === 160) break;
   }
