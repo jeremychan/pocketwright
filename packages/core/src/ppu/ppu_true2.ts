@@ -411,11 +411,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
+      if (tune.stallBase === undefined) stallBase = 0;
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -438,11 +438,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
+      if (tune.stallBase === undefined) stallBase = 0;
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
