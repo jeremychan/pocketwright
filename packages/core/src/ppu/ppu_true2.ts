@@ -214,7 +214,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
-  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB" && !(ctx as any).cgbModel) || false;
+  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
+  const isCgbD = (ctx as any).cgbModel === "D" || false;
+  const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
@@ -1092,7 +1094,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble );
     const tileSelShouldGlitch = isDoubleSpeed ? (tileSelEff !== last_tileset) : (last_tileset && !tileSelEff);
     if (tileSelGlitchEnable && !wx_triggered && tileSelShouldGlitch && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
       // Faithful TILE_SEL glitch: SameBoy sm83_cpu.c 271-299 DMG never, CGB single 1->0 only, double any
