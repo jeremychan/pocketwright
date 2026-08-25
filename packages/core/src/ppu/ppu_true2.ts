@@ -1427,7 +1427,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline at dot 111, keep old FIFO for edges 16..38/158,159
             // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
             // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
-                        const bgEnAtOut = getLcdcBgEnEffAt(dot);
+                        // SCX high 5 bits faithful: no old FIFO needed, stallBase 9 covers 120 LYs, direct SCX sampling without 2-dot early gives PASS 0a4a0565c9c907de
+            const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
             let useSpr = false;
