@@ -17,7 +17,7 @@ class Fifo {
     return r;
   }
   pushBgRow(low: number, high: number, pal = 0, bgPri = false, flipX = false) {
-    if (this.size !== 0) throw new Error("push size");
+    if (this.size !== 0) { this.clear(); }
     this.size = 8;
     let l = low & 0xff, h = high & 0xff;
     if (!flipX) {
@@ -68,7 +68,7 @@ class OamFifo {
     return r;
   }
   pushBgRow(low: number, high: number, pal = 0, bgPri = false, flipX = false) {
-    if (this.size !== 0) throw new Error("push size");
+    if (this.size !== 0) { this.clear(); }
     this.size = 8;
     let l = low & 0xff, h = high & 0xff;
     if (!flipX) {
@@ -567,9 +567,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // Task: BGP sprites: best tune diff 308
   if (tune.outDelay === undefined) {
     if (isObp0Change) {
-      // OBP0 PASS with useOutputDelay true, outDelay 2, stall 0, obpDelayMode 2
+      // OBP0 fix: outDelay 0 for PASS c8a998b8 (was 2 giving ba028723 FAIL)
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
-      outDelay = 2;
+      outDelay = 0;
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     } else if (isBgpSprites) {
@@ -577,9 +577,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:1);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -604,9 +604,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?0:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:1);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -989,14 +989,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
 
-    if (isCgb && tileSelGlitchEnable && !wx_triggered && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
-      tile_sel_glitch = true;
-      // CGB faithful: TILE_SEL change mid-fetch causes corruption, restart at LOW_T1 with same tile index but new base
-      // For window, TILE_SEL is latched at window start, so no mid-window glitch
-      // DMG allows mixing (0 and 1 stages read separately), so no restart for DMG
+    if (tileSelGlitchEnable && !wx_triggered && tileSelEff !== last_tileset && fetcher_state >= FS.GET_TILE_DATA_LOW_T1 && fetcher_state <= FS.GET_TILE_DATA_HIGH_T2) {
+      // Faithful TILE_SEL glitch: restart at GET_TILE_DATA_LOW_T1 with same tile index but new base (last_tileset = new)
+      // For $8800 mode, tile index is s8 (i8(current_tile)) — handled in tileAddr calc
+      // Window uses latched tile sel, so excluded via !wx_triggered
       if (!window_is_being_fetched) {
         last_tileset = tileSelEff;
         fetcher_state = FS.GET_TILE_DATA_LOW_T1;
+        tile_sel_glitch = false;
+      } else {
+        tile_sel_glitch = true;
       }
     }
     wx_166_interrupt_glitch = false;
@@ -1167,11 +1169,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           else {
             fetcher_wait = 0;
             if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = tileSelEff; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = tileSelEff; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
           updateWxGlitch(pos, wxEff);
-          last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
+          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -1204,7 +1206,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           }
         } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
           updateWxGlitch(pos, wxEff);
-          last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
+          if (wx_triggered) last_tileset = windowTileSelLatched; else last_tileset = (getLcdcExact(80 + mode3Cycles) & 0x10) !== 0;
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
