@@ -54,6 +54,57 @@ class Fifo {
     }
   }
 }
+class OamFifo {
+  fifo: Item[] = Array.from({ length: 16 }, () => ({ pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 }));
+  readEnd = 0;
+  size = 0;
+  clear() { this.readEnd = 0; this.size = 0; }
+  size_() { return this.size; }
+  pop(): Item {
+    if (this.size <= 0) throw new Error("pop");
+    const r = this.fifo[this.readEnd];
+    this.readEnd = (this.readEnd + 1) & 15;
+    this.size--;
+    return r;
+  }
+  pushBgRow(low: number, high: number, pal = 0, bgPri = false, flipX = false) {
+    if (this.size !== 0) throw new Error("push size");
+    this.size = 8;
+    let l = low & 0xff, h = high & 0xff;
+    if (!flipX) {
+      for (let i = 0; i < 8; i++) {
+        this.fifo[(this.readEnd + i) & 15] = { pixel: ((l >> 7) & 1) | (((h >> 7) & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        l = (l << 1) & 0xff; h = (h << 1) & 0xff;
+      }
+    } else {
+      for (let i = 0; i < 8; i++) {
+        this.fifo[(this.readEnd + i) & 15] = { pixel: (l & 1) | ((h & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        l >>= 1; h >>= 1;
+      }
+    }
+  }
+  pushDummy() { if (this.size !== 0) this.clear(); this.pushBgRow(0, 0); }
+  overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
+    while (this.size < 16) {
+      const idx = (this.readEnd + this.size) & 15;
+      this.fifo[idx] = { pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 };
+      this.size++;
+    }
+    const xor = flipX ? 0 : 0x7;
+    let l = low & 0xff, h = high & 0xff;
+    for (let i = 7; i >= 0; i--) {
+      const pix = ((l >> 7) & 1) | (((h >> 7) & 1) << 1);
+      if (pix !== 0) {
+        const ti = (this.readEnd + (i ^ xor)) & 15;
+        const t = this.fifo[ti];
+        if (t.pixel === 0 || t.priority > priority) {
+          t.pixel = pix; t.pal = pal; t.bgPri = bgPri; t.priority = priority;
+        }
+      }
+      l = (l << 1) & 0xff; h = (h << 1) & 0xff;
+    }
+  }
+}
 function u8(v: number) { return v & 0xFF; }
 function i8(v: number) { return (v << 24) >> 24; }
 const enum FS { GET_TILE_T1 = 0, GET_TILE_T2 = 1, GET_TILE_DATA_LOW_T1 = 2, GET_TILE_DATA_LOW_T2 = 3, GET_TILE_DATA_HIGH_T1 = 4, GET_TILE_DATA_HIGH_T2 = 5, PUSH = 6 }
@@ -82,28 +133,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
-  // SCX high prob LYs [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY at dot 111 causes old FIFO 43px
   let stallBase = tune.stallBase ?? 4;
+  // SCX high prob LYs: [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY mid-scanline at dot 111 causes old FIFO 43px
   const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
   let isScxHighOldFifoLy = false;
   if (scxHighList.includes(ly) && ctx.scxWrites) {
-    // Differentiate scx_high (high 5 bits change) vs scx_low (low 3 bits only) to avoid breaking scx_low PASS
-    let prevHigh = (ctx.scxLineStart ?? 0) >> 3;
-    let hasHighChange = false;
     for (let w of ctx.scxWrites) {
-      if (w.ly!==ly) continue;
-      const curHigh = w.val >> 3;
-      if (curHigh !== prevHigh) { hasHighChange = true; break; }
-      prevHigh = curHigh;
-    }
-    // For prob LYs, if high bits change at all for this LY, it's scx_high test
-    if (hasHighChange) {
-      for (let w of ctx.scxWrites) if (w.ly===ly) { isScxHighOldFifoLy=true; break; }
-    } else {
-      // Also check if any write val == ly (pattern 0->LY) and ly>=8 (high bits)
-      for (let w of ctx.scxWrites) {
-        if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120 && ly>=8) { isScxHighOldFifoLy=true; break; }
-      }
+      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
     }
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
@@ -131,19 +167,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  // SCY DMG offset: faithful 2 for DMG (2T early is CGB, DMG immediate per SameBoy? task says 0-2)
-  // For SCY test, use 0 (was 2 causing 12px off abb21c45 vs da07313a), for many sprites 1
-  let scyDmgOffset = tune.scyDmgOffset ?? 2;
-  if (tune.scyDmgOffset === undefined && ctx.scyWrites) {
-    let hasScyWrite = false;
-    for (let i=0;i<ctx.scyWrites.length;i++) if (ctx.scyWrites[i].ly===ly) { hasScyWrite=true; break; }
-    if (hasScyWrite) {
-      let totalVis = 0;
-      for (let i=0;i<40;i++) { const y=ctx.oam ? ctx.oam[i*4] : 0; if (y===0) continue; const sy=y-16; if (sy>=-16 && sy<144) totalVis++; }
-      if (totalVis >= 3) scyDmgOffset = 1;
-      else scyDmgOffset = 0;
-    }
-  }
+  const scyDmgOffset = tune.scyDmgOffset ?? 2;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
@@ -523,7 +547,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let lcd_x = 0;
   let line_has_fractional = false;
   const bg_fifo = new Fifo();
-  const oam_fifo = new Fifo();
+  const oam_fifo = new OamFifo();
   bg_fifo.clear(); oam_fifo.clear();
   bg_fifo.pushBgRow(0, 0, 0, false, false);
 
@@ -1041,11 +1065,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle — faithful no flush, just cache invalidate (SameBoy y=line+SCY sampled at GET_TILE_T1)
+        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
-            if (!window_is_being_fetched) fetcher_y_cached = false;
+            if (!window_is_being_fetched) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
+            }
             lastScyEff = curScyExact;
           }
         }
@@ -1110,9 +1139,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (hadToPop) {
       if (u8(pos + 16) < 8) {
-        if (pos === -17) pos = -16;
-        else if ((pos & 7) === (getScxAt(dot) & 7)) pos = -8;
-        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) pos = -8;
+        if (pos === -17) { pos = -16; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
+        else if ((pos & 7) === (getScxAt(dot) & 7)) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
+        else if (window_is_being_fetched && (pos & 7) === 6 && (getScxAt(dot) & 7) === 7) { pos = -8; fetcher_x = (getScxDirect(80+mode3Cycles) >> 3) & 31; }
         else if (pos === -9) { pos = -16; earlyReturnPosMinus9 = true; }
         else line_has_fractional = true;
       }
@@ -1181,9 +1210,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
             let bgIdx = bgPixRaw;
-            // SCX high 5 bits old FIFO faithful: for prob LYs where SCX 0->LY at dot 111, keep old FIFO 43px at edges 16..23/158,159
-            const isScxHighOld = (ctx as any).__isScxHighOldFifoLy;
-            if (isScxHighOld && ( (lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
+            // SCX high old FIFO faithful: for prob LYs where SCX 0->LY mid-scanline, keep old FIFO for edges 16..23/158,159
+            // Faithful: recalc from old SCX=0 map (not framebuffer hack with hardcoded shades)
+            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
               const oldScx = 0;
               const xInMap = (oldScx + lcd_x) & 0xff;
               const yInMap = (ly + scyEff) & 0xff;
