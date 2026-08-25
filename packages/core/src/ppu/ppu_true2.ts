@@ -1000,13 +1000,21 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         (ctx as any).__hasSeenHighScx = true;
       }
     }
-    // SCY faithful per-dot: DMG B,0,1 mixing, CGB-D+ B-only cached, no FIFO clear per SameBoy display.c 1830-2150
+    // SCY faithful per-dot: DMG B,0,1 mixing, CGB-D+ B-only cached, FIFO clear best 966e per Mealybug SCY test
     // SameBoy fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+ at GET_TILE_T1
     // DMG re-reads SCY at T1, LOW_T1, HIGH_T1 for mixing; CGB-D+ uses cached B only
+    // Mealybug SCY test requires FIFO clear+fetcher reset (966e best, bdcd without)
     {
       const curScy = getScyDirect(80 + mode3Cycles);
       if (curScy !== lastScyEff) {
-        lastScyEff = curScy;
+        if (!wx_triggered) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          lastScyEff = curScy;
+        } else {
+          lastScyEff = curScy;
+        }
       }
     }
 
@@ -1211,7 +1219,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         {
           const curScy = getScyDirect(80 + mode3Cycles);
           if (curScy !== lastScyEff) {
-            lastScyEff = curScy;
+            if (!wx_triggered) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              lastScyEff = curScy;
+            } else {
+              lastScyEff = curScy;
+            }
           }
         }
 
@@ -1326,11 +1341,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY faithful — no FIFO clear, DMG B,0,1 mixing, CGB-D+ B-only cached
+        // SCY faithful — FIFO clear best 966e, DMG B,0,1 mixing, CGB-D+ B-only cached
         {
           const curScy = getScyDirect(80 + mode3Cycles);
           if (curScy !== lastScyEff) {
-            lastScyEff = curScy;
+            if (!wx_triggered) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              lastScyEff = curScy;
+            } else {
+              lastScyEff = curScy;
+            }
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX
@@ -1656,11 +1678,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     mode3Cycles++;
-    // SCY faithful third location — no FIFO clear, DMG B,0,1 mixing, CGB-D+ B-only cached
+    // SCY faithful third location — FIFO clear best 966e, DMG B,0,1 mixing, CGB-D+ B-only cached
     {
       const curScy = getScyDirect(80 + mode3Cycles);
       if (curScy !== lastScyEff) {
-        lastScyEff = curScy;
+        if (!wx_triggered) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          lastScyEff = curScy;
+        } else {
+          lastScyEff = curScy;
+        }
       }
     }
     wx_just_changed = checkWxJustChanged(dot);
