@@ -1210,28 +1210,29 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     during_object_fetch = false;
 
     let pendingX0 = false;
+    const objEnForPending = getLcdcObjEnEffAt(80 + mode3Cycles + outDelay);
     if (pendingX0Mode === 0) {
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3 || n_visible_objs >= 1 && (lcdcLineStart & 0x20)===0)) pendingX0 = true;
     } else if (pendingX0Mode === 1) {
       // faithful unconditional SameBoy
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0) pendingX0 = true;
     } else if (pendingX0Mode === 2) {
       // unconditional but only when lcd_x>0 (DMG desync only lcd_x>0 per task)
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0) {
         if (lcd_x > 0) pendingX0 = true;
       }
     } else if (pendingX0Mode === 3) {
       // unconditional with WIN_EN interaction (lcdcLineStart &0x20)
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0) {
         if ((lcdcLineStart & 0x20) === 0) pendingX0 = true;
         else pendingX0 = true; // still true, but keep for future tuning
       }
     } else if (pendingX0Mode === 4) {
       // faithful but exclude OBP0/change and totalVisible>=3 like cheat but without WIN_EN part
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3)) pendingX0 = true;
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0 && !(isObp0Change || totalVisible >= 3)) pendingX0 = true;
     } else if (pendingX0Mode === 5) {
       // SCX Penalty Cap 5: faithful but cap stall at 5 dots based on SCX%8
-      if (n_visible_objs !== 0 && ((lcdcEff & 0x02) !== 0 || isCgb) && objects_x[n_visible_objs - 1] === 0) {
+      if (n_visible_objs !== 0 && (objEnForPending || isCgb) && objects_x[n_visible_objs - 1] === 0) {
         const scxCur = getScxDirect(80 + mode3Cycles) & 7;
         const key = `__pendingX0StallCnt_${ly}`;
         let cnt = (ctx as any)[key] ?? 0;
@@ -1287,7 +1288,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (useOverlay && oamPoppedItem && oamPoppedItem.pixel !== 0) {
             // DMG: if sprite was fetched (OBJ_EN on at fetch), it should be drawn only if OBJ_EN on at pop (SameBoy 680)
             // CGB: checks OBJ_EN at pop per SameBoy line 680 — same logic for both
-            if ((lcdcEff & 0x02) !== 0) {
+            if (getLcdcObjEnEffAt(80 + mode3Cycles + outDelay)) {
               sprPix = oamPoppedItem.pixel;
               sprPal = oamPoppedItem.pal;
               sprBgPri = oamPoppedItem.bgPri;
@@ -1296,7 +1297,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (sprPix===null && useDirect) {
             // Fallback OAM scan — respect OBJ_EN (DMG skips matching, CGB checks at pop)
             // DMG: if OBJ_EN off at line start (mode2), no sprites whole line
-            if ((lcdcEff & 0x02) === 0 || (!isCgb && (lcdcLineStart & 0x02) === 0)) {
+            if (!getLcdcObjEnEffAt(80 + mode3Cycles + outDelay) || (!isCgb && (lcdcLineStart & 0x02) === 0)) {
               // OBJ_EN off: don't draw via direct
             } else {
             for (const s of sprites) {
