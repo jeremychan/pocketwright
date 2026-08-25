@@ -210,19 +210,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
   }
-  const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
-  const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
-  const enableLateTrigger = tune.enableLateTrigger ?? true;
-  const wx0Special = tune.wx0Special ?? true;
+  var wxTriggerOffset = tune.wxTriggerOffset ?? 7;
+  var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
+  var enableLateTrigger = tune.enableLateTrigger ?? true;
+  var wx0Special = tune.wx0Special ?? true;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
-  const tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (isCgb ? 0 : 6);
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (isCgb ? 0 : 8);
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
-  const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
-  const lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
-  const cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
-  const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
+  var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
+  var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
+  var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
+  var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const fetcherYCacheEffective = true; // try caching for DMG
   const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
