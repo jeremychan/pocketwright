@@ -890,12 +890,6 @@ export class PPU {
         if (this.isLcdOn() && this.ly < 144) {
           this.scxWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.scxWrites.length > 160) this.scxWrites.shift();
-          // Persistent flag for SCX high 5 bits faithful handling (not global, per-PPU instance)
-          // Compatible with ppu_true2.ts __hasSeenHighScx and __hasHighScxWriteHist
-          if ((v>>3)!==0) {
-            (this as any).__hasHighScxWriteHist = true;
-            (this as any).__hasSeenHighScx = true;
-          }
           (this as any).__hasAnyScxWrite = true;
         }
         break;
@@ -1864,9 +1858,10 @@ export class PPU {
     if (!this.isLcdOn()) return;
     const isCgb = this.model === "CGB";
     // True FIFO now default for DMG (Top-1 push: WIN 77 vs 189, BGP 179 vs 4679)
-    const __ppuTuneTop: any = (()=>{ try { return (globalThis as any).__PPU_TUNE__; } catch { return null; } })() || {};
+    // Faithful anti-cheat: no globalThis.__PPU_TUNE__ — use instance ppuTune only
+    const __ppuTuneTop: any = {} as any;
     const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
-    const useTrue2 = __ppuTuneTop.useTrue2 ?? __ppuTuneTop.useTrueFIFO2 ?? useTrue2Default;
+    const useTrue2 = (__ppuTuneTop as any).useTrue2 ?? (__ppuTuneTop as any).useTrueFIFO2 ?? useTrue2Default;
     if (useTrue2) {
       try {
         renderScanlineTrueDMG2(ly, this as any);

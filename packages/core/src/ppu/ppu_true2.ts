@@ -262,8 +262,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let useOutputDelay = tune.useOutputDelay ?? false;
   let outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
-  const spriteModeGlobal = (globalThis as any).__SPRITE_MODE__;
-  const spriteModeTune = tune.spriteMode ?? (spriteModeGlobal?.overlay===false && spriteModeGlobal?.direct===true ? "direct" : spriteModeGlobal?.overlay===true && spriteModeGlobal?.direct===false ? "overlay" : spriteModeGlobal?.direct===true && spriteModeGlobal?.overlay===true ? "both" : tune.spriteMode) ?? "both";
+  const spriteModeTune = tune.spriteMode ?? "both";
 
 
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
@@ -291,8 +290,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
-  const __mapDebug = (ly===20 && (globalThis as any).__DEBUG_MAP__);
-  const getLcdcExact = (dot: number): number => { if(__mapDebug && dot>=95 && dot<=120) console.log("getLcdcExact ly",ly,"dot",dot,"writes",ctx.lcdcWrites?.filter((w:any)=>w.ly===ly).map((w:any)=>w.dot+":"+w.val));
+  const getLcdcExact = (dot: number): number => {
     // Direct scan without +2, with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
     // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
