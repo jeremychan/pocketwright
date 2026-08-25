@@ -286,32 +286,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-    // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
-    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
-    let curDot = -9999;
-    let curIdx = -1;
     for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
       const w=ctx.lcdcWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
-    }
-    if (curIdx===-1) {
-      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
-      return ctx.lcdcLineStart ?? lcdcLineStart;
-    }
-    let prev = ctx.lcdcLineStart ?? lcdcLineStart;
-    for (let j=curIdx-1;j>=0;j--) {
-      const w=ctx.lcdcWrites[j];
-      if (w.ly!==ly) continue;
-      prev=w.val; break;
-    }
-    const age = dot - curDot;
-    if (age===0) {
-      const immediateMask = lcdcImmediateMask;
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+      if (w.dot <= dot) { cur=w.val; break; }
     }
     return cur;
   };
