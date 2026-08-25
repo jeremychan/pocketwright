@@ -889,7 +889,7 @@ export class PPU {
         this.scx = v; this.regs[3] = v;
         if (this.isLcdOn() && this.ly < 144) {
           this.scxWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
-          if (this.scxWrites.length > 32) this.scxWrites.shift();
+          if (this.scxWrites.length > 160) this.scxWrites.shift();
         }
         break;
       }
