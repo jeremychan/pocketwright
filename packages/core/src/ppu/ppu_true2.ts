@@ -215,7 +215,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbDPlus;
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
@@ -1219,23 +1219,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const lcdcAtT1 = getLcdcExact(80 + mode3Cycles);
           // BG_MAP faithful per-dot, invalidate fetcher_y cache on change when not window
           const curBgMap = (lcdcAtT1 & 0x08) ? 0x1C00 : 0x1800;
-          if (curBgMap !== lastBgMapEff) {
-            if (!wx_triggered) fetcher_y_cached = false;
-            lastBgMapEff = curBgMap;
-          }
+          lastBgMapEff = curBgMap;
           lastBgMap = curBgMap;
           const curWinMapLive = (lcdcAtT1 & 0x40) ? 0x1C00 : 0x1800;
           let map: number;
           if (wx_triggered) {
-            if (window_is_being_fetched) {
-              map = curWinMapLive;
-              if (map !== lastWinMapEff) {
-                fetcher_y_cached = false;
-                lastWinMapEff = map;
-              }
-            } else {
-              map = windowMapLatchedValid ? windowMapLatched : curWinMapLive;
-            }
+            map = curWinMapLive;
+            lastWinMapEff = curWinMapLive;
             lastWinMap = curWinMapLive;
           } else {
             map = curBgMap;
