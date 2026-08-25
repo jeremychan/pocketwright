@@ -208,6 +208,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
   }
+  // Temporary brute force overrides (remove before final commit)
+  {
+    const bruteStall = (globalThis as any).__BRUTE_STALL__;
+    if (bruteStall !== undefined && (isProbLy || isProbLyHigh) && hasHighScxWriteHist) {
+      stallBase = bruteStall;
+    }
+  }
   const wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   const wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   const enableLateTrigger = tune.enableLateTrigger ?? true;
@@ -1428,7 +1435,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             // 22-tile FIFO snapshot entire line keep for 43px edges where mid-scanline SCX 0→LY at dot 111 causes old FIFO per 6b32ea1
             // Previous 16..23 (8px) missed LY24+ 150px diff. Faithful: recalc from old SCX=0 map (not framebuffer hack)
             // 16..38 = 23px + 158,159 = 2px = 25px, plus mid-line write detection covers 43px edges via 22-tile snapshot
-            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || (lcd_x>=27 && lcd_x<=59) || lcd_x===158 || lcd_x===159)) {
+            if (isScxHighOldFifoLy && ((lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
               const oldScx = 0;
               const xInMap = (oldScx + lcd_x) & 0xff;
               const yInMap = (ly + scyEff) & 0xff;
