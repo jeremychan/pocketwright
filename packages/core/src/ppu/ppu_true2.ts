@@ -366,11 +366,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
+    // DMG READ_NEW 1T early
+    const isCgbLocal = ctx.model === "CGB";
+    const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) return w.val;
+      if (w.dot <= effDot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -1124,6 +1127,22 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
       }
       if (should_activate) {
+        // Faithful latch: WIN_MAP and TILE_SEL sampled at activation dot, not live mid-window
+        const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
+        const winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
+        const latchDotWin = 80 + mode3Cycles + winMapLatchOffset;
+        const latchDotTile = 80 + mode3Cycles + winTileSelLatchOffset;
+        const lcdcAtActWin = getLcdcExact(latchDotWin);
+        const lcdcAtActTile = getLcdcExact(latchDotTile);
+        windowMapLatched = (lcdcAtActWin & 0x40) ? 0x1C00 : 0x1800;
+        if ((tune as any).forceWinMap !== undefined) windowMapLatched = (tune as any).forceWinMap;
+        let tileSelLatched = (lcdcAtActTile & 0x10) !== 0;
+        if ((tune as any).forceWinTileSel !== undefined) tileSelLatched = !!(tune as any).forceWinTileSel;
+        windowTileSelLatched = tileSelLatched;
+        windowMapLatchedValid = true;
+        (ctx as any).windowMapLatched = windowMapLatched;
+        (ctx as any).windowTileSelLatched = tileSelLatched;
+        (ctx as any).windowMapLatchedValid = true;
         window_y = (window_y + 1) & 0xFF;
         window_tile_x = 0;
         bg_fifo.clear();
