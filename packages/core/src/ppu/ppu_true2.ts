@@ -215,15 +215,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb;
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (isCgb ? 0 : 6);
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (isCgb ? 0 : 8);
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? true;
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (isCgb ? 0 : 0);
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (isCgb ? 0 : 4);
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0);
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
-  const fetcherYCacheEffective = true; // try caching for DMG
+  const fetcherYCacheEffective = false; // DMG no cache, CGB-D+ cached
   const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
@@ -877,20 +877,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number): boolean => {
-    // LCDC BG_EN = old|(new&1) for 1T
+    // SameBoy faithful: BG_EN checked at render time immediate, no OR glitch, no FIFO flush
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    let cur = lcdcLineStart, curDot = -9999, curIdx = -1;
+    let cur = lcdcLineStart;
     for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
       const w = ctx.lcdcWrites[i];
       if (w.ly !== ly) continue;
-      if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
-    }
-    if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    let prev = lcdcLineStart;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.lcdcWrites[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    if (curDot === dot) {
-      const effBit = (prev & 1) | (cur & 1);
-      return effBit !== 0 || isCgb;
+      if (w.dot <= dot) { cur = w.val; break; }
     }
     return ((cur & 1) !== 0) || isCgb;
   };
