@@ -1,6 +1,7 @@
 import { createFramebuffer, FB_W, FB_H } from "./framebuffer.js";
 import { renderScanlineTrueDMG } from "./ppu_true.js";
 import { renderScanlineTrueDMG2 } from "./ppu_true2.js";
+import { renderScanlineTrueDMG2 as renderScanlineTrueDMG6 } from "./ppu_true6.js";
 
 type PpuMode = 0 | 1 | 2 | 3;
 
@@ -1860,6 +1861,16 @@ export class PPU {
     // True FIFO now default for DMG (Top-1 push: WIN 77 vs 189, BGP 179 vs 4679)
     // Faithful anti-cheat: no globalThis.__PPU_TUNE__ — use instance ppuTune only
     const __ppuTuneTop: any = {} as any;
+    const useTrue6Default = true;
+    const useTrue6 = (__ppuTuneTop as any).useTrue6 ?? (__ppuTuneTop as any).useTrue5 ?? (__ppuTuneTop as any).useTrue4 ?? (__ppuTuneTop as any).useTrue3 ?? useTrue6Default;
+    if (useTrue6) {
+      try {
+        renderScanlineTrueDMG6(ly, this as any);
+        return;
+      } catch (e) {
+        console.warn("true6 FIFO failed, fallback to true2", e);
+      }
+    }
     const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
     const useTrue2 = (__ppuTuneTop as any).useTrue2 ?? (__ppuTuneTop as any).useTrueFIFO2 ?? useTrue2Default;
     if (useTrue2) {
