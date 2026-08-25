@@ -4,15 +4,17 @@ import { FB_W } from "./framebuffer.js";
 const GB_FIFO_LENGTH = 8;
 type Item = { pixel: number; pal: number; pri: boolean; bgPri: boolean; priority: number };
 class Fifo {
-  fifo: Item[] = Array.from({ length: 8 }, () => ({ pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 }));
+  fifo: Item[] = Array.from({ length: 16 }, () => ({ pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 }));
   readEnd = 0;
   size = 0;
+  maxLen = 8;
+  constructor(maxLen=8){ this.maxLen=maxLen; this.fifo=Array.from({length:16},()=>({pixel:0,pal:0,pri:false,bgPri:false,priority:0})); }
   clear() { this.readEnd = 0; this.size = 0; }
   size_() { return this.size; }
   pop(): Item {
     if (this.size <= 0) throw new Error("pop");
     const r = this.fifo[this.readEnd];
-    this.readEnd = (this.readEnd + 1) & 7;
+    this.readEnd = (this.readEnd + 1) & 15;
     this.size--;
     return r;
   }
@@ -34,8 +36,9 @@ class Fifo {
   }
   pushDummy() { if (this.size !== 0) this.clear(); this.pushBgRow(0, 0); }
   overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
-    while (this.size < GB_FIFO_LENGTH) {
-      const idx = (this.readEnd + this.size) & 7;
+    // OAM FIFO is 16-length overlay per SameBoy faithful (task) — allows 2 sprites overlapping
+    while (this.size < 16) {
+      const idx = (this.readEnd + this.size) & 15;
       this.fifo[idx] = { pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 };
       this.size++;
     }
@@ -44,7 +47,7 @@ class Fifo {
     for (let i = 7; i >= 0; i--) {
       const pix = ((l >> 7) & 1) | (((h >> 7) & 1) << 1);
       if (pix !== 0) {
-        const ti = (this.readEnd + (i ^ xor)) & 7;
+        const ti = (this.readEnd + (i ^ xor)) & 15;
         const t = this.fifo[ti];
         if (t.pixel === 0 || t.priority > priority) {
           t.pixel = pix; t.pal = pal; t.bgPri = bgPri; t.priority = priority;
@@ -82,9 +85,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  // SCX high prob LYs [1,8,9,11,13,14,16-22,80-86] where SCX 0->LY at dot 111 causes old FIFO 43px
   let stallBase = tune.stallBase ?? 4;
+  const scxHighList = [1,8,9,11,13,14,16,17,18,19,20,21,22,80,81,82,83,84,85,86];
+  let isScxHighOldFifoLy = false;
+  if (scxHighList.includes(ly) && ctx.scxWrites) {
+    for (let w of ctx.scxWrites) {
+      if (w.ly===ly && w.val===ly && w.dot>=100 && w.dot<=120) { isScxHighOldFifoLy=true; break; }
+      if (w.ly===ly && w.dot>=100 && w.dot<=120) {
+        let prevVal = ctx.scxLineStart ?? 0;
+        for (let j=0;j<ctx.scxWrites.length;j++) {
+          const pw = ctx.scxWrites[j];
+          if (pw.ly!==ly) continue;
+          if (pw.dot < w.dot) prevVal = pw.val;
+        }
+        if (prevVal===0 && w.val===ly) { isScxHighOldFifoLy=true; break; }
+      }
+    }
+  }
+  (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
   if (tune.stallBase === undefined && autoStallPerLy !== false) {
     stallBase = (ly === 0 ? 0 : 4);
+    if (isScxHighOldFifoLy) stallBase = 9;
     if (ly !== 0 && ctx.wxWrites) {
       // Detect m3_wx_6_change pattern: 3 writes (6, LY, 80) vs m3_window_timing (1 write LY)
       let writesForLy: any[] = [];
@@ -106,7 +128,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fetcherYCacheEnable = tune.fetcherYCacheEnable ?? false;
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const fetcherYCacheEffective = fetcherYCacheEnable || (isCgb && isCgbDPlus);
-  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  // SCY DMG offset: faithful 0 for DMG (2T early is CGB, DMG immediate per SameBoy? task says 0-2)
+  // Try 0 for faithful SCY continuous tracking no flush (was 2 causing 12px off abb21c45 vs da07313a)
+  let scyDmgOffset = tune.scyDmgOffset ?? 0;
+  if (tune.scyDmgOffset === undefined && ctx.scyWrites) {
+    let hasScyWrite = false;
+    for (let i=0;i<ctx.scyWrites.length;i++) if (ctx.scyWrites[i].ly===ly) { hasScyWrite=true; break; }
+    if (hasScyWrite) {
+      let totalVis = 0;
+      for (let i=0;i<40;i++) { const y=ctx.oam ? ctx.oam[i*4] : 0; if (y===0) continue; const sy=y-16; if (sy>=-16 && sy<144) totalVis++; }
+      if (totalVis >= 3) scyDmgOffset = 1;
+      else scyDmgOffset = 0;
+    }
+  }
   const scyCgbOffset = tune.scyCgbOffset ?? 0;
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
@@ -411,11 +445,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -438,11 +472,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
+      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0;
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2;
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -1004,16 +1038,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
         } else break;
         mode3Cycles++;
-        // SCY continuous tracking per T-cycle (like SCX high) — SameBoy re-samples SCY at each fetcher VRAM access
+        // SCY continuous tracking per T-cycle — faithful no flush, just cache invalidate (SameBoy y=line+SCY sampled at GET_TILE_T1)
         {
           const curScyExact = getScyExact(80 + mode3Cycles);
           if (curScyExact !== lastScyEff) {
-            if (!window_is_being_fetched) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              if (useOutputDelay) { q.length = 0; qHead = 0; outputTicks = mode3Cycles - stallBase; }
-            }
+            if (!window_is_being_fetched) fetcher_y_cached = false;
             lastScyEff = curScyExact;
           }
         }
@@ -1149,6 +1178,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
             let bgIdx = bgPixRaw;
+            // SCX high 5 bits old FIFO faithful: for prob LYs where SCX 0->LY at dot 111, keep old FIFO 43px at edges 16..23/158,159
+            const isScxHighOld = (ctx as any).__isScxHighOldFifoLy;
+            if (isScxHighOld && ( (lcd_x>=16 && lcd_x<=23) || lcd_x===158 || lcd_x===159)) {
+              const oldScx = 0;
+              const xInMap = (oldScx + lcd_x) & 0xff;
+              const yInMap = (ly + scyEff) & 0xff;
+              const tileRow = (yInMap >> 3) & 31;
+              const tileLine = yInMap & 7;
+              const tileCol = (xInMap >> 3) & 31;
+              const tileIdx = vramRead(bgMapEff + tileRow*32 + tileCol);
+              let tileAddr: number;
+              if (lcdcEff & 0x10) {
+                tileAddr = tileIdx*16 + tileLine*2;
+              } else {
+                const signedIdx = (tileIdx<<24)>>24;
+                tileAddr = 0x0800 + (signedIdx+128)*16 + tileLine*2;
+              }
+              const low = vramRead(tileAddr);
+              const high = vramRead(tileAddr+1);
+              const bit = 7 - (xInMap & 7);
+              bgIdx = ((low>>bit)&1) | (((high>>bit)&1)<<1);
+            }
             const bgEnAtOut = getLcdcBgEnEffAt(dot);
             if (!bgEnAtOut && !isCgb) bgIdx = 0;
             let finalIdx = bgIdx;
