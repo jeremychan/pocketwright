@@ -1016,23 +1016,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         (ctx as any).__hasSeenHighScx = true;
       }
     }
-    // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, FIFO clear+fetcher reset
+    // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, update lastScyEff, y mixing at LOW_T1/HIGH_T1
     // SameBoy display.c fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+
     // DMG mid-tile SCY change should affect current tile row if LOW/HIGH not yet fetched (re-sample at LOW_T1/HIGH_T1)
-    // Mealybug SCY test requires FIFO clear to mix tiles — window only clears FIFO in SameBoy but SCY test needs it
-    // 3 locations: main, sprite stall BG fetcher, post-increment stall, guard !wx_triggered, fetcher_y_cached=false, no fetcher_x touch
+    // Faithful mixing without FIFO clear per SameBoy and PPU doc, DMG B,0,1 mixing, CGB-D+ B-only cached
     {
-      const curScy = getScyDirect(80 + mode3Cycles);
+      const curScy = getScyDirect(80 + pos + 8);
       if (curScy !== lastScyEff) {
-        if (!wx_triggered) {
-          // FIFO clear + fetcher reset per task 686-710 faithful: clear without dummy, no fetcher_x touch
-          bg_fifo.clear();
-          fetcher_state = FS.GET_TILE_T1;
-          fetcher_y_cached = false;
-          lastScyEff = curScy;
-        } else {
-          lastScyEff = curScy;
-        }
+        lastScyEff = curScy;
+        if (fetcherYCacheEffective) fetcher_y_cached = false;
       }
     }
 
@@ -1235,18 +1227,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
         // SCY faithful per-dot inside stall (sprite fetch stalls BG fetcher)
-        // FIFO clear+fetcher reset on SCY change, guard !wx_triggered, no fetcher_x touch
+        // No FIFO clear, just update lastScyEff for tracking, y mixing at LOW_T1/HIGH_T1
         {
-          const curScy = getScyDirect(80 + mode3Cycles);
+          const curScy = getScyDirect(80 + pos + 8);
           if (curScy !== lastScyEff) {
-            if (!wx_triggered) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              lastScyEff = curScy;
-            } else {
-              lastScyEff = curScy;
-            }
+            lastScyEff = curScy;
+            if (fetcherYCacheEffective) fetcher_y_cached = false;
           }
         }
 
@@ -1315,7 +1301,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(80 + pos + 8)) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1360,18 +1346,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         } else break;
         mode3Cycles++;
         // SCY faithful per-dot inside sprite stall BG fetcher advancement
-        // 3rd location: post-increment stall, FIFO clear+fetcher reset
+        // No FIFO clear, just update lastScyEff for tracking, y mixing at LOW_T1/HIGH_T1
         {
-          const curScy = getScyDirect(80 + mode3Cycles);
+          const curScy = getScyDirect(80 + pos + 8);
           if (curScy !== lastScyEff) {
-            if (!wx_triggered) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              lastScyEff = curScy;
-            } else {
-              lastScyEff = curScy;
-            }
+            lastScyEff = curScy;
+            if (fetcherYCacheEffective) fetcher_y_cached = false;
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX
@@ -1699,18 +1679,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     mode3Cycles++;
-    // SCY faithful third location: post-increment stall (task 686-710) — FIFO clear+fetcher reset on SCY change, guard !wx_triggered, no fetcher_x
+    // SCY faithful third location: post-increment stall — no FIFO clear, just tracking, y mixing at LOW_T1/HIGH_T1
     {
-      const curScy = getScyDirect(80 + mode3Cycles);
+      const curScy = getScyDirect(80 + pos + 8);
       if (curScy !== lastScyEff) {
-        if (!wx_triggered) {
-          bg_fifo.clear();
-          fetcher_state = FS.GET_TILE_T1;
-          fetcher_y_cached = false;
-          lastScyEff = curScy;
-        } else {
-          lastScyEff = curScy;
-        }
+        lastScyEff = curScy;
+        if (fetcherYCacheEffective) fetcher_y_cached = false;
       }
     }
     wx_just_changed = checkWxJustChanged(dot);
