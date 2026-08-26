@@ -766,18 +766,27 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   bg_fifo.pushBgRow(0, 0, 0, false, false);
 
   // SameBoy window state: use persisted ctx values if available (for WX=166 carryover)
+  // SameBoy: wx_triggered is false at start of each line, only true if WX=166 carryover from prev line
+  // wyTriggered + winEn is check_window, NOT wx_triggered — wx_triggered indicates WX condition met this line
   let window_tile_x = (ctx as any).window_tile_x ?? 0;
   let window_y = (ctx as any).window_y ?? (winLineCounter === 0xFF ? -1 : (winLineCounter - 1) & 0xFF);
   // Normalize window_y -1 to 0xFF for &0xFF ops but keep signed for logic
   if (window_y === -1) window_y = 0xFF;
-  // wx_triggered persists from previous line WX=166 carryover, else wyTriggered && winEn
-  let wx_triggered = (ctx as any).wx_triggered ?? (wyTriggered && ((lcdcLineStart & 0x20) !== 0));
+  // wx_triggered persists only for WX=166 carryover (DMG), else false at line start — SameBoy display.c 2080-2086
+  let wx_triggered = (ctx as any).wx_triggered ?? false;
   // If this is start of frame (ly==0) SameBoy resets window_y=-1, wx_triggered=false at frame start
   // PPU already resets ctx.window_y=-1 at ly 0 wrap, but double-check
-  if (ly === 0 && (ctx as any).window_y === undefined) {
-    window_y = 0xFF;
-    wx_triggered = false;
-    window_tile_x = 0;
+  if (ly === 0) {
+    // LY0 frame start: window_y=-1, wx_triggered=false, window_tile_x=0 per SameBoy 1666-1667,1713
+    if ((ctx as any).window_y === undefined || (ctx as any).window_y === 0xFF) {
+      window_y = 0xFF;
+    }
+    if ((ctx as any).wx_triggered === undefined) {
+      wx_triggered = false;
+    }
+    if ((ctx as any).window_tile_x === undefined) {
+      window_tile_x = 0;
+    }
   }
 
   let fetcher_state: number = FS.GET_TILE_T1;
@@ -1330,18 +1339,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           // BG_MAP faithful per-dot, invalidate fetcher_y cache on change when not window — CGB-D+ only
           const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
           const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
+          const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
           // Invalidate fetcher_y cache on map change for CGB-D+ only (DMG has no cache, so no invalidate)
           if (fetcherYCacheEffective) {
             if (!wx_triggered && curBgMap !== lastBgMap) fetcher_y_cached = false;
-            if (wx_triggered && curWinMapLive !== lastWinMap) fetcher_y_cached = false;
+            if (wx_triggered && curWinMap !== lastWinMap) fetcher_y_cached = false;
           }
           lastBgMapEff = curBgMap;
           lastBgMap = curBgMap;
-          lastWinMapEff = curWinMapLive;
-          lastWinMap = curWinMapLive;
+          lastWinMapEff = curWinMap;
+          lastWinMap = curWinMap;
           let map: number;
           if (wx_triggered) {
-            map = curWinMapLive;
+            map = curWinMap;
           } else {
             map = curBgMap;
           }
@@ -1658,8 +1668,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
       const lcdcAtT1BgMain = getLcdcExact(bgDotMain);
       const lcdcAtT1WinMain = getLcdcExact(winDotMain);
-      let map = (lcdcAtT1BgMain & 0x08) ? 0x1C00 : 0x1800;
-      if (wx_triggered) map = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
+      const bgMapMain = (lcdcAtT1BgMain & 0x08) ? 0x1C00 : 0x1800;
+      const winMapLiveMain = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
+      const winMapMain = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : winMapLiveMain;
+      let map = bgMapMain;
+      if (wx_triggered) map = winMapMain;
       let y: number;
       if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
       else { y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
