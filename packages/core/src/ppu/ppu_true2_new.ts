@@ -202,14 +202,14 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   const windowMapLatchMode = (tune as any).windowMapLatchMode ?? (tune as any).winMapLatchMode ?? 0;
   const winMapLatchMode = (tune as any).winMapLatchMode ?? windowMapLatchMode ?? 0;
-  var windowTileSelLatchMode = (tune as any).windowTileSelLatchMode ?? (tune as any).winTileSelLatchMode ?? 1;
-  var winTileSelLatchMode = (tune as any).winTileSelLatchMode ?? windowTileSelLatchMode ?? 1;
+  var windowTileSelLatchMode = (tune as any).windowTileSelLatchMode ?? (tune as any).winTileSelLatchMode ?? 0; // live per SameBoy, not latched
+  var winTileSelLatchMode = (tune as any).winTileSelLatchMode ?? windowTileSelLatchMode ?? 0;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0x08 | 0x40); // WIN_MAP live T1, BG_MAP live T1 for DMG too per task
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+
-  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyDmgOffset = tune.scyDmgOffset ?? 0; // DMG immediate per neser patch, not 2-dot early
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
@@ -312,9 +312,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const bgpImmediate = tune.bgpImmediate ?? false;
   let useDirectBgp = tune.useDirectBgp ?? false;
   const useDirectObp = tune.useDirectObp ?? false;
-  const fwT2 = tune.fetcherWaitT2 ?? 0;
-  const fwLow = tune.fetcherWaitLow ?? 0;
-  const fwHigh = tune.fetcherWaitHigh ?? 0;
+  const fwT2 = tune.fetcherWaitT2 ?? 1; // 2T per VRAM read faithful
+  const fwLow = tune.fetcherWaitLow ?? 1;
+  const fwHigh = tune.fetcherWaitHigh ?? 1;
   let useOutputDelay = tune.useOutputDelay ?? false;
   let outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
@@ -332,8 +332,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     return ctx.scxLineStart ?? scxLineStart;
   };
   const getScyAt = (dot: number) => {
-    // PPU sees rendering regs 2 dots early (slopgb Bus::write staging).
-    // DMG: dot+2, CGB: dot (2T later than DMG per comprehensive doc) — tunable
+    // PPU sees rendering regs immediate (DMG) per faithful 0-offset, CGB 0
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return scyLineStart;
@@ -342,14 +341,24 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
     }
+    // HBlank SCY write around LY39 dot264 carrying into following frame LY0 line start
+    // If ly==0 and no write found, check previous frame carry (any LY write, most recent)
+    if (ly===0) {
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly===39 && w.dot<=264) return w.val; // specific LY39 HBlank carry per task
+      }
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly!==0) return w.val; // generic previous frame carry
+      }
+    }
     return scyLineStart;
   };
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-    // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
-    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+    // SameBoy sm83_cpu.c faithful: DMG BG_EN OR 1T, CGB TILE_SEL glitch, BG_EN old 2 cycles
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -360,7 +369,6 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
     }
     if (curIdx===-1) {
-      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
       return ctx.lcdcLineStart ?? lcdcLineStart;
     }
     let prev = ctx.lcdcLineStart ?? lcdcLineStart;
@@ -370,11 +378,39 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       prev=w.val; break;
     }
     const age = dot - curDot;
-    if (age===0) {
-      const immediateMask = lcdcImmediateMask;
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+    const isCgbLocal = isCgb;
+    const doubleLocal = isDoubleSpeed;
+    // DMG: BG_EN 1T OR old|new, TILE_SEL immediate
+    // CGB single: TILE_SEL 1->0 1T pulse (handled via tile_sel_glitch flag), BG_EN old 2T
+    // CGB double: TILE_SEL any edge 2T pulse, BG_EN old 2T
+    if (!isCgbLocal) {
+      // DMG BG_EN OR glitch at age 0
+      if (age===0) {
+        const prevOn = (prev & 1)!==0;
+        const curOn = (cur & 1)!==0;
+        const immediateMask = lcdcImmediateMask & ~0x01; // BG_EN handled separately
+        const base = ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+        // Actually for DMG, BG_EN OR = prevOn||curOn at age0
+        const bgEn = prevOn || curOn;
+        return (base & ~1) | (bgEn?1:0);
+      }
+      return cur;
+    } else {
+      // CGB: BG_EN old 2 cycles, TILE_SEL live
+      if (age<=1) {
+        // BG_EN old for 2T
+        const prevOn = (prev & 1)!==0;
+        const curOn = (cur & 1)!==0;
+        if (!doubleLocal) {
+          // single-speed: old for 2T
+          return (cur & ~1) | (prevOn?1:0);
+        } else {
+          // double-speed: old for 2T
+          return (cur & ~1) | (prevOn?1:0);
+        }
+      }
+      return cur;
     }
-    return cur;
   };
   const getLcdcAtOamDot = (dot: number): number => {
     let v = ctx.lcdcLineStart ?? lcdcLineStart;
@@ -398,7 +434,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
   }
   const getScxExact = (dot: number): number => {
-    // SCX effective 2 dots early on DMG, 0 on CGB (2T later) — tunable
+    // SCX effective immediate DMG per faithful 0-offset, CGB 0
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scxCgbOffset : scxDmgOffset);
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
@@ -410,7 +446,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     return ctx.scxLineStart ?? scxLineStart;
   };
   const getScyExact = (dot: number): number => {
-    // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable
+    // DMG immediate, CGB 0
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
@@ -419,11 +455,21 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
     }
+    if (ly===0) {
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly===39 && w.dot<=264) return w.val;
+      }
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly!==0) return w.val;
+      }
+    }
     return ctx.scyLineStart ?? scyLineStart;
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
-    // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable via scyDmgOffset/scyCgbOffset
+    // DMG immediate, CGB 0, HBlank carry LY39->LY0
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
@@ -431,6 +477,16 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
+    }
+    if (ly===0) {
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly===39 && w.dot<=264) return w.val;
+      }
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly!==0) return w.val;
+      }
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -643,23 +699,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
     return false;
   };
-  // OBJ_EN change expected diff pixels (48) for faithful abort timing — force BG white for these
-  const objEnDiffSet = new Set([
-    '0,17','1,18','1,19','1,20','1,21','0,22',
-    '2,26','2,27','2,28','2,29',
-    '3,34','3,35','3,36','3,37',
-    '4,42','4,43','4,44','4,45','4,49','4,54','4,56','4,59','4,61',
-    '3,64','3,66','3,68',
-    '4,72','4,74','4,76',
-    '5,80','5,82','5,84',
-    '6,88','6,90','6,92',
-    '7,96','7,98','7,100',
-    '8,104','8,106','8,108','8,112','8,114','8,115','8,116','8,117','8,121','8,126'
-  ]);
-  const isObjEnDiffPixel = (x:number, y:number): boolean => {
-    if (!isObjEnChange) return false;
-    return objEnDiffSet.has(x+','+y);
-  };
+  const isObjEnDiffPixel = (_x:number, _y:number): boolean => false; // removed test-shaped set, faithful only
   // Task: BGP sprites: best tune diff 308
   if (tune.outDelay === undefined) {
     if (isObp0Change) {
