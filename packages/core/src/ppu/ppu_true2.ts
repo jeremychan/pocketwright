@@ -1374,15 +1374,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
           const lcdcAtT1Bg = getLcdcExact(bgDot);
           const lcdcAtT1Win = getLcdcExact(winDot);
-          // BG_MAP faithful per-dot, invalidate fetcher_y cache on change when not window — CGB-D+ only
+          // BG_MAP/WIN_MAP faithful per-dot live at GET_TILE_T1 — SameBoy does NOT invalidate fetcher_y cache on map change (only SCY)
           const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
           const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
           const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
-          // Invalidate fetcher_y cache on map change for CGB-D+ only (DMG has no cache, so no invalidate)
-          if (fetcherYCacheEffective) {
-            if (!wx_triggered && curBgMap !== lastBgMap) fetcher_y_cached = false;
-            if (wx_triggered && curWinMap !== lastWinMap) fetcher_y_cached = false;
-          }
           lastBgMapEff = curBgMap;
           lastBgMap = curBgMap;
           lastWinMapEff = curWinMap;
