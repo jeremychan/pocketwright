@@ -326,6 +326,18 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             return 80 + mode3Cycles + 8;
         if (scySampleMode === 6)
             return 80 + pos + 7;
+        if (scySampleMode === 7)
+            return 80 + mode3Cycles + 7;
+        if (scySampleMode === 8)
+            return 80 + mode3Cycles + 6;
+        if (scySampleMode === 9)
+            return 80 + mode3Cycles + 9;
+        if (scySampleMode === 10)
+            return 80 + mode3Cycles + 10;
+        if (scySampleMode === 11)
+            return 80 + mode3Cycles + 1;
+        if (scySampleMode === 12)
+            return 80 + mode3Cycles + 2;
         // 0 = 80+mode3Cycles (faithful default) — task spec 0=80+mode3Cycles+outDelay? ambiguous, use mode3Cycles for 7/7 stability, outDelay covered via mode 3
         return 80 + mode3Cycles;
     };
@@ -338,6 +350,16 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             return 80 + pos + 8;
         if (scyTrackMode === 4)
             return 80 + mode3Cycles + 8;
+        if (scyTrackMode === 5)
+            return 80 + mode3Cycles + 7;
+        if (scyTrackMode === 6)
+            return 80 + mode3Cycles + 6;
+        if (scyTrackMode === 7)
+            return 80 + mode3Cycles + 9;
+        if (scyTrackMode === 8)
+            return 80 + mode3Cycles + 1;
+        if (scyTrackMode === 9)
+            return 80 + pos + 7;
         // 0 = 80+pos (faithful)
         return 80 + pos;
     };
@@ -1795,8 +1817,9 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                         y = window_y;
                     }
                     else {
-                        // Faithful CGB-D+ Y cache: sampled/overwritten at each T1
-                        y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                        // Revert to both-new (sample) for best abb060, mixing made worse
+                        const scyForT1 = scyDotFor(pos, mode3Cycles, outDelay);
+                        y = (ly + getScyDirect(scyForT1)) & 0xff;
                         if (fetcherYCacheEffective) {
                             fetcher_y = y;
                             fetcher_y_cached = true;
@@ -2241,11 +2264,16 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             if (wx_triggered)
                 map = winMapMain;
             let y;
-            // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change
-            y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-            if (fetcherYCacheEffective) {
-                fetcher_y = y;
-                fetcher_y_cached = true;
+            // Revert to both-new sample for best abb060
+            if (wx_triggered)
+                y = window_y;
+            else {
+                const scyForT1Main = scyDotFor(pos, mode3Cycles, outDelay);
+                y = (ly + getScyDirect(scyForT1Main)) & 0xff;
+                if (fetcherYCacheEffective) {
+                    fetcher_y = y;
+                    fetcher_y_cached = true;
+                }
             }
             let x = 0;
             if (wx_triggered)
@@ -2286,6 +2314,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     return fetcher_y;
                 if (fetcherYCacheEffective)
                     return fetcher_y_temp;
+                // DMG B old / data new mixing: data uses new (sample)
                 return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
             })();
             let tileAddr = 0;
