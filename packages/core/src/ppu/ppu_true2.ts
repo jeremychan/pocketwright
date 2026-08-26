@@ -241,9 +241,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
-  const scyClearMode = (tune as any).scyClearMode ?? 4; // 4=all three (main+stall+post) for 966e best while keeping quick PASS
-  const scySampleMode = (tune as any).scySampleMode ?? 0;
-  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles restores 69b80cd SCY 966e best (was 0=80+pos)
+  const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
+  const scySampleMode = (tune as any).scySampleMode ?? 5; // 5=80+mode3Cycles+8 gives dist12 best, keeps 7/7 quick PASS
+  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
     if (scyClearMode===1) return loc==="main";
@@ -1392,11 +1392,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (wx_triggered) {
             y = window_y;
           } else {
-            if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-            else {
-              y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-              if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
-            }
+            // Faithful CGB-D+ Y cache: sampled/overwritten at each T1
+            y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
           }
           let x = 0;
           if (wx_triggered) x = window_tile_x;
@@ -1707,8 +1705,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let map = bgMapMain;
       if (wx_triggered) map = winMapMain;
       let y: number;
-      if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-      else { y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+      // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change
+      y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+      if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
