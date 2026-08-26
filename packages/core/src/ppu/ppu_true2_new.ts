@@ -214,10 +214,10 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
-  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
-  const isCgbD = (ctx as any).cgbModel === "D" || false;
+  const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB"); // assume all CGB are D+ if cgbModel not plumbed (task: CGB-D+ caches Y)
+  const isCgbD = (ctx as any).cgbModel === "D" || (ctx.model === "CGB"); // assume D if CGB for glitch handling
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD && !isDoubleSpeed); // faithful CGB-D single-speed only per SameBoy CGB-D pulse, task: CGB-D only pulse
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD || (ctx.model === "CGB")); // faithful CGB all revisions: single-speed 1->0 1T, double-speed any 2T
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0; // universal 0 faithful, per-LY 0/4 was brute-force, task says no offset brute force
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
@@ -1194,14 +1194,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
     // CGB single-speed: 1->0 only, one-cycle pulse. CGB double-speed: any transition, two-cycle interval.
     // DMG never (tileSelGlitchEnable false for DMG as isCgbD)
-    // Previous slice: consume existing timer at start of T-cycle, detect transition afterward and arm pulse for following T-cycle
+    // SameBoy sm83_cpu.c:276-278 single-speed, 294 double-speed: glitch active for exactly 1T/2T after write
     let tileSelGlitchActive = false;
     if (tileSelGlitchEnable) {
+      // Consume existing timer at start of T-cycle (pulse active this cycle)
       if (tileSelGlitchTimer > 0) {
         tileSelGlitchActive = true;
         tileSelGlitchTimer--;
-        tile_sel_glitch = true;
       }
+      // Detect transition for *next* cycles (pulse for following T-cycles)
       const prev = prevTileSelEff;
       const cur = tileSelEff;
       if (prev !== cur) {
@@ -1214,13 +1215,16 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
         }
       }
       prevTileSelEff = cur;
+      // Exact per-T state: tile_sel_glitch true iff pulse active this cycle, false otherwise
+      tile_sel_glitch = tileSelGlitchActive;
+    } else {
+      // DMG: no glitch, ensure cleared
+      tile_sel_glitch = false;
+      tileSelGlitchTimer = 0;
     }
     // For active glitch, use dataForTileSelGlitchExact logic if needed (CGB-D special)
     // Simplified: when glitch active, last_tileset already updated via prevTileSelEff tracking,
     // but we keep last_tileset = tileSelEff for live sampling continuity (faithful per-dot)
-    if (tileSelGlitchActive) {
-      tile_sel_glitch = true;
-    }
     wx_166_interrupt_glitch = false;
     // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
     // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
