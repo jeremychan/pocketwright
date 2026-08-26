@@ -218,8 +218,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 6;
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 8;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0x08 | 0x40); // WIN_MAP live T1, BG_MAP live T1 for DMG too per task
@@ -232,7 +232,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
-  const bgEnMode = (tune as any).bgEnMode ?? 0; // OR glitch old|(new&BG_EN)
+  const bgEnMode = (tune as any).bgEnMode ?? 1; // immediate for faithful DMG BG_EN (was 0 OR glitch giving 3e13)
   const bgEnOffset = (tune as any).bgEnOffset ?? 0;
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
