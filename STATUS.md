@@ -2,9 +2,9 @@
 
 ## Current Commit
 
-- HEAD: 7ac08f5 `feat(ppu): faithful scy hblank carry ly39->ly0 dot264 persisted, immediate push high_t2->push, win_map live t1` @2026-08-26
+- HEAD: b745489 `fix(ppu): SCY LY39->LY0 HBlank carry and CGB double-speed plumbing` @2026-08-26
 - Previous: 4d81196 (strict < SCY sampling), d0ba051 docs refresh
-- Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/18 focused, 10/31 DMG)
+- - Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/18 focused, 10/31 DMG)
 - Focused canonical passes (8/14):
   - BGP change: 26c4f6d87ad7d506 PASS
   - BGP change sprites: 6b5e735656f3868e PASS

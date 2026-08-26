@@ -1,6 +1,6 @@
 {
-  "date": "2026-08-26T20:00:00.000Z",
-  "commit": "7ac08f5",
+  "date": "2026-08-26T19:28:21.545365Z",
+  "commit": "b745489",
   "model": "DMG",
   "totals": {
     "passed": 144,
@@ -13,5 +13,5 @@
     "failed": 6,
     "total": 14
   },
-  "note": "8/14 focused PASS, 144/167 overall, 0 offsets trackMode1 T-cycle tileSel CGB-D only stallBase0 universal 7T tile live TILE_SEL LOW/HIGH only, scy hblank carry ly39->ly0 dot264 persisted, immediate push high_t2->push 6T cadence, win_map live t1 — still 6 fails scy tile_sel bg_en bg_map win_map"
+  "note": "8/14 focused PASS, 144/167 overall, 0 offsets trackMode1 T-cycle tileSel CGB-D only stallBase0 universal 7T tile live TILE_SEL LOW/HIGH only, scy hblank carry ly39->ly0 dot264 persisted, immediate push high_t2->push 6T cadence, win_map live t1 \u2014 still 6 fails scy tile_sel bg_en bg_map win_map"
 }
