@@ -887,6 +887,9 @@ export class PPU {
       }
       case 0xff42: {
         this.scy = v; this.regs[2] = v;
+        if ((this as any).ppuTune?.debugTrace) {
+          ((this as any)._debugScyPushes = (this as any)._debugScyPushes || []).push({ly:this.ly, dot:this.cyclesInLine, val:v, lcdOn:this.isLcdOn(), stack: (new Error().stack||'').slice(0,200)});
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.scyWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.scyWrites.length > 32) this.scyWrites.shift();

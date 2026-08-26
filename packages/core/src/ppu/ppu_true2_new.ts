@@ -214,6 +214,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
   var enableLateTrigger = tune.enableLateTrigger ?? true;
   var wx0Special = tune.wx0Special ?? true;
+  const debugTrace = (tune as any).debugTrace ?? (tune as any).debugScyTrace ?? false;
+  const debugTraceKind: string = (tune as any).debugTraceKind ?? ((tune as any).debugScyTrace ? "scy" : "all");
+  const traceArr: any[] = ((ctx as any)._trace = (ctx as any)._trace || []);
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB"); // assume all CGB are D+ if cgbModel not plumbed (task: CGB-D+ caches Y)
   const isCgbD = (ctx as any).cgbModel === "D" || (ctx.model === "CGB"); // assume D if CGB for glitch handling
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
@@ -242,14 +245,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
-  const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix; 5=80+mode3+8 kept 7/7 but masked SCY mixing
-  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
+  const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix
+  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles faithful
   // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
+  // CGB-D+ caches Y at GET_TILE_T1 only (fetcher_y), so no mixing.
   const getScyForRow = (isHigh: boolean, curMode3: number): number => {
     if (wx_triggered) return window_y;
-    // DMG live at LOW_T1 and HIGH_T1 separately: lowDot=80+mode3, highDot=lowDot+1 per task (T2 in between but task says +1)
-    // SameBoy 7-state: LOW_T1->LOW_T2->HIGH_T1 is 2 advances, but CPU↔PPU alignment makes effective +1; try +1 as specified
-    const dot = 80 + curMode3 - (isHigh ? 1 : 0);
+    // Faithful SameBoy: at LOW_T1, dot = 80+mode3Cycles (current T-cycle), at HIGH_T1 dot = 80+mode3Cycles (current)
+    // No offset subtraction — mode3Cycles already advanced 2 between LOW_T1 and HIGH_T1 entry.
+    const dot = 80 + curMode3;
     return (ly + getScyDirect(dot)) & 0xff;
   };
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
@@ -431,13 +435,21 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     // HBlank carry LY39->LY0 dot264 persisted via scyLineStart latch (PPU already does dot<=264 filtering), no extra logic needed here
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
-    if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
-    for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-      const w=ctx.scyWrites[i];
-      if (w.ly!==ly) continue;
-      if (w.dot < effDot) return w.val;
+    let ret = ctx.scyLineStart ?? scyLineStart;
+    if (ctx.scyWrites && ctx.scyWrites.length) {
+      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+        const w=ctx.scyWrites[i];
+        if (w.ly!==ly) continue;
+        if (w.dot < effDot) { ret = w.val; break; }
+      }
     }
-    return ctx.scyLineStart ?? scyLineStart;
+    if (debugTrace && (debugTraceKind==="all" || debugTraceKind==="scy")) {
+      // Only log for ly 1-3 to avoid spam, and for LOW/HIGH dots
+      if (ly>=0 && ly<=3) {
+        traceArr.push({kind:"SCY_LOOKUP", ly, dot, effDot, ret, writes: (ctx.scyWrites||[]).filter((w:any)=>w.ly===ly).slice(-5)});
+      }
+    }
+    return ret;
   };
 
   // BGP raw with delay modes (legacy, kept for non-output-delay path)
@@ -1001,13 +1013,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (age <= 1) return (prev & 1) !== 0;
       return curOn;
     }
-    // mode 0 OR glitch: use getLcdcExact's OR, but gated on pushing active
+    // mode 0 OR glitch: SameBoy DMG LCDC conflict — at conflict T-cycle old|new, else new.
+    // This applies at PPU render time, regardless of pushing state; pushing gate was approximate.
     if (age === 0) {
-      const pushingThreshold = 80 + 12 + (outputDelay ?? 7);
-      const isPushingActiveEff = isPushingActive !== undefined ? isPushingActive : effDot >= pushingThreshold;
-      if (!isPushingActiveEff) {
-        return curOn;
-      }
       return curOnFromExact;
     }
     return curOn;
@@ -1417,6 +1425,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
           last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
           fetcher_y_temp = y;
+          if (debugTrace && (debugTraceKind==="all" || debugTraceKind==="bgmap" || debugTraceKind==="scy")) {
+            traceArr.push({kind:"T1", ly, pos, mode3: mode3Cycles, dot: 80+mode3Cycles, bgMap: curBgMap, winMap: curWinMap, wx: wx_triggered, y, x, mapAddr: last_tile_index_addr, tile: -1});
+          }
           fetcher_state = FS.GET_TILE_T2;
         } else if (fetcher_state === FS.GET_TILE_T2) {
           if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
@@ -1433,6 +1444,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             if (fetcherYCacheEffective) return fetcher_y_temp;
             return wx_triggered ? window_y : getScyForRow(false, mode3Cycles) & 0xff;
           })();
+          if (debugTrace && (debugTraceKind==="all" || debugTraceKind==="scy")) {
+            traceArr.push({kind:"LOW_T1", ly, pos, mode3: mode3Cycles, dot: 80+mode3Cycles, ySt, wx: wx_triggered, winY: window_y, tile: current_tile});
+          }
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
           else tileAddr = 0x1000 + (i8(current_tile) * 16);
@@ -1466,6 +1480,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             if (fetcherYCacheEffective) return fetcher_y_temp;
             return wx_triggered ? window_y : getScyForRow(true, mode3Cycles) & 0xff;
           })();
+          if (debugTrace && (debugTraceKind==="all" || debugTraceKind==="scy")) {
+            traceArr.push({kind:"HIGH_T1", ly, pos, mode3: mode3Cycles, dot: 80+mode3Cycles, ySt: ySt2, wx: wx_triggered, winY: window_y, tile: current_tile});
+          }
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
           else tileAddr = 0x1000 + (i8(current_tile) * 16);
