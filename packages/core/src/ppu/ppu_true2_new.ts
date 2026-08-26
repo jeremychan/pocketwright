@@ -249,10 +249,11 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles faithful
   // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
   // CGB-D+ caches Y at GET_TILE_T1 only (fetcher_y), so no mixing.
+  // This implements DMG fetcher SCY sample mixing: T1 for map, LOW_T1 and HIGH_T1 for tile data (2T apart)
   const getScyForRow = (isHigh: boolean, curMode3: number): number => {
     if (wx_triggered) return window_y;
     // Faithful SameBoy: at LOW_T1, dot = 80+mode3Cycles (current T-cycle), at HIGH_T1 dot = 80+mode3Cycles (current)
-    // No offset subtraction — mode3Cycles already advanced 2 between LOW_T1 and HIGH_T1 entry.
+    // No offset subtraction — mode3Cycles already advanced 2 between LOW_T1 and HIGH_T1 entry, so low/high are 2T apart
     const dot = 80 + curMode3;
     return (ly + getScyDirect(dot)) & 0xff;
   };
