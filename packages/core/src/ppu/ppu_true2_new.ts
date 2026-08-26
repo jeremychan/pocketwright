@@ -242,8 +242,16 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
-  const scySampleMode = (tune as any).scySampleMode ?? 5; // 5=80+mode3Cycles+8 keeps 7/7 quick PASS and win_en_multiple PASS, faithful 0 breaks SCY (bdcd93 vs abb060 close to abb21c)
+  const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix; 5=80+mode3+8 kept 7/7 but masked SCY mixing
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
+  // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
+  const getScyForRow = (isHigh: boolean, curMode3: number): number => {
+    if (wx_triggered) return window_y;
+    // DMG live at LOW_T1 and HIGH_T1 separately: lowDot=80+mode3, highDot=lowDot+1 per task (T2 in between but task says +1)
+    // SameBoy 7-state: LOW_T1->LOW_T2->HIGH_T1 is 2 advances, but CPU↔PPU alignment makes effective +1; try +1 as specified
+    const dot = 80 + curMode3 - (isHigh ? 1 : 0);
+    return (ly + getScyDirect(dot)) & 0xff;
+  };
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
     if (scyClearMode===1) return loc==="main";
@@ -1396,7 +1404,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           if (wx_triggered) {
             y = window_y;
           } else {
-            y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            y = (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
           }
           if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
           let x = 0;
@@ -1419,7 +1427,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : getScyForRow(false, mode3Cycles) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1452,7 +1460,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : getScyForRow(true, mode3Cycles) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1709,7 +1717,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (wx_triggered) map = winMapMain;
       let y: number;
       // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change
-      y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+      y = wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
       if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
@@ -1733,7 +1741,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : getScyForRow(false, mode3Cycles) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1765,7 +1773,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : getScyForRow(true, mode3Cycles) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
