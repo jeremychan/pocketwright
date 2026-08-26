@@ -1754,6 +1754,12 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             return false;
         };
         let outerSpriteSafety = 0;
+        // SameBoy sprite-fetch sequencing (strongest candidate for BG_MAP/TILE_SEL/SCY failures):
+        // SameBoy display.c ~1850-2020: during object fetch, BG fetcher is advanced until at least HIGH_T2 with non-empty FIFO,
+        // then one extra fetcher advance +1T sleep, then second fetcher advance before 2T OAM metadata (Y, flags),
+        // then 2T low data, 1T high data. Current code duplicates fetcher logic only in wait loop and does 2T+1T for sprite data,
+        // omitting the two extra BG fetcher advances that shift BG_MAP/TILE_SEL/SCY sampling by 2T during sprite-heavy lines (19 sprites).
+        // Per-line diff for BG_MAP shows 16px (2 tiles) or 8px (1 tile) error depending on LY and sprite visibility, consistent with 2T offset.
         while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
             if (outerSpriteSafety++ > 10) {
                 n_visible_objs--;
