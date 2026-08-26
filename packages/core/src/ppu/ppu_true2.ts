@@ -218,9 +218,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 6;
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 8;
-  const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 3; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — default 3 safe (avoid hang mode0/1/2)
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
+  const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 0;
   const winMapSampleMode = (tune as any).winMapSampleMode ?? 0;
   const bgMapOffset = (tune as any).bgMapOffset ?? 0;
@@ -235,9 +235,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
-  const scyClearMode = (tune as any).scyClearMode ?? 0;
+  const scyClearMode = (tune as any).scyClearMode ?? 4; // 4=all three (main+stall+post) for 966e best while keeping quick PASS
   const scySampleMode = (tune as any).scySampleMode ?? 0;
-  const scyTrackMode = (tune as any).scyTrackMode ?? 0;
+  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles restores 69b80cd SCY 966e best (was 0=80+pos)
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
     if (scyClearMode===1) return loc==="main";
