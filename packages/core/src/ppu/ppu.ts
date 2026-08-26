@@ -1,6 +1,7 @@
 import { createFramebuffer, FB_W, FB_H } from "./framebuffer.js";
 import { renderScanlineTrueDMG } from "./ppu_true.js";
 import { renderScanlineTrueDMG2 } from "./ppu_true2.js";
+import { renderScanlineTrueDMG2 as renderScanlineTrueDMGNew } from "./ppu_true2_new.js";
 // import { renderScanlineTrueDMG2 as renderScanlineTrueDMG6 } from "./ppu_true6.js"; // disabled to avoid duplicate parse errors during brute
 
 type PpuMode = 0 | 1 | 2 | 3;
@@ -1881,7 +1882,17 @@ export class PPU {
     if (useTrue6) {
       // disabled
     }
-    const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
+    const useTrue2NewDefault = true;
+    const useTrue2New = (__ppuTuneTop as any).useTrue2New ?? useTrue2NewDefault;
+    if (useTrue2New) {
+      try {
+        renderScanlineTrueDMGNew(ly, this as any);
+        return;
+      } catch (e) {
+        console.warn("true2_new FIFO failed, fallback", e);
+      }
+    }
+    const useTrue2Default = false;
     const useTrue2 = (__ppuTuneTop as any).useTrue2 ?? (__ppuTuneTop as any).useTrueFIFO2 ?? useTrue2Default;
     if (useTrue2) {
       try {
