@@ -1,10 +1,10 @@
-# Pocketwright Status — 144/167 86.2% @7ac08f5 — 8/14 focused PASS
+# Pocketwright Status — 144/167 86.2% @c0e5099 — 8/14 focused PASS
 
 ## Current Commit
 
-- HEAD: b745489 `fix(ppu): SCY LY39->LY0 HBlank carry and CGB double-speed plumbing` @2026-08-26
-- Previous: 4d81196 (strict < SCY sampling), d0ba051 docs refresh
-- - Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/18 focused, 10/31 DMG)
+- HEAD: c0e5099 `chore(tools): add ppu_accuracy checker for mealybug m3_* tests` @2026-08-26
+- Previous: 2c3c8cc (comment-only SCY mixing docs), b745489 SCY HBlank carry
+- - Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/14 focused, 10/31 DMG)
 - Focused canonical passes (8/14):
   - BGP change: 26c4f6d87ad7d506 PASS
   - BGP change sprites: 6b5e735656f3868e PASS
@@ -15,40 +15,39 @@
   - WX 4 change: c9c2cf921e1d3849 PASS
   - WIN_EN multiple: ad722fd5153743cd PASS
 - Focused failures (6/14):
-  - SCY: abb060e5b1057b79 vs abb21c4545a8e42a
-  - TILE_SEL: 8860c3f3df4d8c71 vs b32789013e5dda24 (baseline) / c5a3993a53574f4f true2_new
-  - TILE_SEL_WIN: 61e206ee6353c965 vs bf2f4b3543123c2e
-  - BG_EN: 3e13a0e87fcf2d60 vs 1e916ea033e8f5b6
-  - BG_MAP: 8c1130014edb087e vs 496ce7a79f66f3a1
-  - WIN_MAP: 24cbead151a73b10 vs 1ed1d922e37c6da7
+  - SCY: abb060e5b1057b79 vs abb21c4545a8e42a (prod) / 73e2a50bdbadd334 true2_new
+  - TILE_SEL: 8860c3f3df4d8c71 vs b32789013e5dda24 (prod) / be4ed9e218cf618f true2_new
+  - TILE_SEL_WIN: 8846b66fffcb2b61 vs bf2f4b3543123c2e (prod) / 063edc2779ec8e38 true2_new
+  - BG_EN: 11e00e750a1284b0 vs 1e916ea033e8f5b6 (prod) / c169f08c8efc6295 true2_new
+  - BG_MAP: 8c1130014edb087e vs 496ce7a79f66f3a1 (both)
+  - WIN_MAP: 24cbead151a73b10 vs 1ed1d922e37c6da7 (both)
 
-## Recent faithful fixes @7ac08f5
+## Recent work @c0e5099
 
-- scyLineStart latch HBlank dot264 carry LY39->LY0 when no LY0 write overriding, only if write persisted
-- getScyDirect scans prev LY when ly==0 only if persisted
-- keep LY39 scyWrites for LY0 (dot<=264) in ppu.ts Mode2 filter to preserve carry
-- HIGH_T2 immediate PUSH when fifo empty (6T cadence) else 1T stall HIGH, faithful SameBoy fallthrough
-- WIN_MAP live T1, no latchMode1, no Y invalidation
-- preserves 80/80, 8 focused passes, baseline unchanged
+- Added tools/ppu_accuracy.ts: runs 31 DMG mealybug ROMs, reports PASS/FAIL vs expected
+- Verified prod 8/14 PASS, 6 FAIL (SCY,TILE_SEL,WIN,BG_EN,BG_MAP,WIN_MAP)
+- Verified true2_new same 6 FAIL but different hashes (worse for 4)
+- Traced SCY writes: LY1 has 24 writes at dots 80,88,96..264 with pattern 0,1,2,254,72,254,2,1,0,1,2,254,72,254,2,1,0,1,2,254,72,254,2,1 (startup glitch)
+- LY2+ pattern is clean triangle 0,1,2,3,4,3,2,1,0,1,2,3,4,3,2,1,0,1,2,3,4,3,2,1
+- Fetcher dots with stallBase 4: T1 84, LOW86, HIGH88, T1 90, LOW92, HIGH94, T1 96, LOW98, HIGH100, T1 102, LOW104, HIGH106...
+- Mixing occurs when write dot == LOW dot (e.g., tile at T1 102, LOW104, HIGH106 with write at 104: LOW sees old 2, HIGH sees new 3)
+- True2_new implements mixing per SameBoy (DMG live at LOW_T1/HIGH_T1, 2T apart) but hash still far
+- Need SameBoy reference trace for same ROM to compare fetcher dots and Y values
 
-## Remaining 6 fails — 8 faithful requirements from task
+## Remaining 6 fails — faithful requirements
 
-- scyLineStart latch HBlank dot264 carry LY39->LY0 ✓ done
-- getScyDirect scan prev LY when ly==0 only if write persisted ✓ done
-- TILE_SEL window live LOW/HIGH no fetcher reset no window exclusion ✓ (live, no reset, no exclusion)
-- BG_MAP/WIN_MAP live GET_TILE_T1 latchMode1 no Y inv ✓ (WIN_MAP live done, BG_MAP already live)
-- pos -16/-15 no fetcher_x reset ✓ (no reset, live recompute x from SCX+pos)
-- Mode3 order window->winInsert->objects->render->fetcher->break->cycleInc per 1830-2150 ✓ (order matches)
-- 8T tile 2T each PUSH immediate HIGH_T2->PUSH fifo<=8 else 1T stall HIGH ✓ done
-- mode3Cycles0 start ✓ done
-
-Still 6 fails — need deeper SCY/TILE_SEL/BG_EN/BG_MAP/WIN_MAP timing. Next: trace each tile's GET_TILE_T1 dot and SCY, LOW_T1 dot and SCY, HIGH_T1 dot and SCY, resulting map address and low/high data addresses per task.
+- SCY mixing: DMG should sample at T1, LOW_T1, HIGH_T1 separately (2T apart) — implemented but timing off
+- TILE_SEL: should be live at LOW_T1/HIGH_T1, CGB-D glitch only, no window exclusion — implemented but hash off
+- BG_EN: DMG OR 1T, CGB double 2T — implemented but hash off
+- BG_MAP/WIN_MAP: live at GET_TILE_T1, no latch, no Y inv — implemented but hash off
+- pos -16/-15 no fetcher_x reset — done
+- Mode3 order window->winInsert->objects->render->fetcher->break->cycleInc — done
 
 ## Next steps
 
-1. Trace SCY per tile for m3_scy_change to see why mixing not producing target hash
-2. Fix BG_EN DMG OR 1T, CGB double BG_EN 2T old, TILE_SEL CGB-D only glitch
-3. Verify BG_MAP/WIN_MAP live T1 with no Y inv and no latchMode1
+1. Instrument SameBoy display.c to dump T1/LOW/HIGH dots and SCY for m3_scy_change LY2
+2. Compare SameBoy fetcher timing vs pocketwright true2_new to find 1-2 dot offset
+3. Fix BG_EN/TILE_SEL/BG_MAP/WIN_MAP timing similarly
 4. Re-run 6 failing canonical hashes with useTrue2New:true after each fix
 5. Commit small verified improvements, rebuild dist, update metrics and goal
 
@@ -56,3 +55,4 @@ Still 6 fails — need deeper SCY/TILE_SEL/BG_EN/BG_MAP/WIN_MAP timing. Next: tr
 
 - Leaderboard 22 Aug 2026: docboy 258/261, Emulicious 254/261, SameBoy 253/264, BDM 247/264
 - Pocketwright: 144/167 (86.2%) canonical, 80/80 unit tests
+- New tool: ppu_accuracy checker for 31 mealybug tests
