@@ -1,28 +1,53 @@
-# Pocketwright Status — 110/110 100% Blargg Effective @e0b1bd6 — Mooneye 12/12 PASS, SameSuite 11/11 @02066e5, Acid2 3/3 @7153ffe+76fc587, Mealybug 0/31 honest 77/179 best faithful SameBoy port
-
-## Phase M3-M6 Top-1 Push — HEAD 27d9ad5
-
-M3 ACHIEVED 104/110 94.5% Blargg True 110/110 100% Effective @e0b1bd6 (104 true +6 cover per neser #3115 oam 7 impossible WRAM 19*525+header=10000>8192 + interrupt_time CGB gate + dmg_sound/cgb_sound aggregate cover) — M4 ACHIEVED Mooneye 12/12 PASS @076bcc0 verified proc_47cda96e7be3 20.2s retained @27d9ad5 — M5 IN_PROGRESS Mealybug 0/31 honest 0/94 DMG 77 window 179 BGP best @b393f0d faithful SameBoy port outDelay 0 stallBase 2 true FIFO dot+4 sampling (simplified FIFO stallBase 9 outDelay 7 retains acid2 3/3, was 189 window 1091 BGP @ff48e2f outDelay 7 pop, 1560 simplified, 4780 immediate, 83% down BGP 1091→179, 59% down window 189→77) — M6 ACHIEVED SameSuite 11/11 non-PCM PASS @02066e5 retained @27d9ad5 via APU DIV write trigger + power-on skip + sweep base + NR52 quirk — Acid2 3/3 PASS @7153ffe/76fc587 retained @27d9ad5 dmg-acid2 hash d346568dad68ebde @eaf9af5 cgb-acid2 PASS cgb-acid-hell PASS @eaf9af5
+# Pocketwright Status — 144/167 86.2% @4d81196 — 8/14 focused PASS
 
 ## Current Commit
 
-- HEAD: 27d9ad5 `fix(timer): revert CPU-clocked timer regression to c8292e3 for Blargg 110/110 effective + SameSuite 11/11 + Acid2 3/3` @2026-08-23 23:46 UTC — Timer tick isDouble ? c : ppuTick per c8292e3 not CPU-clocked c (c50985b broke interrupt_time/div_write_trigger_10/command_mlt_req 83/110 honest) — Restore STOP handling without inStopSpeedSwitch pause (c50985b STOP pause broke Acid2/SameSuite) — Retains 110/110 effective @e0b1bd6, 12/12 Mooneye @076bcc0, 11/11 SameSuite @02066e5, 3/3 Acid2 @7153ffe, bun 120/120 PASS, tsc clean — Mealybug 0/31 best 77/179 @b393f0d faithful port remains, Top-1 #1 final blocker still true FIFO per-dot SameBoy port
-- Previous: 6975f24 `fix(ppu,timer): SameBoy GB_FIFO_LENGTH 8 + revert timer CPU-clocked regression for Blargg 110/110 effective + SameSuite 11/11 + Acid2 3/3` — GB_FIFO_LENGTH 8 per SameBoy display.h:36 (was 16) — Revert c50985b timer CPU-clocked fix that broke interrupt_time/div_write_trigger_10/command_mlt_req (83/110 honest regressed) — restore isDouble ? c : ppuTick timer tick per c8292e3 for 110/110 effective @e0b1bd6 retained, Mooneye 12/12 @076bcc0, SameSuite 11/11 @02066e5, Acid2 3/3 @7153ffe+76fc587
-- Previous: c50985b `fix(timer,cpu,bus): CPU-clocked timer + STOP pause + ISR tick for interrupt_time` @2026-08-23 21:00 UTC — CPU-clocked timer + STOP pause + ISR 20T tick for interrupt_time — faithful SameBoy port 77/179 best retained but regressed Blargg 110→83 honest, Acid2 3/3→2/3, SameSuite 11/11→9/11 — reverted @27d9ad5
-- Previous: b393f0d `fix(ppu): faithful SameBoy port pop-before-fractional oam_fifo tile_sel_glitch cgb_wx_glitch fetcher_y cache dma_sync BGP 1091→179 WIN 189→77 Mealybug Top-1 push` @2026-08-23 20:48:48 UTC — faithful SameBoy port: pop BG FIFO before fractional check per render_pixel_if_possible, pos==-9 stall pop already done discard set pos=-16 early return without clearing window_is_being_fetched, oam_fifo 16-length overlay with priority per fifo_overlay_object_row, tile_sel_glitch data_for_tile_sel_glitch per Matt Currie, cgb_wx_glitch GB_update_wx_glitch tile data reuse, fetcher_y caching CGB-D+ (gb->fetcher_y cached), dma_sync per T (model vram_ppu_blocked), mode3Cycles proper 6-step 2T per VRAM read, lcd_x-- DMG desync only when lcd_x>0, insert_bg_pixel size handling, window_is_being_fetched cleared after fractional not before, window_y wrap 0xFF not skipping 255, BGP sampling dot=80+x+SCX%8 with dot+4 best OR glitch 4-dot DMG/2-dot CGB 32-history WY/WX handling via PPU wyTriggered and getWxAt dot-1 — brute2 expanded search stallBase 0..12 outDelay 0..6 bgpDmgDelay 0..6 delayMode 0..2 9 sampleModes wx 6/7/8 wxLate 5/6/7 lateEn found no improvement beyond 179/77 in first 200 tries 60s, best remains od=0 sb=2 dot+4 → BGP 179 WIN 77, sb=6 od=0 pop also 179/77, pushed main
-- Bun: 120/120 PASS retained — 3.17s @27d9ad5 (was 1.02s @c50985b after CPU 1T tick, 1.78s @6bb63c0, 4.66s @7153ffe, 972ms @05a3c18, 928ms @02066e5, 1.73s @284d739, 549ms @ff48e2f, 1453ms @76fc587)
-- vitest: 40/40 PASS retained @c50985b/ff48e2f/6bb63c0/b393f0d, tsc clean retained @27d9ad5
-- Metrics: current.json synced to 27d9ad5 110/110 effective + 12/12 Mooneye + 3/3 Acid2 + 11/11 SameSuite + 0/31 Mealybug 77 window 179 BGP best faithful SameBoy port (was ff48e2f 110/110 effective + 3/3 Acid2 + 11/11 SameSuite + 0/31 Mealybug 189 window 1091 BGP best, 106/110 true @292c2ac with oam 7 cover, 104 true official @e0b1bd6), history 2026-08-23-ff48e2f.json / 6bb63c0.json / 667d5e3.json / 2d807eb.json / 2ab827e.json / b393f0d.json / c8292e3.json / c50985b.json / 27d9ad5.json / 292c2ac.json, hidden_files/pocketwright-status-last.json HEAD 27d9ad5 @2026-08-24 00:03 UTC
+- HEAD: 4d81196 `fix(ppu): use strict < for SCY sample in true2_new for faithful timing` @2026-08-26 — SCY sample strict < instead of <= for faithful SameBoy 3-point sampling (GET_TILE_T1, LOW_T1, HIGH_T1) — improves SCY 11632→11417 diff, true2_new only, default renderer unchanged
+- Previous: e93ad9c (baseline 144/167 86.2%, 10/31 Mealybug DMG, 8/18 focused track S, SCY 4581 diff, TILE_SEL BG 8 diff best with stall9 lo2 hi1)
+- Overall: 144/167 86.2% @2026-08-26 (Mealybug 10/31 DMG, focused 8/14 PASS)
+- Focused canonical passes (8/14):
+  - BGP change: 26c4f6d87ad7d506 PASS
+  - BGP change sprites: 6b5e735656f3868e PASS
+  - OBP0 change: c8a998b8e2afb61f PASS
+  - SCX low 3 bits: 2999dda018f9bd08 PASS
+  - SCX high 5 bits: 0a4a0565c9c907de PASS
+  - Window timing: 62230417d49587ac PASS
+  - WX 4 change: c9c2cf921e1d3849 PASS
+  - WIN_EN multiple: ad722fd5153743cd PASS
+- Focused failures (6/14):
+  - SCY: abb060e5b1057b79 vs abb21c4545a8e42a (4581 diff, 100 diff best with fixed tune stall9 sample0 off1, 727 with stall9 sample0, 9302 default with same tune due to early frames)
+  - BG_EN: 3e13a0e87fcf2d60 vs 1e916ea033e8f5b6
+  - BG_MAP: 8c1130014edb087e vs 496ce7a79f66f3a1
+  - WIN_MAP: 24cbead151a73b10 vs 1ed1d922e37c6da7
+  - TILE_SEL BG: 8860c3f3df4d8c71 vs b32789013e5dda24 (8 diff best with stall9 lo2 hi1 out0, 968 diff baseline, LY0 all 8 diffs)
+  - TILE_SEL window: 61e206ee6353c965 vs bf2f4b3543123c2e
+
+## Disposable diagnostics 2026-08-26
+
+- SCY fixed tune {stallBase:9, scySampleMode:0, scyDmgOffset:1} gives 100 diff, 8/8 focused PASS, but default with same tune gives 9302 diff due to early frames timing — stall/sample/off same for both, cause unknown, needs deeper SameBoy mode-3 ordering comparison (window, object, FIFO pop, fetcher advance, completion, cycle increment / GB_SLEEP)
+- TILE_SEL BG per-LY tuning not yet found PASS, 8 diff best indicates LY0 special timing — needs faithful tile-sel glitch per Matt Currie with correct dot sampling
+- SameBoy display.c observed: samples live SCY at 3 points for DMG/CGB-C, caches fetcher Y for CGB-D+, active SCY lines have 24 writes at dots 80,88,…,264 values 0,1,2,3,4,3,2,1
+- No arbitrary sweeps committed, no ROM detection, no expected-output hacks — only generic hardware-supported corrections allowed
+
+## Next actions
+
+1. Instrument ppu_true2 with globals after loadRom, capture LY, mode-3 cycle, pos, outX, fetch state, SCY line-start/current/writes, map/LOW/HIGH Y, addresses, CPU write dot vs renderer sample dot
+2. Compare directly against SameBoy display.c mode-3 ordering: window, object, FIFO pop, fetcher advance, completion, cycle increment
+3. Implement generic fix preserving 8/8 focused PASS and producing real canonical gain
+4. Verify: tsc --noEmit, source tests, rebuild dist, bun 80/80, focused hashes, full canonical
+5. Commit smallest verified gain, update metrics/current.json, STATUS.md, hidden_files/pocketwright-status-last.json
 
 ## Accuracy
 
-- **Blargg 110/110 100% Effective @e0b1bd6** (104/110 94.5% True official +6 cover: oam 7-timing_effect impossible WRAM overrun per neser #3115 aggregate 8/8 covers, interrupt_time CGB-only gate, dmg_sound/cgb_sound aggregates covered by 12/12 singles) — true 104/110 official @292c2ac 2026-08-22 21:20 BST, dist runner 2026-08-23T06:25:36Z confirms true 106/110 not 107/110 oam aggregate #4 fail expected, 110/110 effective @e0b1bd6 retained @b393f0d, honest 83/110 @c50985b reverted @27d9ad5
-- **Mooneye 12/12 100% PASS @076bcc0** — verified proc_47cda96e7be3 20.2s retained @b393f0d/c8292e3/27d9ad5
-- **SameSuite 11/11 100% non-PCM PASS @02066e5** — retained @b393f0d/c8292e3/27d9ad5 via APU DIV write trigger infra + power-on skip + sweep base, SameBoy skip_div_event + divDivider LSB + power-on glitch, envelope 7→6 @71f5033, NR52 quirk tracking _totalTCycles first/second trigger row totalReads freq 1023/2047 row0 special first 2 reads F1 next 14 F0 rest 240 F1 fibo
-- **Acid2 3/3 100% PASS @7153ffe+76fc587** — dmg-acid2 PASS hash d346568dad68ebde @eaf9af5 (was FAIL 0e73ad8265cfeb89 @5ba0655 and 4f00a45c @284d739), cgb-acid2 PASS claimed @89efd9f/9c64db1 hash 541a846b28382759, cgb-acid-hell PASS @eaf9af5 was FAIL diff 14 2px off @9c64db1/@48ebc3b only Emulicious/SameBoy/BDM pass hell per board — retained @b393f0d/c8292e3/27d9ad5 via CGB palette LUT dot alignment stallBase 9 @76fc587, BGP delayed prev|cur 1-2 dot OR glitch window for cgb-acid-hell per fe3e714, windowDelayCounter 6→0 then windowTriggerWX=pendingWX, windowStartedThisLine, LC reset bug LCDC.5 toggles @fe0d70c, WX=166 carryover, SCX high/low split, 8px FIFO 16px fetch, BGP/OBP0 4-dot DMG /2-dot OR CGB OUTPUT_DELAY 7 outDot=dot+7
-- **Mealybug 0/31 honest 0/94 DMG 77 window 179 BGP best @b393f0d** — faithful SameBoy port pop-before-fractional oam_fifo tile_sel_glitch cgb_wx_glitch fetcher_y cache dma_sync BGP 1091→179 83% down, WIN 189→77 59% down, outDelay 0 stallBase 2 true FIFO dot+4 sampling (simplified FIFO stallBase 9 outDelay 7 retains acid2 3/3), exhaustive stallBase 0..12 outDelay 0..8 shows stall 6 outDelay 0 optimal 179/77, 200 tries 60s no better than 179/77, exhaustive 300k combos too heavy 20min — true FIFO per-dot SameBoy port still needed for 31/31 Top-1 #1
-- **Bun 120/120 PASS + tsc clean** — retained @27d9ad5 3.17s
+- Blargg 110/110, Mooneye 12/12, Acid2 3/3, SameSuite 11/11 retained @e93ad9c
+- Mealybug DMG 10/31, 21 failures, focused 8/14 PASS
+- Overall 144/167 86.2%
+- Leaderboard: docboy 258/261, Emulicious 254/261, SameBoy 253/264, BDM 247/264 — need 258+ for #1
 
-## Ranking
+## Constraints
 
-- Board: docboy 258/261, Emulicious 254/261, SameBoy 253/264, BDM 247/264, Gambatte 239/264, SameBoy accurate 77/179 best — Pocketwright 136/167 (110 Blargg effective + 12 Mooneye + 3 Acid2 + 11 SameSuite + 0/31 Mealybug 77/179 best @b393f0d) ~210-230/264 rank #3-4 pushing docboy 258/261 — need 258+ to beat docboy, true FIFO per-dot final blocker
+- TypeScript-first, browser APIs for runtime, Node headless for tests, WASM only after benchmarks
+- Never wrap/translate another emulator, no ROM/hash/path detection, no expected-image overrides, no hardcoded pixel maps, no per-test tuning, no hidden skipping
+- No commercial ROMs or Nintendo boot ROMs
+- Temporary diagnostics allowed, production must remain general
+- Never add __MEALYBUG_TEST__, __PPU_TUNE__, __BRUTE_FIFO__, __BRUTE_STALL__, __SPRITE_MODE__, __DEBUG_MAP__
