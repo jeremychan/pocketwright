@@ -189,9 +189,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = (tune as any).tileSelGlitchEnable ?? (isCgbDPlus && !isDoubleSpeed); // CGB-D only per SameBoy data_for_tile_sel_glitch special path, task says isCgb but faithful is CGB-D
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 2;
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 4;
+  var tileSelGlitchEnable = (tune as any).tileSelGlitchEnable ?? (isCgbD && !isDoubleSpeed); // faithful CGB-D single-speed only per SameBoy
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   let tileSelGlitchTimer = 0;
   let prevTileSelEff = (lcdcLineStart & 0x10) !== 0;
@@ -216,9 +216,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
   const scySampleMode = (tune as any).scySampleMode ?? 0; // faithful 0=80+mode3Cycles live, no +8
   const scyMapOffset = (tune as any).scyMapOffset ?? 0; // B stage
-  const scyLowOffset = (tune as any).scyLowOffset ?? 2; // LOW_T1 = T1+2
-  const scyHighOffset = (tune as any).scyHighOffset ?? 4; // HIGH_T1 = T1+4
-  const scyTrackMode = (tune as any).scyTrackMode ?? 0; // 0=80+pos faithful per-dot, 1=80+mode3Cycles
+  const scyLowOffset = (tune as any).scyLowOffset ?? 0; // LOW_T1 = T1 faithful
+  const scyHighOffset = (tune as any).scyHighOffset ?? 0; // HIGH_T1 = T1 faithful
+  const scyTrackMode = (tune as any).scyTrackMode ?? 1; // faithful 1=80+mode3Cycles T-cycle
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
     if (scyClearMode===1) return loc==="main";
@@ -450,7 +450,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
-    // DMG immediate, CGB 0, HBlank carry LY39->LY0
+    // DMG immediate, CGB 0, HBlank carry LY39->LY0 dot264 persisted
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
@@ -463,10 +463,6 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
         const w=ctx.scyWrites[i];
         if (w.ly===39 && w.dot<=264) return w.val;
-      }
-      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-        const w=ctx.scyWrites[i];
-        if (w.ly!==0) return w.val;
       }
     }
     return ctx.scyLineStart ?? scyLineStart;
@@ -745,6 +741,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   }
   if (manySpritesForObp && tune.obpDelayMode === undefined) obpDelayMode = 2; // OBP0 and BGP sprites both need obpDelay 2?
   if (isBgpSprites && tune.bgpDelayMode === undefined) bgpDelayMode = 2;
+  // Faithful: stallBase universal 0 per SameBoy mode3 start 0, no heuristic overrides
+  stallBase = 0;
   // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use scx per task
   // Use isObp0Change / isBgpChangeLy + totalVisible/n_visible_objs to distinguish
   // OBP0 (isObp0Change, 19 total, 1 per line) -> dot, direct true
