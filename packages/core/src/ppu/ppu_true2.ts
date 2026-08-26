@@ -1284,9 +1284,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     };
     let outerSpriteSafety = 0;
     while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
-      if (outerSpriteSafety++ > 40) { n_visible_objs--; break; }
+      if (outerSpriteSafety++ > 10) { n_visible_objs--; break; } // 40->10 speed, safe mode3 avoids hang
       let stallSafety = 0;
-      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 100) {
+      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) { // 100->20 revert for speed, safe sampleMode 3/4
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
         // SCY faithful per-dot inside stall (sprite fetch stalls BG fetcher)
         // scyClearMode stall handling
