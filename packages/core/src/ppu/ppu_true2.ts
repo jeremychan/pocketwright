@@ -1365,37 +1365,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Per-line diff for BG_MAP shows 16px (2 tiles) or 8px (1 tile) error depending on LY and sprite visibility, consistent with 2T offset.
     // Common helper for BG fetcher advancement (1T) — used for sprite stall and main loop to avoid duplication
     // For sprite stall, matches original wait-loop exactly: only T1,T2,LOW_T1,LOW_T2,HIGH_T1, else break (no HIGH_T2/PUSH)
-    const advanceFetcherOneT = () => {
-      // SCY faithful per-dot inside stall (sprite fetch stalls BG fetcher)
-      {
-        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
-        if (curScy !== lastScyEff) {
-          if (scyShouldClear("stall") && !wx_triggered) {
-            bg_fifo.clear();
-            fetcher_state = FS.GET_TILE_T1;
-            fetcher_y_cached = false;
-            lastScyEff = curScy;
-          } else {
-            lastScyEff = curScy;
-          }
-        }
-      }
-      {
-        const curScxDirect = getScxDirect(80 + mode3Cycles);
-        const curHigh = (curScxDirect >> 3) & 31;
-        if (curHigh !== lastScxHigh) {
-          fetcher_x = curHigh & 31;
-          lastScxHigh = curHigh;
-        }
-        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
-          isScxHighOldFifoLy = true;
-          (ctx as any).__isScxHighOldFifoLy = true;
-          (ctx as any).__hasHighScxWriteHist = true;
-        }
-        if ((curScxDirect>>3)!==0) {
-          (ctx as any).__hasHighScxWriteHist = true;
-        }
-      }
+    // ---- Fetcher helpers (refactored, baseline preserved) ----
+    const doFetcherStepLimited = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
@@ -1479,9 +1450,75 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
         fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
       } else {
-        // Original wait-loop: else break — do not advance, do not inc mode3Cycles, return early
-        return;
+        return false;
       }
+      return true;
+    };
+    const advanceFetcherStateLimited = (): boolean => {
+      {
+        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
+        if (curScy !== lastScyEff) {
+          if (scyShouldClear("stall") && !wx_triggered) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            lastScyEff = curScy;
+          } else {
+            lastScyEff = curScy;
+          }
+        }
+      }
+      {
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+        if ((curScxDirect>>3)!==0) {
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+      }
+      const ok = doFetcherStepLimited();
+      return ok;
+    };
+    const advanceFetcherOneT = (): boolean => {
+      {
+        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
+        if (curScy !== lastScyEff) {
+          if (scyShouldClear("stall") && !wx_triggered) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            lastScyEff = curScy;
+          } else {
+            lastScyEff = curScy;
+          }
+        }
+      }
+      {
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+        if ((curScxDirect>>3)!==0) {
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+      }
+      const ok = doFetcherStepLimited();
+      if (!ok) return false;
       mode3Cycles++;
       {
         const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
@@ -1512,7 +1549,157 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           (ctx as any).__hasHighScxWriteHist = true;
         }
       }
+      return true;
     };
+    // Full fetcher with HIGH_T2->PUSH fallthrough (SameBoy) — for next commit
+    const doFetcherStepFull = (): boolean => {
+      if (fetcher_state === FS.GET_TILE_T1) {
+        updateWxGlitch(pos, wxEff);
+        const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
+        const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
+        const lcdcAtT1Bg = getLcdcExact(bgDot);
+        const lcdcAtT1Win = getLcdcExact(winDot);
+        const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
+        const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
+        const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
+        lastBgMapEff = curBgMap; lastBgMap = curBgMap; lastWinMapEff = curWinMap; lastWinMap = curWinMap;
+        let map: number; if (wx_triggered) map = curWinMap; else map = curBgMap;
+        let y: number; if (wx_triggered) y = window_y; else y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+        if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
+        let x = 0; if (wx_triggered) x = window_tile_x; else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3; else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+        last_tile_index_addr = map + x + ((y >> 3) & 31) * 32; fetcher_y_temp = y; fetcher_state = FS.GET_TILE_T2; return true;
+      } else if (fetcher_state === FS.GET_TILE_T2) {
+        if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; } else { fetcher_wait = 0; if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; } else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; } } return true;
+      } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
+        updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+        const ySt = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff; })();
+        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_LOW_T2; return true;
+      } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
+        if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; } else { fetcher_wait = 0; if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } else { let use_glitched = false; if (tile_sel_glitch) { const su = { v: true }, cd = { v: false }; const g = dataForTileSelGlitch(su, cd); if (su.v) { current_tile_data[0] = g; use_glitched = true; } if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr); else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000); } if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr); fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } } return true;
+      } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
+        updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+        const ySt2 = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff; })();
+        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_HIGH_T2; return true;
+      } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
+        if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
+        fetcher_wait = 0;
+        if (cgb_wx_glitch) { current_tile_data[1] = current_tile_data[0]; if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31; fetcher_state = FS.PUSH; }
+        else {
+          let use_glitched = false; let cgb_d_tmp = false;
+          if (tile_sel_glitch) { const su = { v: true }, cd = { v: false }; const g = dataForTileSelGlitch(su, cd); if (su.v) { current_tile_data[1] = g; use_glitched = true; } if (cd.v) { last_tile_data_addr--; cgb_d_tmp = true; } }
+          if (!use_glitched) data_for_sel_glitch = current_tile_data[1] = vramRead(last_tile_data_addr);
+          if (last_tileset && tile_sel_glitch) { data_for_sel_glitch = vramRead(last_tile_data_addr); } else if (cgb_d_tmp) { data_for_sel_glitch = vramRead((last_tile_data_addr & ~0x1000) + 1); }
+          if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31; else fetcher_x = (fetcher_x + 1) & 31; fetcher_state = FS.PUSH;
+        }
+        if (bg_fifo.size_() === 0) {
+          bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
+          tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1; if (!fetcherYCacheEffective) fetcher_y_cached = false;
+        }
+        return true;
+      } else if (fetcher_state === FS.PUSH) {
+        if (bg_fifo.size_() === 0) {
+          bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
+          tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1; if (!fetcherYCacheEffective) fetcher_y_cached = false;
+        }
+        return true;
+      } else { return false; }
+    };
+    const advanceFetcherState = (): boolean => {
+      {
+        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
+        if (curScy !== lastScyEff) {
+          if (scyShouldClear("stall") && !wx_triggered) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            lastScyEff = curScy;
+          } else {
+            lastScyEff = curScy;
+          }
+        }
+      }
+      {
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+        if ((curScxDirect>>3)!==0) {
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+      }
+      return doFetcherStepFull();
+    };
+    const advanceFetcherOneTFull = (): boolean => {
+      {
+        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
+        if (curScy !== lastScyEff) {
+          if (scyShouldClear("stall") && !wx_triggered) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            lastScyEff = curScy;
+          } else {
+            lastScyEff = curScy;
+          }
+        }
+      }
+      {
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+        if ((curScxDirect>>3)!==0) {
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+      }
+      const ok = doFetcherStepFull();
+      if (!ok) return false;
+      {
+        const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
+        if (curScy !== lastScyEff) {
+          if (scyShouldClear("post") && !wx_triggered) {
+            bg_fifo.clear();
+            fetcher_state = FS.GET_TILE_T1;
+            fetcher_y_cached = false;
+            lastScyEff = curScy;
+          } else {
+            lastScyEff = curScy;
+          }
+        }
+      }
+      {
+        const curScxDirect = getScxDirect(80 + mode3Cycles);
+        const curHigh = (curScxDirect >> 3) & 31;
+        if (curHigh !== lastScxHigh) {
+          fetcher_x = curHigh & 31;
+          lastScxHigh = curHigh;
+        }
+        if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+          isScxHighOldFifoLy = true;
+          (ctx as any).__isScxHighOldFifoLy = true;
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+        if ((curScxDirect>>3)!==0) {
+          (ctx as any).__hasHighScxWriteHist = true;
+        }
+      }
+      return true;
+    };
+    void advanceFetcherStateLimited; void advanceFetcherState; void advanceFetcherOneTFull;
     while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
       if (outerSpriteSafety++ > 10) { n_visible_objs--; break; } // 40->10 speed, safe mode3 avoids hang
       let stallSafety = 0;
@@ -1525,44 +1712,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           object_fetch_aborted = false;
           during_object_fetch = false;
           break;
-        }
-      }
-      // SameBoy faithful: extra BG fetcher advance +1T, then OAM metadata 2T before sprite data
-      // Currently disabled to preserve 8/8 and original 6 fail hashes; enable when faithful timing proven
-      const needsExtraFetcherOam = false;
-      if (needsExtraFetcherOam) {
-        const extraFetcher = (globalThis as any).__EXTRA_FETCHER ?? 1;
-        const extraOam = (globalThis as any).__EXTRA_OAM ?? 2;
-        for (let i=0;i<extraFetcher;i++) advanceFetcherOneT();
-        mode3Cycles += extraOam;
-        {
-          const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
-          if (curScy !== lastScyEff) {
-            if (scyShouldClear("stall") && !wx_triggered) {
-              bg_fifo.clear();
-              fetcher_state = FS.GET_TILE_T1;
-              fetcher_y_cached = false;
-              lastScyEff = curScy;
-            } else {
-              lastScyEff = curScy;
-            }
-          }
-        }
-        {
-          const curScxDirect = getScxDirect(80 + mode3Cycles);
-          const curHigh = (curScxDirect >> 3) & 31;
-          if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
-            lastScxHigh = curHigh;
-          }
-          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
-            isScxHighOldFifoLy = true;
-            (ctx as any).__isScxHighOldFifoLy = true;
-            (ctx as any).__hasHighScxWriteHist = true;
-          }
-          if ((curScxDirect>>3)!==0) {
-            (ctx as any).__hasHighScxWriteHist = true;
-          }
         }
       }
       const objIdx = visible_objs[n_visible_objs - 1];
