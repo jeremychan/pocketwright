@@ -371,9 +371,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-    // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
-    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+    // Tunable DMG LCDC conflict 2T sync/OR/1T/final/pending 5T for TILE_SEL/BG_MAP/WIN_MAP 1T delayed
+    // lcdcDelay: 0..3 = delay for TILE_SEL (BG_MAP/WIN_MAP immediate per previous best)
+    // lcdcOr: 0/1 = OR glitch for BG_EN at age0
+    // lcdcExtra: 0..2 = extra pending 5T handling (not yet implemented, placeholder)
+    const lcdcDelay = (tune as any).lcdcDelay ?? 1; // default 1T delayed for DMG TILE_SEL per previous best (BG_MAP/WIN_MAP immediate)
+    const lcdcOr = (tune as any).lcdcOr ?? 1; // default OR for BG_EN
+    const lcdcExtra = (tune as any).lcdcExtra ?? 0;
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -384,7 +388,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
     }
     if (curIdx===-1) {
-      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
       return ctx.lcdcLineStart ?? lcdcLineStart;
     }
     let prev = ctx.lcdcLineStart ?? lcdcLineStart;
@@ -394,11 +397,82 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       prev=w.val; break;
     }
     const age = dot - curDot;
-    if (age===0) {
-      const immediateMask = lcdcImmediateMask;
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
+    // BG_EN handling
+    const bgEnCur = (cur & 0x01) !== 0;
+    const bgEnPrev = (prev & 0x01) !== 0;
+    let bgEnEff: boolean;
+    if (lcdcOr) {
+      if (age===0) bgEnEff = bgEnPrev || bgEnCur;
+      else bgEnEff = bgEnCur;
+    } else {
+      if (age===0 && lcdcDelay>0) bgEnEff = bgEnPrev;
+      else bgEnEff = bgEnCur;
     }
-    return cur;
+    // TILE_SEL handling with lcdcDelay, BG_MAP/WIN_MAP immediate per previous best (0x08|0x40 in immediateMask)
+    const tileSelCur = (cur & 0x10) !== 0;
+    const tileSelPrev = (prev & 0x10) !== 0;
+    const bgMapCur = (cur & 0x08) !== 0;
+    const bgMapPrev = (prev & 0x08) !== 0;
+    const winMapCur = (cur & 0x40) !== 0;
+    const winMapPrev = (prev & 0x40) !== 0;
+    let tileSelEff: boolean;
+    if (age < lcdcDelay) {
+      tileSelEff = tileSelPrev;
+    } else {
+      tileSelEff = tileSelCur;
+    }
+    // BG_MAP/WIN_MAP immediate (delay 0) per previous best
+    let bgMapEffB = bgMapCur;
+    let winMapEffB = winMapCur;
+    // But if lcdcExtra>0, we could delay BG_MAP/WIN_MAP too for brute
+    if (lcdcExtra>0 && age < lcdcExtra) {
+      bgMapEffB = bgMapPrev;
+      winMapEffB = winMapPrev;
+    }
+    // Reconstruct LCDC
+    let eff = cur;
+    if (bgEnEff) eff |= 0x01; else eff &= ~0x01;
+    if (tileSelEff) eff |= 0x10; else eff &= ~0x10;
+    if (bgMapEffB) eff |= 0x08; else eff &= ~0x08;
+    if (winMapEffB) eff |= 0x40; else eff &= ~0x40;
+    if (isCgb) {
+      const immediateMask = lcdcImmediateMask;
+      if (immediateMask & 0x10) tileSelEff = tileSelCur;
+      if (immediateMask & 0x08) bgMapEffB = bgMapCur;
+      if (immediateMask & 0x40) winMapEffB = winMapCur;
+      eff = (eff & ~immediateMask) | (cur & immediateMask);
+      if (bgEnEff) eff |= 0x01; else eff &= ~0x01;
+      if (tileSelEff) eff |= 0x10; else eff &= ~0x10;
+      if (bgMapEffB) eff |= 0x08; else eff &= ~0x08;
+      if (winMapEffB) eff |= 0x40; else eff &= ~0x40;
+    }
+    if (age===0 && !lcdcOr) {
+      if (lcdcDelay>0) {
+        if (bgEnPrev) eff |= 0x01; else eff &= ~0x01;
+      }
+    }
+    if (!isCgb && lcdcDelay===0 && lcdcExtra===0) {
+      return cur;
+    }
+    if (age===0) {
+      const immediateMask = isCgb ? lcdcImmediateMask : (0x08 | 0x40); // BG_MAP/WIN_MAP immediate for DMG per previous best
+      if (immediateMask===0) {
+        return eff;
+      } else {
+        // For DMG, TILE_SEL delayed, BG_MAP/WIN_MAP immediate, BG_EN OR
+        let ret = prev;
+        if (bgEnEff) ret |= 0x01; else ret &= ~0x01;
+        // TILE_SEL delayed
+        if (tileSelEff) ret |= 0x10; else ret &= ~0x10;
+        // BG_MAP/WIN_MAP immediate (cur)
+        if (bgMapCur) ret |= 0x08; else ret &= ~0x08;
+        if (winMapCur) ret |= 0x40; else ret &= ~0x40;
+        // Other bits from cur
+        ret = (ret & ~(0x02|0x04|0x20)) | (cur & (0x02|0x04|0x20));
+        return ret;
+      }
+    }
+    return eff;
   };
   const getLcdcAtOamDot = (dot: number): number => {
     let v = ctx.lcdcLineStart ?? lcdcLineStart;
