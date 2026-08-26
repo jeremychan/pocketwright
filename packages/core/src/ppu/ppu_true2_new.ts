@@ -327,7 +327,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     for (let i=ctx.scxWrites.length-1;i>=0;i--) {
       const w=ctx.scxWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) return w.val;
+      if (w.dot < dot) return w.val;
     }
     return ctx.scxLineStart ?? scxLineStart;
   };
@@ -339,7 +339,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.dot < effDot) return w.val;
     }
     return scyLineStart;
   };
@@ -432,7 +432,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     for (let i=ctx.scxWrites.length-1;i>=0;i--) {
       const w=ctx.scxWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.dot < effDot) return w.val;
     }
     return ctx.scxLineStart ?? scxLineStart;
   };
@@ -444,7 +444,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.dot < effDot) return w.val;
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -457,7 +457,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.dot < effDot) return w.val;
     }
     if (ly===0) {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
