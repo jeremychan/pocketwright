@@ -2203,9 +2203,12 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
             const lcdcAtT1BgMain = getLcdcExact(bgDotMain);
             const lcdcAtT1WinMain = getLcdcExact(winDotMain);
-            let map = (lcdcAtT1BgMain & 0x08) ? 0x1C00 : 0x1800;
+            const bgMapMain = (lcdcAtT1BgMain & 0x08) ? 0x1C00 : 0x1800;
+            const winMapLiveMain = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
+            const winMapMain = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : winMapLiveMain;
+            let map = bgMapMain;
             if (wx_triggered)
-                map = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
+                map = winMapMain;
             let y;
             if (fetcherYCacheEffective && fetcher_y_cached)
                 y = fetcher_y;
