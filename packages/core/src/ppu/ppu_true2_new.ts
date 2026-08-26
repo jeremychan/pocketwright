@@ -450,19 +450,28 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
-    // DMG immediate, CGB 0, HBlank carry LY39->LY0 dot264 persisted
+    // DMG immediate, CGB 0, HBlank carry LY39->LY0 dot264 persisted when ly==0 only if write persisted (no LY0 write overriding)
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
-    if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
-    for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-      const w=ctx.scyWrites[i];
-      if (w.ly!==ly) continue;
-      if (w.dot < effDot) return w.val;
-    }
-    if (ly===0) {
+    if (ctx.scyWrites && ctx.scyWrites.length>0) {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
         const w=ctx.scyWrites[i];
-        if (w.ly===39 && w.dot<=264) return w.val;
+        if (w.ly!==ly) continue;
+        if (w.dot < effDot) return w.val;
+      }
+      if (ly===0) {
+        // only if no LY0 write before dot (persisted), use LY39 HBlank dot<=264 carry
+        let hasLy0Write = false;
+        for (let i=0;i<ctx.scyWrites.length;i++) {
+          const w=ctx.scyWrites[i];
+          if (w.ly===0 && w.dot < effDot) { hasLy0Write=true; break; }
+        }
+        if (!hasLy0Write) {
+          for (let i=ctx.scyWrites.length-1;i>=0;i--) {
+            const w=ctx.scyWrites[i];
+            if (w.ly===39 && w.dot<=264) return w.val;
+          }
+        }
       }
     }
     return ctx.scyLineStart ?? scyLineStart;
@@ -857,7 +866,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const lcdcAtT1Win = getLcdcExact(winDot);
       const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
       const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
-      const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
+      // WIN_MAP live T1 per task, no latch (faithful live), BG_MAP live T1, no Y invalidation
+      const curWinMap = curWinMapLive;
       lastBgMapEff = curBgMap; lastBgMap = curBgMap;
       lastWinMapEff = curWinMap; lastWinMap = curWinMap;
       let map: number;
@@ -965,7 +975,17 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           else fetcher_x = (fetcher_x + 1) & 31;
           fetcher_state = FS.PUSH;
         }
-        return true;
+        // fallthrough PUSH immediate HIGH_T2->PUSH when fifo<=8 else 1T stall HIGH (faithful SameBoy)
+        if (bg_fifo.size_() === 0) {
+          // immediate push in same T-cycle
+          bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
+          tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1;
+          if (!fetcherYCacheEffective) fetcher_y_cached = false;
+          return true;
+        } else {
+          // stall 1T at HIGH/PUSH boundary
+          return true;
+        }
       }
     } else if (fetcher_state === FS.PUSH) {
       if (bg_fifo.size_() === 0) {
