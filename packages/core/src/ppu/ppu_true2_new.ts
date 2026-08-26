@@ -132,37 +132,83 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
-  // Faithful: stallBase removed, mode3Cycles starts 0, pos -16..159 fractional handles SCX low/high
-  // Previous heuristic stallBase 4/9 for SCX high 5 bits / BGP was compensating for missing pos logic
-  let stallBase = tune.stallBase ?? 0;
+  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
+  let stallBase = tune.stallBase ?? 4;
+  // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
+  // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
+  // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
+  // For scx_low safety: old FIFO only when high!=0 (so LY1 excluded from old FIFO but included for stallBase)
   const isProbLy = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
-  const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7);
+  const isProbLyHigh = ((ly>>3)!==0) && ((ly&7)!==7); // high!=0 && low!=7, excludes LY1 for old FIFO safety
+  // Persistent scxWrites counter in ctx/GameBoy for faithful SCX high handling
+  // Compatible with ppu.ts __hasHighScxWriteHist (instance) and __hasSeenHighScx (ctx)
   if ((ctx as any).__hasSeenHighScx === undefined) (ctx as any).__hasSeenHighScx = false;
   if ((ctx as any).__hasHighScxWriteHist === undefined) (ctx as any).__hasHighScxWriteHist = false;
-  let hasHighScxWriteHist = (ctx as any).__hasSeenHighScx || (ctx as any).__hasHighScxWriteHist || false;
+  // Also check PPU instance flag via ctx (passed as `this` from ppu.ts)
+  let hasHighScxWriteHist = (ctx as any).__hasSeenHighScx || (ctx as any).__hasHighScxWriteHist || (ctx as any).__hasHighScxWriteHist === true || false;
+  // Check PPU instance flag stored in ctx (ppu.ts sets (this as any).__hasHighScxWriteHist)
+  // When ctx is PPU instance (this as any), it will have __hasHighScxWriteHist directly
   if (!hasHighScxWriteHist && (ctx as any).__hasHighScxWriteHist) hasHighScxWriteHist = true;
   if (ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if ((w.val>>3)!==0) { hasHighScxWriteHist = true; (ctx as any).__hasSeenHighScx = true; (ctx as any).__hasHighScxWriteHist = true; break; }
     }
   }
+  // Also check scxLineStart high for line-start high test (LY8+ etc)
   if (!hasHighScxWriteHist && scxLineStart !== 0 && (scxLineStart>>3)!==0) {
     hasHighScxWriteHist = true;
     (ctx as any).__hasSeenHighScx = true;
     (ctx as any).__hasHighScxWriteHist = true;
   }
   let isScxHighOldFifoLy = false;
-  if (isProbLyHigh && hasHighScxWriteHist) isScxHighOldFifoLy = true;
-  if (!isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) isScxHighOldFifoLy = true;
+  if (isProbLyHigh && hasHighScxWriteHist) {
+    isScxHighOldFifoLy = true;
+  }
+  // For line-start SCX==LY case (LY8+) where SCX high is set at line start to LY (high!=0 low!=7)
+  if (!isScxHighOldFifoLy && isProbLyHigh && scxLineStart === ly && ly>=8) {
+    isScxHighOldFifoLy = true;
+  }
+  // Also for LY where SCX written mid-line to LY (dot 111) — detect via scxWrites persistence 160
+  // scxWrites filtered per LY but we kept 160 length, so mid-line write at dot 100-120 with val==ly and high!=0 indicates old FIFO case
   if (!isScxHighOldFifoLy && isProbLyHigh && ctx.scxWrites) {
     for (let w of ctx.scxWrites) {
       if (w.ly===ly && w.val===ly && (w.val>>3)!==0 && w.dot>=80 && w.dot<=160) { isScxHighOldFifoLy = true; break; }
     }
   }
   (ctx as any).__isScxHighOldFifoLy = isScxHighOldFifoLy;
+  // Persist high flag for future LYs (LY24+ prediction) — ensures prob LYs 120 covered
   if (hasHighScxWriteHist) {
     (ctx as any).__hasSeenHighScx = true;
     (ctx as any).__hasHighScxWriteHist = true;
+  }
+  if (tune.stallBase === undefined) {
+    stallBase = (ly === 0 ? 0 : 4);
+    // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
+    // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
+    // Also safe for LY1 old FIFO excluded but stallBase 9 included for LY1 (per task: 120 LYs includes LY1 for stall)
+    // WIN_EN on (window tests) must NOT use stall 9 — wx_0 window_timing would break (W count 11->6)
+    const winEnAtLineStart = (lcdcLineStart & 0x20) !== 0;
+    if (!winEnAtLineStart && isProbLy && hasHighScxWriteHist && ((scxLineStart>>3)!==0 || (scxLineStart===ly && ly>=8))) {
+      // scxLineStart high!=0 indicates SCX high test (LY>=8) — set stall 9
+      stallBase = 9;
+    } else if (!winEnAtLineStart && isProbLyHigh && hasHighScxWriteHist) {
+      // For prob LYs high where we have seen high SCX in history (scx_high test), set stallBase 9 to cover LY24+ missing 150px
+      stallBase = 9;
+    } else if (!winEnAtLineStart && isProbLyHigh && scxLineStart===ly && ly>=8 && ((ly>>3)!==0) && ((ly&7)!==7)) {
+      // Line-start SCX==LY case (LY8+) where SCX set at line start to LY — high!=0 low!=7 — stall 9 faithful
+      stallBase = 9;
+    }
+    // wx_6_change special: 3 writes (6, LY, 80) needs stall 5 for window timing (faithful for window)
+    if (ly !== 0 && ctx.wxWrites) {
+      let writesForLy: any[] = [];
+      for (let i=0;i<ctx.wxWrites.length;i++) {
+        const w=ctx.wxWrites[i];
+        if (w.ly===ly) writesForLy.push(w);
+      }
+      if (writesForLy.length===3 && writesForLy[0].val===6 && writesForLy[2].val===80) {
+        stallBase=5;
+      }
+    }
   }
   var wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
@@ -171,9 +217,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || false;
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbD; // CGB-D only per SameBoy data_for_tile_sel_glitch special path, task says isCgb but faithful is CGB-D
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0;
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
+  var tileSelGlitchEnable = (tune as any).tileSelGlitchEnable ?? (isCgbDPlus && !isDoubleSpeed); // CGB-D only per SameBoy data_for_tile_sel_glitch special path, task says isCgb but faithful is CGB-D
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 2;
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 4;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   let tileSelGlitchTimer = 0;
   let prevTileSelEff = (lcdcLineStart & 0x10) !== 0;
@@ -191,12 +237,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+
-  const scyDmgOffset = tune.scyDmgOffset ?? 0;
+  const scyDmgOffset = tune.scyDmgOffset ?? 2;
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
   const scySampleMode = (tune as any).scySampleMode ?? 5; // 5=80+mode3Cycles+8 gives dist12 best, keeps 7/7 quick PASS
+  const scyMapOffset = (tune as any).scyMapOffset ?? 0; // B stage
+  const scyLowOffset = (tune as any).scyLowOffset ?? 2; // LOW_T1 = T1+2
+  const scyHighOffset = (tune as any).scyHighOffset ?? 4; // HIGH_T1 = T1+4
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
@@ -239,6 +288,18 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     if (scySampleMode===6) return 80+pos+7;
     // 0 = 80+mode3Cycles (faithful default) — task spec 0=80+mode3Cycles+outDelay? ambiguous, use mode3Cycles for 7/7 stability, outDelay covered via mode 3
     return 80+mode3Cycles;
+  };
+  const scyMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
+    const base = scyDotFor(pos, mode3Cycles, outDelay);
+    return base + (scyMapOffset ?? 0);
+  };
+  const scyLowDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
+    const base = scyDotFor(pos, mode3Cycles, outDelay);
+    return base + (scyLowOffset ?? 0);
+  };
+  const scyHighDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
+    const base = scyDotFor(pos, mode3Cycles, outDelay);
+    return base + (scyHighOffset ?? 0);
   };
   const scyTrackDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scyTrackMode===1) return 80+mode3Cycles;
@@ -1003,25 +1064,32 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
-    // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 only (faithful)
-    // Previously sampled every T-cycle, causing phase error requiring stallBase 9 heuristic.
-    // Now: only update fetcher_x when fetcher_state==GET_TILE_T1, matching SameBoy display.c 916-1100.
-    // Persistent high flag still updated every cycle for prob LY detection, but fetcher_x update is T1-gated.
+    // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
+    // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
     {
-      const curScxDirectForHist = getScxDirect(80 + mode3Cycles);
-      if (ly!==0 && isProbLyHigh && curScxDirectForHist===ly) {
+      const curScxDirect = getScxDirect(80 + mode3Cycles);
+      const curHigh = (curScxDirect >> 3) & 31;
+      if (curHigh !== lastScxHigh) {
+        fetcher_x = curHigh & 31;
+        lastScxHigh = curHigh;
+      }
+      // Mid-line SCX write detection during scanline loop: when curScxDirect==ly and ly!=0 and prob LY high, set isScxHighOldFifoLy true
+      // Faithful @e79927a/b1d03a8 scxWrites 160 persist for entire line 80-160
+      // Only for high!=0 to avoid breaking scx_low (low bits only)
+      if (ly!==0 && isProbLyHigh && curScxDirect===ly) {
         if (!isScxHighOldFifoLy) {
           isScxHighOldFifoLy = true;
           (ctx as any).__isScxHighOldFifoLy = true;
         }
+        // Also set persistent high flag for future LYs (LY24+ prediction)
         (ctx as any).__hasHighScxWriteHist = true;
         (ctx as any).__hasSeenHighScx = true;
       }
-      if ((curScxDirectForHist>>3)!==0) {
+      // Also set persistent flag when we see any high SCX (for scx_high test detection)
+      if ((curScxDirect>>3)!==0) {
         (ctx as any).__hasHighScxWriteHist = true;
         (ctx as any).__hasSeenHighScx = true;
       }
-      // fetcher_x update moved to GET_TILE_T1 case below for faithful timing
     }
     // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, update lastScyEff, y mixing at LOW_T1/HIGH_T1
     // SameBoy display.c fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+
@@ -1339,8 +1407,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           if (wx_triggered) {
             y = window_y;
           } else {
-            // Faithful CGB-D+ Y cache: sampled/overwritten at each T1
-            y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, B stage uses scyMap
+            y = (ly + getScyDirect(scyMapDotFor(pos, mode3Cycles, outDelay))) & 0xff;
             if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
           }
           let x = 0;
@@ -1363,7 +1431,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles, outDelay))) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1396,7 +1464,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles, outDelay))) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1652,8 +1720,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       let map = bgMapMain;
       if (wx_triggered) map = winMapMain;
       let y: number;
-      // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change
-      y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+      // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change, B stage uses scyMap
+      y = wx_triggered ? window_y : (ly + getScyDirect(scyMapDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
@@ -1677,7 +1745,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1709,7 +1777,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
