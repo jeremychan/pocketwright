@@ -1574,8 +1574,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         // Simplified: when glitch active, last_tileset already updated via prevTileSelEff tracking,
         // but we keep last_tileset = tileSelEff for live sampling continuity (faithful per-dot)
         if (tileSelGlitchActive) {
-            // On glitch active, ensure last_tileset reflects current eff for next dot (no fetcher reset)
-            // The actual data glitch handling for tile data uses dataForTileSelGlitchExact elsewhere
+            tile_sel_glitch = true;
         }
         wx_166_interrupt_glitch = false;
         // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush

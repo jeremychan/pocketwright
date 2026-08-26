@@ -1003,32 +1003,25 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
-    // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
-    // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
+    // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 only (faithful)
+    // Previously sampled every T-cycle, causing phase error requiring stallBase 9 heuristic.
+    // Now: only update fetcher_x when fetcher_state==GET_TILE_T1, matching SameBoy display.c 916-1100.
+    // Persistent high flag still updated every cycle for prob LY detection, but fetcher_x update is T1-gated.
     {
-      const curScxDirect = getScxDirect(80 + mode3Cycles);
-      const curHigh = (curScxDirect >> 3) & 31;
-      if (curHigh !== lastScxHigh) {
-        fetcher_x = curHigh & 31;
-        lastScxHigh = curHigh;
-      }
-      // Mid-line SCX write detection during scanline loop: when curScxDirect==ly and ly!=0 and prob LY high, set isScxHighOldFifoLy true
-      // Faithful @e79927a/b1d03a8 scxWrites 160 persist for entire line 80-160
-      // Only for high!=0 to avoid breaking scx_low (low bits only)
-      if (ly!==0 && isProbLyHigh && curScxDirect===ly) {
+      const curScxDirectForHist = getScxDirect(80 + mode3Cycles);
+      if (ly!==0 && isProbLyHigh && curScxDirectForHist===ly) {
         if (!isScxHighOldFifoLy) {
           isScxHighOldFifoLy = true;
           (ctx as any).__isScxHighOldFifoLy = true;
         }
-        // Also set persistent high flag for future LYs (LY24+ prediction)
         (ctx as any).__hasHighScxWriteHist = true;
         (ctx as any).__hasSeenHighScx = true;
       }
-      // Also set persistent flag when we see any high SCX (for scx_high test detection)
-      if ((curScxDirect>>3)!==0) {
+      if ((curScxDirectForHist>>3)!==0) {
         (ctx as any).__hasHighScxWriteHist = true;
         (ctx as any).__hasSeenHighScx = true;
       }
+      // fetcher_x update moved to GET_TILE_T1 case below for faithful timing
     }
     // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, update lastScyEff, y mixing at LOW_T1/HIGH_T1
     // SameBoy display.c fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+
@@ -1305,7 +1298,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           }
         }
 
-        {
+        // SCX high mid-stall handling - faithful: only update fetcher_x at GET_TILE_T1, not every T-cycle
+        if (fetcher_state === FS.GET_TILE_T1) {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
           if (curHigh !== lastScxHigh) {
@@ -1429,8 +1423,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             }
           }
         }
-        // SCX high change2: continuous tracking per T-cycle - use direct SCX
-        {
+        // SCX high change2: faithful - only at GET_TILE_T1
+        if (fetcher_state === FS.GET_TILE_T1) {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
           if (curHigh !== lastScxHigh) {
