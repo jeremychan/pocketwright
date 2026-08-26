@@ -221,8 +221,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 6;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 8;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 3; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — default 3 safe (avoid hang mode0/1/2)
-  const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 3;
-  const winMapSampleMode = (tune as any).winMapSampleMode ?? 3;
+  const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 0;
+  const winMapSampleMode = (tune as any).winMapSampleMode ?? 0;
   const bgMapOffset = (tune as any).bgMapOffset ?? 0;
   const winMapOffset = (tune as any).winMapOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
@@ -250,9 +250,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
-  const bgEnMode = (tune as any).bgEnMode ?? 1; // immediate for faithful DMG BG_EN (was 0 OR glitch giving 3e13)
+  const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=OR glitch per SameBoy sm83_cpu.c 237, faithful
   const bgEnOffset = (tune as any).bgEnOffset ?? 0;
-  const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 1; // 0=outputDot,1=fetcherDot,2=pos,3=mode3
+  const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot 80+mode3+outDelay faithful
   // faithful per-dot sampling helpers
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
