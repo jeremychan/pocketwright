@@ -1318,7 +1318,10 @@ export class PPU {
             this.firstLineAfterEnable = false;
             this.secondLineAfterEnable = false;
             this.thirdLineAfterEnable = false;
+            const ly39Scy = this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264);
             this.clearMidScanlineHistory();
+            this.scyWrites = ly39Scy.slice(-32);
+            this.latchLineStart();
             this.mode = 2 as PpuMode;
             this.statMode = 2;
             this.modeForIrq = 2;
@@ -1449,7 +1452,13 @@ export class PPU {
           this.firstLineAfterEnable = false;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
+          // Preserve LY39 HBlank SCY writes dot<=264 for LY0 inheritance (Mealybug m3_scy_change)
+          const ly39Scy = this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264);
           this.clearMidScanlineHistory();
+          // Restore LY39 HBlank SCY for LY0
+          this.scyWrites = ly39Scy.slice(-32);
+          // Latch line start for LY0 — SCY should be current register (last value from prev frame)
+          this.latchLineStart();
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;

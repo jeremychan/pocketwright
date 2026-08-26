@@ -220,7 +220,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB"); // assume all CGB are D+ if cgbModel not plumbed (task: CGB-D+ caches Y)
   const isCgbD = (ctx as any).cgbModel === "D" || (ctx.model === "CGB"); // assume D if CGB for glitch handling
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD || (ctx.model === "CGB")); // faithful CGB all revisions: single-speed 1->0 1T, double-speed any 2T
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD && !isDoubleSpeed); // CGB-D only single-speed 1->0 pulse 1T per task
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0; // universal 0 faithful, per-LY 0/4 was brute-force, task says no offset brute force
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
@@ -249,12 +249,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles faithful
   // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
   // CGB-D+ caches Y at GET_TILE_T1 only (fetcher_y), so no mixing.
-  // This implements DMG fetcher SCY sample mixing: T1 for map, LOW_T1 and HIGH_T1 for tile data (2T apart)
-  const getScyForRow = (isHigh: boolean, curMode3: number): number => {
+  // DMG live at LOW_T1/HIGH_T1 allows old/new byte mix if SCY write lands between T1s.
+  // Tile data fetch is LOW_T1 (2T) LOW_T2 (1T) HIGH_T1 (2T) HIGH_T2 (1T) — spacing 3T between LOW_T1 and HIGH_T1.
+  // Use tileSelLowDotFor/highDotFor offsets: lowDot = 80+mode3Cycles, highDot = lowDot+3
+  const getScyForRow = (isHigh: boolean, curMode3: number, pos: number = 0): number => {
     if (wx_triggered) return window_y;
-    // Faithful SameBoy: at LOW_T1, dot = 80+mode3Cycles (current T-cycle), at HIGH_T1 dot = 80+mode3Cycles (current)
-    // No offset subtraction — mode3Cycles already advanced 2 between LOW_T1 and HIGH_T1 entry, so low/high are 2T apart
-    const dot = 80 + curMode3;
+    // Faithful SameBoy: LOW_T1 at 80+mode3Cycles, HIGH_T1 3T later (LOW_T1 2T + LOW_T2 1T)
+    const lowDot = tileSelLowDotFor(pos, curMode3);
+    const highDot = tileSelHighDotFor(pos, curMode3) + 3; // 3T between LOW_T1 and HIGH_T1 per task
+    const dot = isHigh ? highDot : lowDot;
     return (ly + getScyDirect(dot)) & 0xff;
   };
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
@@ -270,7 +273,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
   const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=OR glitch per SameBoy sm83_cpu.c 237, faithful
-  const bgEnOffset = (tune as any).bgEnOffset ?? (isCgb ? 0 : 2); // DMG dot+2 early per slopgb Bus::write staging, CGB dot
+  const bgEnOffset = (tune as any).bgEnOffset ?? 0; // sample at output dot per task, no early offset, preserves win_en_multiple
   const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot 80+mode3+outDelay to preserve win_en_multiple PASS
   // faithful per-dot sampling helpers
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -983,14 +986,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
   };
   const getLcdcBgEnEffAt = (dot: number, isPushingActive?: boolean): boolean => {
-    // SameBoy faithful: BG_EN checked at render time immediate, but DMG has OR glitch old|(new&BG_EN) at write dot
-    // Use unified transient register state from getLcdcExact (which already implements old|(new&1) at age0)
-    // Missingno 5759d6a: gate §6.15 LCDC.0 overlay arm on WUSA active — when LCD pushing not yet active (prelude),
-    // first cp_pad after CUPA lands on non-LCD-emitting prelude cp_pad, so OLD-VYXE pixel invisible.
+    // Exact per task: BG_EN DMG OR glitch old|new at age0 then new, CGB double 2T old enable, sample at output dot 80+mode3+outDelay to preserve win_en_multiple.
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
     const effDot = dot + (bgEnOffset ?? 0);
-    const lcdcEff = getLcdcExact(effDot);
-    const curOnFromExact = (lcdcEff & 1) !== 0;
     let cur = lcdcLineStart;
     let curDot = -9999;
     let curIdx = -1;
@@ -1000,7 +998,6 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (w.dot <= effDot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ((lcdcLineStart & 0x01) !== 0) || isCgb;
-    if (isCgb) return ((cur & 1) !== 0) || isCgb;
     let prev = lcdcLineStart;
     for (let j = curIdx - 1; j >= 0; j--) {
       const w = ctx.lcdcWrites[j];
@@ -1009,20 +1006,18 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
     const age = effDot - curDot;
     const curOn = (cur & 1) !== 0;
-    if (bgEnMode === 1) return curOn;
-    if (bgEnMode === 2) {
-      if (age === 0) return (prev & 1) !== 0;
-      return curOn;
+    const prevOn = (prev & 1) !== 0;
+    if (isCgb) {
+      // CGB double-speed: 2T old enable, else new. Single-speed immediate.
+      if (isDoubleSpeed) {
+        if (age < 2) return prevOn || isCgb; // old for 2T, CGB always true anyway but keep faithful
+        return curOn || isCgb;
+      }
+      return curOn || isCgb; // CGB always BG on, immediate
     }
-    if (bgEnMode === 3) {
-      if (age <= 1) return (prev & 1) !== 0;
-      return curOn;
-    }
-    // mode 0 OR glitch: SameBoy DMG LCDC conflict — at conflict T-cycle old|new, else new.
-    // This applies at PPU render time, regardless of pushing state; pushing gate was approximate.
-    if (age === 0) {
-      return curOnFromExact;
-    }
+    // DMG: CPU already emits intermediate old|new at dot, then new at dot+1.
+    // So immediate cur gives OR at intermediate (1T) then new. No extra OR synthesis needed.
+    // If no intermediate (single write), OR would be prev|cur at age0, but CPU path always has intermediate.
     return curOn;
   };
   const getLcdcObjEnEffAt = (dot: number): boolean => {
@@ -1205,9 +1200,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const scyEff = getScyAt(dot);
 
     // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
-    // CGB single-speed: 1->0 only, one-cycle pulse. CGB double-speed: any transition, two-cycle interval.
-    // DMG never (tileSelGlitchEnable false for DMG as isCgbD)
-    // SameBoy sm83_cpu.c:276-278 single-speed, 294 double-speed: glitch active for exactly 1T/2T after write
+    // CGB-D only single-speed 1->0 pulse 1T per task, live LOW_T1/HIGH_T1, glitch data at LOW_T2/HIGH_T2
+    // DMG never (tileSelGlitchEnable false for DMG as isCgbD && !double)
     let tileSelGlitchActive = false;
     if (tileSelGlitchEnable) {
       // Consume existing timer at start of T-cycle (pulse active this cycle)
@@ -1219,21 +1213,18 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const prev = prevTileSelEff;
       const cur = tileSelEff;
       if (prev !== cur) {
-        if (isDoubleSpeed) {
-          // any transition, two-cycle pulse for following T-cycles
-          tileSelGlitchTimer = 2;
-        } else {
-          // single-speed 1->0 only, one-cycle for following T-cycle
-          if (prev && !cur) tileSelGlitchTimer = 1;
-        }
+        // CGB-D only single-speed 1->0 pulse 1T
+        if (prev && !cur) tileSelGlitchTimer = 1;
       }
       prevTileSelEff = cur;
       // Exact per-T state: tile_sel_glitch true iff pulse active this cycle, false otherwise
       tile_sel_glitch = tileSelGlitchActive;
     } else {
-      // DMG: no glitch, ensure cleared
+      // DMG or CGB double-speed: no glitch, ensure cleared
       tile_sel_glitch = false;
       tileSelGlitchTimer = 0;
+      // Keep prevTileSelEff updated for live sampling continuity even when glitch disabled
+      prevTileSelEff = tileSelEff;
     }
     // For active glitch, use dataForTileSelGlitchExact logic if needed (CGB-D special)
     // Simplified: when glitch active, last_tileset already updated via prevTileSelEff tracking,
