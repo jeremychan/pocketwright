@@ -228,8 +228,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   const windowMapLatchMode = (tune as any).windowMapLatchMode ?? (tune as any).winMapLatchMode ?? 0;
   const winMapLatchMode = (tune as any).winMapLatchMode ?? windowMapLatchMode ?? 0;
-  var windowTileSelLatchMode = (tune as any).windowTileSelLatchMode ?? (tune as any).winTileSelLatchMode ?? 0;
-  var winTileSelLatchMode = (tune as any).winTileSelLatchMode ?? windowTileSelLatchMode ?? 0;
+  var windowTileSelLatchMode = (tune as any).windowTileSelLatchMode ?? (tune as any).winTileSelLatchMode ?? 1;
+  var winTileSelLatchMode = (tune as any).winTileSelLatchMode ?? windowTileSelLatchMode ?? 1;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0x08 | 0x40); // WIN_MAP live T1, BG_MAP live T1 for DMG too per task
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
