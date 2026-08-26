@@ -124,6 +124,7 @@ export class GameBoy {
     (this.cpu as any).setCycleCallback?.((c: number) => {
       // In CGB double-speed, CPU runs 2x but PPU/timer/APU stay at normal speed.
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
+      (this.ppu as any).cgbDoubleSpeed = isDouble;
       const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;

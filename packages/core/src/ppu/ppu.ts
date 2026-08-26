@@ -32,6 +32,8 @@ interface PpuIrqSink {
 export class PPU {
   private fb = createFramebuffer();
   private model: string;
+  public cgbDoubleSpeed = false; // set by GameBoy bus.isDoubleSpeed()
+  public cgbModel: string | null = null; // CGB model variant for D/E handling
 
   // regs — stored as named fields for clarity but mirrored in regs array for serialize
   private lcdc = 0x91;
@@ -1770,8 +1772,12 @@ export class PPU {
     let v = this.scyLineStart;
     for (let i = this.scyWrites.length - 1; i >= 0; i--) {
       const e = this.scyWrites[i];
-      if (e.ly !== this.ly) continue;
-      if (e.dot <= dot + 2) return e.val;
+      if (e.ly === this.ly) {
+        if (e.dot <= dot + 2) return e.val;
+      } else if (this.ly === 0 && e.ly === 39 && e.dot <= 264) {
+        // HBlank LY39->LY0 carry: SCY writes in LY39 HBlank affect LY0 early dots
+        if (e.dot <= dot + 2 + 456) return e.val; // 456 dots per line, HBlank writes visible from start of LY0
+      }
     }
     return v;
   }

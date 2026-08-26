@@ -432,15 +432,19 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
     // DMG immediate per 4d81196 strict <, not <=, CGB 0 — faithful
-    // HBlank carry LY39->LY0 dot264 persisted via scyLineStart latch (PPU already does dot<=264 filtering), no extra logic needed here
+    // HBlank carry LY39->LY0 dot264 persisted via scyLineStart latch (PPU already does dot<=264 filtering)
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     let ret = ctx.scyLineStart ?? scyLineStart;
     if (ctx.scyWrites && ctx.scyWrites.length) {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
         const w=ctx.scyWrites[i];
-        if (w.ly!==ly) continue;
-        if (w.dot < effDot) { ret = w.val; break; }
+        if (w.ly===ly) {
+          if (w.dot < effDot) { ret = w.val; break; }
+        } else if (ly===0 && w.ly===39 && w.dot <= 264) {
+          // LY39 HBlank writes affect LY0
+          if (w.dot < effDot + 456) { ret = w.val; break; }
+        }
       }
     }
     if (debugTrace && (debugTraceKind==="all" || debugTraceKind==="scy")) {
