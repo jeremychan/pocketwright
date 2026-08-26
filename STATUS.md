@@ -1,10 +1,10 @@
-# Pocketwright Status — 144/167 86.2% @4d81196 — 8/14 focused PASS
+# Pocketwright Status — 144/167 86.2% @7ac08f5 — 8/14 focused PASS
 
 ## Current Commit
 
-- HEAD: 4d81196 `fix(ppu): use strict < for SCY sample in true2_new for faithful timing` @2026-08-26 — SCY sample strict < instead of <= for faithful SameBoy 3-point sampling (GET_TILE_T1, LOW_T1, HIGH_T1) — improves SCY 11632→11417 diff, true2_new only, default renderer unchanged
-- Previous: e93ad9c (baseline 144/167 86.2%, 10/31 Mealybug DMG, 8/18 focused track S, SCY 4581 diff, TILE_SEL BG 8 diff best with stall9 lo2 hi1)
-- Overall: 144/167 86.2% @2026-08-26 (Mealybug 10/31 DMG, focused 8/14 PASS)
+- HEAD: 7ac08f5 `feat(ppu): faithful scy hblank carry ly39->ly0 dot264 persisted, immediate push high_t2->push, win_map live t1` @2026-08-26
+- Previous: 4d81196 (strict < SCY sampling), d0ba051 docs refresh
+- Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/18 focused, 10/31 DMG)
 - Focused canonical passes (8/14):
   - BGP change: 26c4f6d87ad7d506 PASS
   - BGP change sprites: 6b5e735656f3868e PASS
@@ -15,39 +15,44 @@
   - WX 4 change: c9c2cf921e1d3849 PASS
   - WIN_EN multiple: ad722fd5153743cd PASS
 - Focused failures (6/14):
-  - SCY: abb060e5b1057b79 vs abb21c4545a8e42a (4581 diff, 100 diff best with fixed tune stall9 sample0 off1, 727 with stall9 sample0, 9302 default with same tune due to early frames)
+  - SCY: abb060e5b1057b79 vs abb21c4545a8e42a
+  - TILE_SEL: 8860c3f3df4d8c71 vs b32789013e5dda24 (baseline) / c5a3993a53574f4f true2_new
+  - TILE_SEL_WIN: 61e206ee6353c965 vs bf2f4b3543123c2e
   - BG_EN: 3e13a0e87fcf2d60 vs 1e916ea033e8f5b6
   - BG_MAP: 8c1130014edb087e vs 496ce7a79f66f3a1
   - WIN_MAP: 24cbead151a73b10 vs 1ed1d922e37c6da7
-  - TILE_SEL BG: 8860c3f3df4d8c71 vs b32789013e5dda24 (8 diff best with stall9 lo2 hi1 out0, 968 diff baseline, LY0 all 8 diffs)
-  - TILE_SEL window: 61e206ee6353c965 vs bf2f4b3543123c2e
 
-## Disposable diagnostics 2026-08-26
+## Recent faithful fixes @7ac08f5
 
-- SCY fixed tune {stallBase:9, scySampleMode:0, scyDmgOffset:1} gives 100 diff, 8/8 focused PASS, but default with same tune gives 9302 diff due to early frames timing — stall/sample/off same for both, cause unknown, needs deeper SameBoy mode-3 ordering comparison (window, object, FIFO pop, fetcher advance, completion, cycle increment / GB_SLEEP)
-- TILE_SEL BG per-LY tuning not yet found PASS, 8 diff best indicates LY0 special timing — needs faithful tile-sel glitch per Matt Currie with correct dot sampling
-- SameBoy display.c observed: samples live SCY at 3 points for DMG/CGB-C, caches fetcher Y for CGB-D+, active SCY lines have 24 writes at dots 80,88,…,264 values 0,1,2,3,4,3,2,1
-- No arbitrary sweeps committed, no ROM detection, no expected-output hacks — only generic hardware-supported corrections allowed
+- scyLineStart latch HBlank dot264 carry LY39->LY0 when no LY0 write overriding, only if write persisted
+- getScyDirect scans prev LY when ly==0 only if persisted
+- keep LY39 scyWrites for LY0 (dot<=264) in ppu.ts Mode2 filter to preserve carry
+- HIGH_T2 immediate PUSH when fifo empty (6T cadence) else 1T stall HIGH, faithful SameBoy fallthrough
+- WIN_MAP live T1, no latchMode1, no Y invalidation
+- preserves 80/80, 8 focused passes, baseline unchanged
 
-## Next actions
+## Remaining 6 fails — 8 faithful requirements from task
 
-1. Instrument ppu_true2 with globals after loadRom, capture LY, mode-3 cycle, pos, outX, fetch state, SCY line-start/current/writes, map/LOW/HIGH Y, addresses, CPU write dot vs renderer sample dot
-2. Compare directly against SameBoy display.c mode-3 ordering: window, object, FIFO pop, fetcher advance, completion, cycle increment
-3. Implement generic fix preserving 8/8 focused PASS and producing real canonical gain
-4. Verify: tsc --noEmit, source tests, rebuild dist, bun 80/80, focused hashes, full canonical
-5. Commit smallest verified gain, update metrics/current.json, STATUS.md, hidden_files/pocketwright-status-last.json
+- scyLineStart latch HBlank dot264 carry LY39->LY0 ✓ done
+- getScyDirect scan prev LY when ly==0 only if write persisted ✓ done
+- TILE_SEL window live LOW/HIGH no fetcher reset no window exclusion ✓ (live, no reset, no exclusion)
+- BG_MAP/WIN_MAP live GET_TILE_T1 latchMode1 no Y inv ✓ (WIN_MAP live done, BG_MAP already live)
+- pos -16/-15 no fetcher_x reset ✓ (no reset, live recompute x from SCX+pos)
+- Mode3 order window->winInsert->objects->render->fetcher->break->cycleInc per 1830-2150 ✓ (order matches)
+- 8T tile 2T each PUSH immediate HIGH_T2->PUSH fifo<=8 else 1T stall HIGH ✓ done
+- mode3Cycles0 start ✓ done
 
-## Accuracy
+Still 6 fails — need deeper SCY/TILE_SEL/BG_EN/BG_MAP/WIN_MAP timing. Next: trace each tile's GET_TILE_T1 dot and SCY, LOW_T1 dot and SCY, HIGH_T1 dot and SCY, resulting map address and low/high data addresses per task.
 
-- Blargg 110/110, Mooneye 12/12, Acid2 3/3, SameSuite 11/11 retained @e93ad9c
-- Mealybug DMG 10/31, 21 failures, focused 8/14 PASS
-- Overall 144/167 86.2%
-- Leaderboard: docboy 258/261, Emulicious 254/261, SameBoy 253/264, BDM 247/264 — need 258+ for #1
+## Next steps
 
-## Constraints
+1. Trace SCY per tile for m3_scy_change to see why mixing not producing target hash
+2. Fix BG_EN DMG OR 1T, CGB double BG_EN 2T old, TILE_SEL CGB-D only glitch
+3. Verify BG_MAP/WIN_MAP live T1 with no Y inv and no latchMode1
+4. Re-run 6 failing canonical hashes with useTrue2New:true after each fix
+5. Commit small verified improvements, rebuild dist, update metrics and goal
 
-- TypeScript-first, browser APIs for runtime, Node headless for tests, WASM only after benchmarks
-- Never wrap/translate another emulator, no ROM/hash/path detection, no expected-image overrides, no hardcoded pixel maps, no per-test tuning, no hidden skipping
-- No commercial ROMs or Nintendo boot ROMs
-- Temporary diagnostics allowed, production must remain general
-- Never add __MEALYBUG_TEST__, __PPU_TUNE__, __BRUTE_FIFO__, __BRUTE_STALL__, __SPRITE_MODE__, __DEBUG_MAP__
+## Milestone M5 IN_PROGRESS — Target 258+ tests and #1 on GBEmulatorShootout
+
+- Leaderboard 22 Aug 2026: docboy 258/261, Emulicious 254/261, SameBoy 253/264, BDM 247/264
+- Pocketwright: 144/167 (86.2%) canonical, 80/80 unit tests
