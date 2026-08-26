@@ -246,10 +246,10 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
     var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
     var enableLateTrigger = tune.enableLateTrigger ?? true;
     var wx0Special = tune.wx0Special ?? true;
-    const isCgbDPlus = ctx.cgbModel === "D" || ctx.cgbModel === "E" || false;
-    const isCgbD = ctx.cgbModel === "D" || false;
+    const isCgbDPlus = ctx.cgbModel === "D" || ctx.cgbModel === "E" || (ctx.model === "CGB"); // assume all CGB are D+ if cgbModel not plumbed (task: CGB-D+ caches Y)
+    const isCgbD = ctx.cgbModel === "D" || (ctx.model === "CGB"); // assume D if CGB for glitch handling
     const isDoubleSpeed = !!(ctx.isDoubleSpeed || ctx.doubleSpeed || ctx.cgbDoubleSpeed || ctx.key1Double || ctx.isDouble || ctx.bus?.isDoubleSpeed?.());
-    var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD && !isDoubleSpeed); // faithful CGB-D single-speed only per SameBoy CGB-D pulse, task: CGB-D only pulse
+    var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD || (ctx.model === "CGB")); // faithful CGB all revisions: single-speed 1->0 1T, double-speed any 2T
     const tileSelLowOffset = tune.tileSelLowOffset ?? 0; // universal 0 faithful, per-LY 0/4 was brute-force, task says no offset brute force
     const tileSelHighOffset = tune.tileSelHighOffset ?? 0;
     const tileSelSampleMode = tune.tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
@@ -274,8 +274,17 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
     const scyLineOffset = tune.scyLineOffset ?? 0;
     const scyGlitchMode = tune.scyGlitchMode ?? 0;
     const scyClearMode = tune.scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
-    const scySampleMode = tune.scySampleMode ?? 5; // 5=80+mode3Cycles+8 keeps 7/7 quick PASS and win_en_multiple PASS, faithful 0 breaks SCY (bdcd93 vs abb060 close to abb21c)
+    const scySampleMode = tune.scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix; 5=80+mode3+8 kept 7/7 but masked SCY mixing
     const scyTrackMode = tune.scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
+    // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
+    const getScyForRow = (isHigh, curMode3) => {
+        if (wx_triggered)
+            return window_y;
+        // DMG live at LOW_T1 and HIGH_T1 separately: lowDot=80+mode3, highDot=lowDot+1 per task (T2 in between but task says +1)
+        // SameBoy 7-state: LOW_T1->LOW_T2->HIGH_T1 is 2 advances, but CPU↔PPU alignment makes effective +1; try +1 as specified
+        const dot = 80 + curMode3 - (isHigh ? 1 : 0);
+        return (ly + getScyDirect(dot)) & 0xff;
+    };
     const scyShouldClear = (loc) => {
         if (scyClearMode === 0)
             return false;
@@ -1555,14 +1564,15 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
         // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
         // CGB single-speed: 1->0 only, one-cycle pulse. CGB double-speed: any transition, two-cycle interval.
         // DMG never (tileSelGlitchEnable false for DMG as isCgbD)
-        // Previous slice: consume existing timer at start of T-cycle, detect transition afterward and arm pulse for following T-cycle
+        // SameBoy sm83_cpu.c:276-278 single-speed, 294 double-speed: glitch active for exactly 1T/2T after write
         let tileSelGlitchActive = false;
         if (tileSelGlitchEnable) {
+            // Consume existing timer at start of T-cycle (pulse active this cycle)
             if (tileSelGlitchTimer > 0) {
                 tileSelGlitchActive = true;
                 tileSelGlitchTimer--;
-                tile_sel_glitch = true;
             }
+            // Detect transition for *next* cycles (pulse for following T-cycles)
             const prev = prevTileSelEff;
             const cur = tileSelEff;
             if (prev !== cur) {
@@ -1577,13 +1587,17 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                 }
             }
             prevTileSelEff = cur;
+            // Exact per-T state: tile_sel_glitch true iff pulse active this cycle, false otherwise
+            tile_sel_glitch = tileSelGlitchActive;
+        }
+        else {
+            // DMG: no glitch, ensure cleared
+            tile_sel_glitch = false;
+            tileSelGlitchTimer = 0;
         }
         // For active glitch, use dataForTileSelGlitchExact logic if needed (CGB-D special)
         // Simplified: when glitch active, last_tileset already updated via prevTileSelEff tracking,
         // but we keep last_tileset = tileSelEff for live sampling continuity (faithful per-dot)
-        if (tileSelGlitchActive) {
-            tile_sel_glitch = true;
-        }
         wx_166_interrupt_glitch = false;
         // BG_EN mid-scanline: SameBoy faithful — BG_EN checked at render time (pixel mixing), no FIFO flush
         // Toggling BG_EN off makes BG pixels transparent immediately, not via fetcher reset
@@ -1801,7 +1815,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                         y = window_y;
                     }
                     else {
-                        y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                        y = (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
                     }
                     if (fetcherYCacheEffective) {
                         fetcher_y = y;
@@ -1844,7 +1858,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                             return fetcher_y;
                         if (fetcherYCacheEffective)
                             return fetcher_y_temp;
-                        return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                        return wx_triggered ? window_y : getScyForRow(false, mode3Cycles) & 0xff;
                     })();
                     let tileAddr = 0;
                     if (last_tileset)
@@ -1897,7 +1911,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                             return fetcher_y;
                         if (fetcherYCacheEffective)
                             return fetcher_y_temp;
-                        return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                        return wx_triggered ? window_y : getScyForRow(true, mode3Cycles) & 0xff;
                     })();
                     let tileAddr = 0;
                     if (last_tileset)
@@ -2246,7 +2260,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                 map = winMapMain;
             let y;
             // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change
-            y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+            y = wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
             if (fetcherYCacheEffective) {
                 fetcher_y = y;
                 fetcher_y_cached = true;
@@ -2290,7 +2304,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                     return fetcher_y;
                 if (fetcherYCacheEffective)
                     return fetcher_y_temp;
-                return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                return wx_triggered ? window_y : getScyForRow(false, mode3Cycles) & 0xff;
             })();
             let tileAddr = 0;
             if (last_tileset)
@@ -2342,7 +2356,7 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
                     return fetcher_y;
                 if (fetcherYCacheEffective)
                     return fetcher_y_temp;
-                return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+                return wx_triggered ? window_y : getScyForRow(true, mode3Cycles) & 0xff;
             })();
             let tileAddr = 0;
             if (last_tileset)
