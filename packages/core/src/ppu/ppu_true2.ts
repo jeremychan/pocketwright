@@ -220,6 +220,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 6;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 8;
+  const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 0;
+  const winMapSampleMode = (tune as any).winMapSampleMode ?? 0;
+  const bgMapOffset = (tune as any).bgMapOffset ?? 0;
+  const winMapOffset = (tune as any).winMapOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
   var winTileSelLatchOffset = (tune as any).winTileSelLatchOffset ?? 0;
   var lcdcImmediateMask = (tune as any).lcdcImmediateMask ?? (isCgb ? 0x08 | 0x10 | 0x40 : 0x08 | 0x40); // WIN_MAP live T1, BG_MAP live T1 for DMG too per task
@@ -1080,8 +1084,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // BG_EN OR glitch: effective = prev|cur for 1T at write dot, then cur. Use getLcdcBgEnEffAt for output.
     let bgEnEff = getLcdcBgEnEffAt(dotForWin) || isCgb;
     const tileSelEff = (lcdcEffForGlitch & 0x10) !== 0; // fetcher dot exact per SameBoy
-    const bgMapEff = (lcdcEffForGlitch & 0x08) ? 0x1C00 : 0x1800;
-    const winMapEff = (lcdcEffForGlitch & 0x40) ? 0x1C00 : 0x1800;
+    const getBgMapDot = () => {
+      const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+      return base + (bgMapOffset ?? 0);
+    };
+    const getWinMapDot = () => {
+      const base = (winMapSampleMode===1 ? 80+pos : winMapSampleMode===2 ? 80+pos+8 : winMapSampleMode===3 ? 80+mode3Cycles+8 : winMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+      return base + (winMapOffset ?? 0);
+    };
+    const bgMapEff = (getLcdcExact(getBgMapDot()) & 0x08) ? 0x1C00 : 0x1800;
+    const winMapEff = (getLcdcExact(getWinMapDot()) & 0x40) ? 0x1C00 : 0x1800;
     const wxEff = getWxAt(dotBase+0);
     const scxEff = getScxDirect(dotBase+0);
     const scyEff = getScyAt(dot);
