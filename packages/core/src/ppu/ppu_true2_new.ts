@@ -823,6 +823,145 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   let fetcher_wait = 0;
   let during_object_fetch = false;
 
+  // ---- Single faithful fetcher (SameBoy 916-1100) ----
+  // Called from both sprite-stall path and normal Mode3 path.
+  // Handles GET_TILE_T1/T2, LOW_T1/T2, HIGH_T1/T2, PUSH immediate.
+  // 8T cadence 2T each VRAM phase via fwT2/fwLow/fwHigh (0=1T,1=2T stall).
+  // X = window_tile_x if window else SCX>>3 if pos in [-16,-9] else ((SCX+pos+8-(CGB&&!during_object_fetch))/8)&31
+  // Y = wx_triggered?window_y: ly+SCY live, CGB-D+ caches Y at T1 only, DMG recomputes at LOW_T1/HIGH_T1 -> B/0/1 mixing
+  // PUSH: HIGH_T2->PUSH immediate when fifo<=8 else 1T stall HIGH (SameBoy fifo_size>0 break)
+  function advanceFetcherOnce(): boolean {
+    if (fetcher_state === FS.GET_TILE_T1) {
+      const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
+      const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
+      const lcdcAtT1Bg = getLcdcExact(bgDot);
+      const lcdcAtT1Win = getLcdcExact(winDot);
+      const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
+      const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
+      const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
+      lastBgMapEff = curBgMap; lastBgMap = curBgMap;
+      lastWinMapEff = curWinMap; lastWinMap = curWinMap;
+      let map: number;
+      if (wx_triggered) map = curWinMap; else map = curBgMap;
+      let y: number;
+      if (wx_triggered) {
+        y = window_y;
+      } else {
+        y = (ly + getScyDirect(scyMapDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+        if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
+      }
+      let x = 0;
+      if (wx_triggered) x = window_tile_x;
+      else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
+      else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
+      last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
+      fetcher_y_temp = y;
+      fetcher_state = FS.GET_TILE_T2;
+      return true;
+    } else if (fetcher_state === FS.GET_TILE_T2) {
+      if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
+      else {
+        fetcher_wait = 0;
+        if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+        else {
+          current_tile = vramRead(last_tile_index_addr);
+          if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000);
+          last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+          fetcher_state = FS.GET_TILE_DATA_LOW_T1;
+        }
+        return true;
+      }
+    } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
+      last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+      const yLow = (() => {
+        if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
+        if (fetcherYCacheEffective) return fetcher_y_temp;
+        return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+      })();
+      let tileAddr = 0;
+      if (last_tileset) tileAddr = current_tile * 16;
+      else tileAddr = 0x1000 + (i8(current_tile) * 16);
+      if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
+      let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
+      last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x1fff;
+      fetcher_state = FS.GET_TILE_DATA_LOW_T2;
+      return true;
+    } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
+      if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
+      else {
+        fetcher_wait = 0;
+        if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; }
+        else {
+          let use_glitched = false;
+          if (tile_sel_glitch) {
+            const su = { v: true }, cd = { v: false };
+            const g = dataForTileSelGlitch(su, cd);
+            if (su.v) { current_tile_data[0] = g; use_glitched = true; }
+            if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr);
+            else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000);
+          }
+          if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr);
+          fetcher_state = FS.GET_TILE_DATA_HIGH_T1;
+        }
+        return true;
+      }
+    } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
+      last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+      const yHigh = (() => {
+        if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
+        if (fetcherYCacheEffective) return fetcher_y_temp;
+        return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles, outDelay))) & 0xff;
+      })();
+      let tileAddr = 0;
+      if (last_tileset) tileAddr = current_tile * 16;
+      else tileAddr = 0x1000 + (i8(current_tile) * 16);
+      if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
+      let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
+      last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+      fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
+      return true;
+    } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
+      if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
+      else {
+        fetcher_wait = 0;
+        if (cgb_wx_glitch) {
+          current_tile_data[1] = current_tile_data[0];
+          if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31;
+          fetcher_state = FS.PUSH;
+        } else {
+          let use_glitched = false;
+          let cgb_d_tmp = false;
+          if (tile_sel_glitch) {
+            const su = { v: true }, cd = { v: false };
+            const g = dataForTileSelGlitch(su, cd);
+            if (su.v) { current_tile_data[1] = g; use_glitched = true; }
+            if (cd.v) { last_tile_data_addr--; cgb_d_tmp = true; }
+          }
+          if (!use_glitched) data_for_sel_glitch = current_tile_data[1] = vramRead(last_tile_data_addr);
+          if (last_tileset && tile_sel_glitch) {
+            data_for_sel_glitch = vramRead(last_tile_data_addr);
+          } else if (cgb_d_tmp) {
+            data_for_sel_glitch = vramRead((last_tile_data_addr & ~0x1000) + 1);
+          }
+          if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31;
+          else fetcher_x = (fetcher_x + 1) & 31;
+          fetcher_state = FS.PUSH;
+        }
+        return true;
+      }
+    } else if (fetcher_state === FS.PUSH) {
+      if (bg_fifo.size_() === 0) {
+        bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
+        tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1;
+        if (!fetcherYCacheEffective) fetcher_y_cached = false;
+        return true;
+      } else {
+        return true;
+      }
+    }
+    return false;
+  }
+
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
     if (!isCgb || !cgbWxGlitchEnable) { cgb_wx_glitch = false; return; }
@@ -1355,100 +1494,26 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             (ctx as any).__hasHighScxWriteHist = true;
                       }
         }
+        // Unified faithful fetcher - sprite stall path uses single advanceFetcherOnce()
+        // Preserves SCX high handling, SCY live, PUSH stall, 8T cadence
         if (fetcher_state === FS.GET_TILE_T1) {
-          updateWxGlitch(pos, wxEff);
-          const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
-          const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
-          const lcdcAtT1Bg = getLcdcExact(bgDot);
-          const lcdcAtT1Win = getLcdcExact(winDot);
-          // BG_MAP/WIN_MAP faithful per-dot live at GET_TILE_T1 — SameBoy does NOT invalidate fetcher_y cache on map change (only SCY)
-          const curBgMap = (lcdcAtT1Bg & 0x08) ? 0x1C00 : 0x1800;
-          const curWinMapLive = (lcdcAtT1Win & 0x40) ? 0x1C00 : 0x1800;
-          const curWinMap = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : curWinMapLive;
-          lastBgMapEff = curBgMap;
-          lastBgMap = curBgMap;
-          lastWinMapEff = curWinMap;
-          lastWinMap = curWinMap;
-          let map: number;
-          if (wx_triggered) {
-            map = curWinMap;
-          } else {
-            map = curBgMap;
+          const curScxDirect = getScxDirect(80 + mode3Cycles);
+          const curHigh = (curScxDirect >> 3) & 31;
+          if (curHigh !== lastScxHigh) {
+            fetcher_x = curHigh & 31;
+            lastScxHigh = curHigh;
           }
-          let y: number;
-          if (wx_triggered) {
-            y = window_y;
-          } else {
-            // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, B stage uses scyMap
-            y = (ly + getScyDirect(scyMapDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-            if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
+          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
+            isScxHighOldFifoLy = true;
+            (ctx as any).__isScxHighOldFifoLy = true;
+            (ctx as any).__hasHighScxWriteHist = true;
           }
-          let x = 0;
-          if (wx_triggered) x = window_tile_x;
-          else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-          else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
-          last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
-          fetcher_y_temp = y;
-          fetcher_state = FS.GET_TILE_T2;
-        } else if (fetcher_state === FS.GET_TILE_T2) {
-          if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
-          else {
-            fetcher_wait = 0;
-            if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-            else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
+          if ((curScxDirect>>3)!==0) {
+            (ctx as any).__hasHighScxWriteHist = true;
           }
-        } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
-          updateWxGlitch(pos, wxEff);
-          last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-          const ySt = ((): number => {
-            if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
-            if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-          })();
-          let tileAddr = 0;
-          if (last_tileset) tileAddr = current_tile * 16;
-          else tileAddr = 0x1000 + (i8(current_tile) * 16);
-          if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
-          let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-          last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff;
-          fetcher_state = FS.GET_TILE_DATA_LOW_T2;
-        } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
-          if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
-          else {
-            fetcher_wait = 0;
-            if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; }
-            else {
-              let use_glitched = false;
-              if (tile_sel_glitch) {
-                const su = { v: true }, cd = { v: false };
-                const g = dataForTileSelGlitch(su, cd);
-                if (su.v) { current_tile_data[0] = g; use_glitched = true; }
-                if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr);
-                else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000);
-              }
-              if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr);
-              fetcher_state = FS.GET_TILE_DATA_HIGH_T1;
-            }
-          }
-        } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
-          updateWxGlitch(pos, wxEff);
-          last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-          const ySt2 = ((): number => {
-            if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
-            if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-          })();
-          let tileAddr = 0;
-          if (last_tileset) tileAddr = current_tile * 16;
-          else tileAddr = 0x1000 + (i8(current_tile) * 16);
-          if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
-          let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-          last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
-          fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
-        } else break;
+        }
+        advanceFetcherOnce();
         mode3Cycles++;
-        // SCY faithful per-dot inside sprite stall BG fetcher advancement
-        // scyClearMode stall handling (second stall location)
         {
           const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
           if (curScy !== lastScyEff) {
@@ -1463,7 +1528,6 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             }
           }
         }
-        // SCX high change2: faithful - only at GET_TILE_T1
         if (fetcher_state === FS.GET_TILE_T1) {
           const curScxDirect = getScxDirect(80 + mode3Cycles);
           const curHigh = (curScxDirect >> 3) & 31;
@@ -1475,10 +1539,10 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             isScxHighOldFifoLy = true;
             (ctx as any).__isScxHighOldFifoLy = true;
             (ctx as any).__hasHighScxWriteHist = true;
-                      }
+          }
           if ((curScxDirect>>3)!==0) {
             (ctx as any).__hasHighScxWriteHist = true;
-                      }
+          }
         }
         if (object_fetch_aborted) {
           // SameBoy: abort current object fetch, skip remaining sprites at same x
@@ -1680,118 +1744,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
 
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
-    if (fetcher_state === FS.GET_TILE_T1) {
-      // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931, with tunable sample modes for faithful CPU-PPU sync
-      const bgDotMain = bgMapDotFor(pos, mode3Cycles, outDelay);
-      const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
-      const lcdcAtT1BgMain = getLcdcExact(bgDotMain);
-      const lcdcAtT1WinMain = getLcdcExact(winDotMain);
-      const bgMapMain = (lcdcAtT1BgMain & 0x08) ? 0x1C00 : 0x1800;
-      const winMapLiveMain = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
-      const winMapMain = (wx_triggered && windowMapLatchedValid) ? windowMapLatched : winMapLiveMain;
-      let map = bgMapMain;
-      if (wx_triggered) map = winMapMain;
-      let y: number;
-      // Faithful CGB-D+ Y cache: sampled/overwritten at each T1, not merely invalidated on change, B stage uses scyMap
-      y = wx_triggered ? window_y : (ly + getScyDirect(scyMapDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-      if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
-      let x = 0;
-      if (wx_triggered) x = window_tile_x;
-      else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
-      else x = (((getScxDirect(80+mode3Cycles) + pos + 8 - (isCgb && !during_object_fetch ? 1 : 0)) & 0xff) / 8 | 0) & 31;
-      last_tile_index_addr = map + x + ((y >> 3) & 31) * 32;
-      fetcher_y_temp = y;
-      fetcher_state = FS.GET_TILE_T2;
-    } else if (fetcher_state === FS.GET_TILE_T2) {
-      if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
-      else {
-        fetcher_wait = 0;
-        if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-        else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; }
-      }
-    } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
-      // last_tileset sampled at LOW_T1 per SameBoy display.c 976,1025
-      // DMG/CGB-C re-read SCY at LOW_T1/HIGH_T1 for mixing (doc: SCY read during B,0,1 stages), CGB-D+ cached
-      // Window uses latched TILE_SEL
-      last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-      const yLow = ((): number => {
-        if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
-            if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-      })();
-      let tileAddr = 0;
-      if (last_tileset) tileAddr = current_tile * 16;
-      else tileAddr = 0x1000 + (i8(current_tile) * 16);
-      if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
-      let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-      last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x1fff;
-      fetcher_state = FS.GET_TILE_DATA_LOW_T2;
-    } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
-      if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
-      else {
-        fetcher_wait = 0;
-        if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; }
-        else {
-          let use_glitched = false;
-          if (tile_sel_glitch) {
-            const su = { v: true }, cd = { v: false };
-            const g = dataForTileSelGlitch(su, cd);
-            if (su.v) { current_tile_data[0] = g; use_glitched = true; }
-            if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr);
-            else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000);
-          }
-          if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr);
-          fetcher_state = FS.GET_TILE_DATA_HIGH_T1;
-        }
-      }
-    } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
-      last_tileset = (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-      const yHigh = ((): number => {
-        if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
-            if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles, outDelay))) & 0xff;
-      })();
-      let tileAddr = 0;
-      if (last_tileset) tileAddr = current_tile * 16;
-      else tileAddr = 0x1000 + (i8(current_tile) * 16);
-      if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
-      let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-      last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x1fff;
-      fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
-    } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
-      if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
-      else {
-        fetcher_wait = 0;
-        if (cgb_wx_glitch) { current_tile_data[1] = current_tile_data[0]; if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31; fetcher_state = FS.PUSH; }
-        else {
-          let use_glitched = false;
-          let cgb_d_tmp = false;
-          if (tile_sel_glitch) {
-            const su = { v: true }, cd = { v: false };
-            const g = dataForTileSelGlitch(su, cd);
-            if (su.v) { current_tile_data[1] = g; use_glitched = true; }
-            if (cd.v) { last_tile_data_addr--; cgb_d_tmp = true; }
-          }
-          if (!use_glitched) data_for_sel_glitch = current_tile_data[1] = vramRead(last_tile_data_addr);
-          if (last_tileset && tile_sel_glitch) {
-            data_for_sel_glitch = vramRead(last_tile_data_addr);
-          } else if (cgb_d_tmp) {
-            // SameBoy bug: uses tile_sel_glitch as address, we use correct addr for DMG but replicate bug for CGB-D? Use correct for now
-            data_for_sel_glitch = vramRead((last_tile_data_addr & ~0x1000) + 1);
-          }
-          if (wx_triggered) window_tile_x = (window_tile_x + 1) & 31;
-          else fetcher_x = (fetcher_x + 1) & 31;
-          fetcher_state = FS.PUSH;
-        }
-      }
-    }
-    if (fetcher_state === FS.PUSH) {
-      if (bg_fifo.size_() === 0) {
-        bg_fifo.pushBgRow(current_tile_data[0], current_tile_data[1], current_tile_attributes & 7, (current_tile_attributes & 0x80) !== 0, (current_tile_attributes & 0x20) !== 0);
-        tile_sel_glitch = false; cgb_wx_glitch = false; fetcher_state = FS.GET_TILE_T1;
-        if (!fetcherYCacheEffective) fetcher_y_cached = false;
-      }
-    }
+    advanceFetcherOnce();
     mode3Cycles++;
     // SCY faithful third location: post-increment stall — scyClearMode post handling
     {
