@@ -371,13 +371,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Tunable DMG LCDC conflict 2T sync/OR/1T/final/pending 5T for TILE_SEL/BG_MAP/WIN_MAP 1T delayed
-    // lcdcDelay: 0..3 = delay for TILE_SEL (BG_MAP/WIN_MAP immediate per previous best)
-    // lcdcOr: 0/1 = OR glitch for BG_EN at age0
-    // lcdcExtra: 0..2 = extra pending 5T handling (not yet implemented, placeholder)
-    const lcdcDelay = (tune as any).lcdcDelay ?? 1; // default 1T delayed for DMG TILE_SEL per previous best (BG_MAP/WIN_MAP immediate)
-    const lcdcOr = (tune as any).lcdcOr ?? 1; // default OR for BG_EN
+    // Faithful DMG LCDC conflict - best is no 2T sync (immediate), TILE_SEL 1T delayed, BG_EN OR glitch at age0, BG_MAP/WIN_MAP immediate
+    // Tunables: lcdcDelay (0..3) for TILE_SEL, lcdcOr (0/1) for BG_EN, lcdcExtra (0..2) for BG_MAP/WIN_MAP extra delay, lcdcSync (0..2) for 2T sync (0=best)
+    const lcdcDelay = (tune as any).lcdcDelay ?? 1;
+    const lcdcOr = (tune as any).lcdcOr ?? 1;
     const lcdcExtra = (tune as any).lcdcExtra ?? 0;
+    const lcdcSync = (tune as any).lcdcSync ?? 0; // DMG 0T sync is best (2T sync worsened to 0eed/e782/3092)
+    const syncDelay = isCgb ? 0 : lcdcSync;
+    const effDot = dot - syncDelay;
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -385,7 +386,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
       const w=ctx.lcdcWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
+      if (w.dot <= effDot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
     }
     if (curIdx===-1) {
       return ctx.lcdcLineStart ?? lcdcLineStart;
@@ -396,7 +397,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.ly!==ly) continue;
       prev=w.val; break;
     }
-    const age = dot - curDot;
+    const age = effDot - curDot;
     // BG_EN handling
     const bgEnCur = (cur & 0x01) !== 0;
     const bgEnPrev = (prev & 0x01) !== 0;
@@ -451,7 +452,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (bgEnPrev) eff |= 0x01; else eff &= ~0x01;
       }
     }
-    if (!isCgb && lcdcDelay===0 && lcdcExtra===0) {
+    if (!isCgb && lcdcDelay===0 && lcdcExtra===0 && lcdcSync===0) {
       return cur;
     }
     if (age===0) {
