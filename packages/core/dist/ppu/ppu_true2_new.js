@@ -413,43 +413,20 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
     const getWxAt = (dot) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
     const getLcdcAt = (dot) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
     const getLcdcExact = (dot) => {
-        // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-        // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
-        // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+        // Faithful: consume CPU-generated write history directly.
+        // CPU wrapper already models DMG LCDC conflict (intermediate old|BG_EN then new).
+        // Extra age0 transient here would double-apply the glitch and delay WIN_EN by 1T.
+        // So we just return latest write <= dot, no synthetic prev|cur.
         if (!ctx.lcdcWrites || ctx.lcdcWrites.length === 0)
             return ctx.lcdcLineStart ?? lcdcLineStart;
-        let cur = ctx.lcdcLineStart ?? lcdcLineStart;
-        let curDot = -9999;
-        let curIdx = -1;
         for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
             const w = ctx.lcdcWrites[i];
             if (w.ly !== ly)
                 continue;
-            if (w.dot <= dot) {
-                cur = w.val;
-                curDot = w.dot;
-                curIdx = i;
-                break;
-            }
+            if (w.dot <= dot)
+                return w.val;
         }
-        if (curIdx === -1) {
-            // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
-            return ctx.lcdcLineStart ?? lcdcLineStart;
-        }
-        let prev = ctx.lcdcLineStart ?? lcdcLineStart;
-        for (let j = curIdx - 1; j >= 0; j--) {
-            const w = ctx.lcdcWrites[j];
-            if (w.ly !== ly)
-                continue;
-            prev = w.val;
-            break;
-        }
-        const age = dot - curDot;
-        if (age === 0) {
-            const immediateMask = lcdcImmediateMask;
-            return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
-        }
-        return cur;
+        return ctx.lcdcLineStart ?? lcdcLineStart;
     };
     const getLcdcAtOamDot = (dot) => {
         let v = ctx.lcdcLineStart ?? lcdcLineStart;
@@ -1578,28 +1555,28 @@ export function renderScanlineTrueDMG2New(ly, ctx) {
         // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
         // CGB single-speed: 1->0 only, one-cycle pulse. CGB double-speed: any transition, two-cycle interval.
         // DMG never (tileSelGlitchEnable false for DMG as isCgbD)
+        // Previous slice: consume existing timer at start of T-cycle, detect transition afterward and arm pulse for following T-cycle
         let tileSelGlitchActive = false;
         if (tileSelGlitchEnable) {
+            if (tileSelGlitchTimer > 0) {
+                tileSelGlitchActive = true;
+                tileSelGlitchTimer--;
+                tile_sel_glitch = true;
+            }
             const prev = prevTileSelEff;
             const cur = tileSelEff;
             if (prev !== cur) {
                 if (isDoubleSpeed) {
-                    // any transition, two-cycle pulse
+                    // any transition, two-cycle pulse for following T-cycles
                     tileSelGlitchTimer = 2;
                 }
                 else {
-                    // single-speed 1->0 only, one-cycle
+                    // single-speed 1->0 only, one-cycle for following T-cycle
                     if (prev && !cur)
                         tileSelGlitchTimer = 1;
                 }
             }
             prevTileSelEff = cur;
-            if (tileSelGlitchTimer > 0) {
-                tileSelGlitchActive = true;
-                tileSelGlitchTimer--;
-                // Do not reset fetcher, do not clear tile_sel_glitch flag here — keep pulse semantics
-                // SameBoy's pulse is CPU-write timing state, not fetcher reset
-            }
         }
         // For active glitch, use dataForTileSelGlitchExact logic if needed (CGB-D special)
         // Simplified: when glitch active, last_tileset already updated via prevTileSelEff tracking,

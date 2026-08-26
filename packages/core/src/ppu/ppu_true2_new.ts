@@ -298,7 +298,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     if (bgEnSampleMode===1) return 80+mode3Cycles;
     if (bgEnSampleMode===2) return 80+pos;
     if (bgEnSampleMode===3) return 80+mode3Cycles;
-    return 80+mode3Cycles;
+    return 80+mode3Cycles+outDelay;
   };
 
   function dataForTileSelGlitchExact(last_tileset: boolean, current_tile: number, fetcher_state: number, last_tile_data_addr_ref: {v:number}, isCgbD: boolean, data_for_sel_glitch: number): {val:number, shouldUse:boolean, cgbD:boolean} {
@@ -360,34 +360,17 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
-    // DMG only BG_EN immediate (prev|cur&0x01) at age 0, CGB BG_MAP/TILE_SEL/WIN_MAP also immediate
-    // Also handle prev-ly carry for ly0 case via lcdcLineStart fallback
+    // Faithful: consume CPU-generated write history directly.
+    // CPU wrapper already models DMG LCDC conflict (intermediate old|BG_EN then new).
+    // Extra age0 transient here would double-apply the glitch and delay WIN_EN by 1T.
+    // So we just return latest write <= dot, no synthetic prev|cur.
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
-    let cur = ctx.lcdcLineStart ?? lcdcLineStart;
-    let curDot = -9999;
-    let curIdx = -1;
     for (let i=ctx.lcdcWrites.length-1;i>=0;i--) {
       const w=ctx.lcdcWrites[i];
       if (w.ly!==ly) continue;
-      if (w.dot <= dot) { cur=w.val; curDot=w.dot; curIdx=i; break; }
+      if (w.dot <= dot) return w.val;
     }
-    if (curIdx===-1) {
-      // No writes for this ly, fallback to lcdcLineStart which already incorporates prev frame writes
-      return ctx.lcdcLineStart ?? lcdcLineStart;
-    }
-    let prev = ctx.lcdcLineStart ?? lcdcLineStart;
-    for (let j=curIdx-1;j>=0;j--) {
-      const w=ctx.lcdcWrites[j];
-      if (w.ly!==ly) continue;
-      prev=w.val; break;
-    }
-    const age = dot - curDot;
-    if (age===0) {
-      const immediateMask = lcdcImmediateMask;
-      return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
-    }
-    return cur;
+    return ctx.lcdcLineStart ?? lcdcLineStart;
   };
   const getLcdcAtOamDot = (dot: number): number => {
     let v = ctx.lcdcLineStart ?? lcdcLineStart;
