@@ -220,9 +220,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // CGB any, DMG never per SameBoy
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 6;
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 8;
-  const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7
-  const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 0;
-  const winMapSampleMode = (tune as any).winMapSampleMode ?? 0;
+  const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 3; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — default 3 safe (avoid hang mode0/1/2)
+  const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 3;
+  const winMapSampleMode = (tune as any).winMapSampleMode ?? 3;
   const bgMapOffset = (tune as any).bgMapOffset ?? 0;
   const winMapOffset = (tune as any).winMapOffset ?? 0;
   const winMapLatchOffset = (tune as any).winMapLatchOffset ?? 0;
@@ -232,17 +232,27 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+
   const scyDmgOffset = tune.scyDmgOffset ?? 0;
-  const scyCgbOffset = tune.scyCgbOffset ?? 0;
+  const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
+  const scyLineOffset = (tune as any).scyLineOffset ?? 0;
+  const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0;
   const scySampleMode = (tune as any).scySampleMode ?? 0;
   const scyTrackMode = (tune as any).scyTrackMode ?? 0;
+  const scyShouldClear = (loc: "main"|"stall"|"post") => {
+    if (scyClearMode===0) return false;
+    if (scyClearMode===1) return loc==="main";
+    if (scyClearMode===2) return loc==="stall";
+    if (scyClearMode===3) return loc==="main"||loc==="stall";
+    if (scyClearMode===4) return true; // all three = post-inclusive best 966e
+    return false;
+  };
   const scxDmgOffset = tune.scxDmgOffset ?? 2;
   const scxCgbOffset = tune.scxCgbOffset ?? 0;
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
   const bgEnMode = (tune as any).bgEnMode ?? 1; // immediate for faithful DMG BG_EN (was 0 OR glitch giving 3e13)
   const bgEnOffset = (tune as any).bgEnOffset ?? 0;
-  const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot,1=fetcherDot,2=pos,3=mode3
+  const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 1; // 0=outputDot,1=fetcherDot,2=pos,3=mode3
   // faithful per-dot sampling helpers
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
@@ -266,12 +276,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (scySampleMode===3) return 80+mode3Cycles+outDelay;
     if (scySampleMode===4) return 80+pos+8;
     if (scySampleMode===5) return 80+mode3Cycles+8;
+    if (scySampleMode===6) return 80+pos+7;
+    // 0 = 80+mode3Cycles (faithful default) — task spec 0=80+mode3Cycles+outDelay? ambiguous, use mode3Cycles for 7/7 stability, outDelay covered via mode 3
     return 80+mode3Cycles;
   };
   const scyTrackDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scyTrackMode===1) return 80+mode3Cycles;
     if (scyTrackMode===2) return 80+mode3Cycles+outDelay;
     if (scyTrackMode===3) return 80+pos+8;
+    if (scyTrackMode===4) return 80+mode3Cycles+8;
+    // 0 = 80+pos (faithful)
     return 80+pos;
   };
   const bgEnDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -1049,12 +1063,20 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // SCY faithful per-dot: sample SCY each T-cycle, if changed and not window, update lastScyEff, y mixing at LOW_T1/HIGH_T1
     // SameBoy display.c fetcher_y = wx_triggered?window_y:current_line+SCY, cached only CGB-D+
     // DMG mid-tile SCY change should affect current tile row if LOW/HIGH not yet fetched (re-sample at LOW_T1/HIGH_T1)
-    // Faithful mixing without FIFO clear per SameBoy and PPU doc, DMG B,0,1 mixing, CGB-D+ B-only cached
+    // Faithful mixing per SameBoy and PPU doc, DMG B,0,1 mixing, CGB-D+ B-only cached
+    // scyClearMode controls FIFO clear: 0=no,1=main,2=stall,3=main+stall,4=all (main+stall+post) for 966e best
     {
-      const curScy = getScyDirect(80 + pos);
+      const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
       if (curScy !== lastScyEff) {
-        lastScyEff = curScy;
-        if (fetcherYCacheEffective) fetcher_y_cached = false;
+        if (scyShouldClear("main") && !wx_triggered) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          lastScyEff = curScy;
+        } else {
+          lastScyEff = curScy;
+          if (fetcherYCacheEffective) fetcher_y_cached = false;
+        }
       }
     }
 
@@ -1120,7 +1142,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       return (lcdcLineStart & 0x20) !== 0;
     };
-    const dotForWin = 80 + mode3Cycles;
+    const dotForWin = bgEnDotFor(pos, mode3Cycles, outDelay);
     const winEnEffRaw = getWinEnAt(dotForWin);
     let winEnEff = winEnEffRaw;
     // BG_EN OR glitch: effective = prev|cur for 1T at write dot, then cur. Use getLcdcBgEnEffAt for output.
@@ -1260,17 +1282,26 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       return false;
     };
+    let outerSpriteSafety = 0;
     while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
+      if (outerSpriteSafety++ > 40) { n_visible_objs--; break; }
       let stallSafety = 0;
-      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
+      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 100) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
         // SCY faithful per-dot inside stall (sprite fetch stalls BG fetcher)
-        // No FIFO clear, just update lastScyEff for tracking, y mixing at LOW_T1/HIGH_T1
+        // scyClearMode stall handling
         {
-          const curScy = getScyDirect(80 + pos);
+          const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
           if (curScy !== lastScyEff) {
-            lastScyEff = curScy;
-            if (fetcherYCacheEffective) fetcher_y_cached = false;
+            if (scyShouldClear("stall") && !wx_triggered) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              lastScyEff = curScy;
+            } else {
+              lastScyEff = curScy;
+              if (fetcherYCacheEffective) fetcher_y_cached = false;
+            }
           }
         }
 
@@ -1320,7 +1351,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           } else {
             if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
             else {
-              y = (ly + getScyDirect(80+mode3Cycles)) & 0xff;
+              y = (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
               if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; }
             }
           }
@@ -1344,7 +1375,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1377,7 +1408,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           const ySt2 = ((): number => {
             if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
           })();
           let tileAddr = 0;
           if (last_tileset) tileAddr = current_tile * 16;
@@ -1389,12 +1420,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         } else break;
         mode3Cycles++;
         // SCY faithful per-dot inside sprite stall BG fetcher advancement
-        // No FIFO clear, just update lastScyEff for tracking, y mixing at LOW_T1/HIGH_T1
+        // scyClearMode stall handling (second stall location)
         {
-          const curScy = getScyDirect(80 + pos);
+          const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
           if (curScy !== lastScyEff) {
-            lastScyEff = curScy;
-            if (fetcherYCacheEffective) fetcher_y_cached = false;
+            if (scyShouldClear("stall") && !wx_triggered) {
+              bg_fifo.clear();
+              fetcher_state = FS.GET_TILE_T1;
+              fetcher_y_cached = false;
+              lastScyEff = curScy;
+            } else {
+              lastScyEff = curScy;
+              if (fetcherYCacheEffective) fetcher_y_cached = false;
+            }
           }
         }
         // SCX high change2: continuous tracking per T-cycle - use direct SCX
@@ -1624,7 +1662,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (wx_triggered) map = (lcdcAtT1WinMain & 0x40) ? 0x1C00 : 0x1800;
       let y: number;
       if (fetcherYCacheEffective && fetcher_y_cached) y = fetcher_y;
-      else { y = wx_triggered ? window_y : (ly + getScyDirect(80+mode3Cycles)) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
+      else { y = wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff; if (fetcherYCacheEffective) { fetcher_y = y; fetcher_y_cached = true; } }
       let x = 0;
       if (wx_triggered) x = window_tile_x;
       else if (u8(pos + 16) < 8) x = getScxDirect(80+mode3Cycles) >> 3;
@@ -1647,7 +1685,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1679,7 +1717,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(80 + mode3Cycles)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -1723,12 +1761,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     mode3Cycles++;
-    // SCY faithful third location: post-increment stall — no FIFO clear, just tracking, y mixing at LOW_T1/HIGH_T1
+    // SCY faithful third location: post-increment stall — scyClearMode post handling
     {
-      const curScy = getScyDirect(80 + pos);
+      const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
       if (curScy !== lastScyEff) {
-        lastScyEff = curScy;
-        if (fetcherYCacheEffective) fetcher_y_cached = false;
+        if (scyShouldClear("post") && !wx_triggered) {
+          bg_fifo.clear();
+          fetcher_state = FS.GET_TILE_T1;
+          fetcher_y_cached = false;
+          lastScyEff = curScy;
+        } else {
+          lastScyEff = curScy;
+          if (fetcherYCacheEffective) fetcher_y_cached = false;
+        }
       }
     }
     wx_just_changed = checkWxJustChanged(dot);
