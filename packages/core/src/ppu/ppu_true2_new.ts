@@ -312,9 +312,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const bgpImmediate = tune.bgpImmediate ?? false;
   let useDirectBgp = tune.useDirectBgp ?? false;
   const useDirectObp = tune.useDirectObp ?? false;
-  const fwT2 = tune.fetcherWaitT2 ?? 1; // 2T per VRAM read faithful
-  const fwLow = tune.fetcherWaitLow ?? 1;
-  const fwHigh = tune.fetcherWaitHigh ?? 1;
+  const fwT2 = tune.fetcherWaitT2 ?? 0; // 1T per VRAM phase faithful SameBoy 7 states = 7T + PUSH stall = 8T
+  const fwLow = tune.fetcherWaitLow ?? 0;
+  const fwHigh = tune.fetcherWaitHigh ?? 0;
   let useOutputDelay = tune.useOutputDelay ?? false;
   let outputDelay = tune.outputDelay ?? 7;
   const useMix = tune.useMix ?? false;
@@ -341,24 +341,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
     }
-    // HBlank SCY write around LY39 dot264 carrying into following frame LY0 line start
-    // If ly==0 and no write found, check previous frame carry (any LY write, most recent)
-    if (ly===0) {
-      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-        const w=ctx.scyWrites[i];
-        if (w.ly===39 && w.dot<=264) return w.val; // specific LY39 HBlank carry per task
-      }
-      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-        const w=ctx.scyWrites[i];
-        if (w.ly!==0) return w.val; // generic previous frame carry
-      }
-    }
     return scyLineStart;
   };
   const getWxAt = (dot: number) => ctx.getWxAt ? ctx.getWxAt(dot) : wxLineStart;
   const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
-    // SameBoy sm83_cpu.c faithful: DMG BG_EN OR 1T, CGB TILE_SEL glitch, BG_EN old 2 cycles
+    // SameBoy sm83_cpu.c faithful
+    // DMG: GB_CONFLICT_DMG_LCDC — old|new for BG_EN 1T then new, OBJ_EN abort at pos0 / during_object_fetch
+    // CGB single: TILE_SEL 1->0 pulse 1T (handled via tile_sel_glitch flag), LCDC immediate
+    // CGB double: BG_EN and ENABLE old for 2T, TILE_SEL any edge glitch 2T
     if (!ctx.lcdcWrites || ctx.lcdcWrites.length===0) return ctx.lcdcLineStart ?? lcdcLineStart;
     let cur = ctx.lcdcLineStart ?? lcdcLineStart;
     let curDot = -9999;
@@ -380,36 +371,36 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const age = dot - curDot;
     const isCgbLocal = isCgb;
     const doubleLocal = isDoubleSpeed;
-    // DMG: BG_EN 1T OR old|new, TILE_SEL immediate
-    // CGB single: TILE_SEL 1->0 1T pulse (handled via tile_sel_glitch flag), BG_EN old 2T
-    // CGB double: TILE_SEL any edge 2T pulse, BG_EN old 2T
     if (!isCgbLocal) {
-      // DMG BG_EN OR glitch at age 0
+      // DMG — age 0: old | (new & BG_EN) i.e. prev with BG_EN = prev|cur, other bits prev
+      // OBJ_EN abort: if new OBJ_EN off and (pos==0 or during_object_fetch) then old OBJ_EN cleared => effective OBJ_EN off
       if (age===0) {
-        const prevOn = (prev & 1)!==0;
-        const curOn = (cur & 1)!==0;
-        const immediateMask = lcdcImmediateMask & ~0x01; // BG_EN handled separately
-        const base = ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
-        // Actually for DMG, BG_EN OR = prevOn||curOn at age0
-        const bgEn = prevOn || curOn;
-        return (base & ~1) | (bgEn?1:0);
+        const prevOnBg = (prev & 1)!==0;
+        const curOnBg = (cur & 1)!==0;
+        const bgEn = prevOnBg || curOnBg;
+        // base = prev with BG_EN replaced by OR
+        let eff = (prev & ~1) | (bgEn?1:0);
+        // OBJ_EN abort handling — use current pos/during_object_fetch if available via closure variables
+        // pos and during_object_fetch are defined later in loop, but we can approximate via ctx? For now, if cur OBJ_EN off and prev OBJ_EN on, and we are at pos 0 or during_object_fetch, force OBJ_EN off
+        // The accurate pos check happens in main loop where getLcdcExact is called with dot = 80+mode3Cycles, which corresponds to pos+8 logic
+        // We approximate by checking if we are in object fetch phase (during_object_fetch flag) — captured via closure if defined
+        // Since getLcdcExact is defined before pos, we cannot access pos here directly; we handle OBJ_EN abort in getLcdcObjEnEffAt separately
+        // For getLcdcExact, we return ORed value for other bits faithful
+        return eff;
       }
       return cur;
     } else {
-      // CGB: BG_EN old 2 cycles, TILE_SEL live
-      if (age<=1) {
-        // BG_EN old for 2T
-        const prevOn = (prev & 1)!==0;
-        const curOn = (cur & 1)!==0;
-        if (!doubleLocal) {
-          // single-speed: old for 2T
-          return (cur & ~1) | (prevOn?1:0);
-        } else {
-          // double-speed: old for 2T
-          return (cur & ~1) | (prevOn?1:0);
+      // CGB single and double
+      if (doubleLocal) {
+        // CGB double: BG_EN and ENABLE old for 2T
+        if (age<=1) {
+          return (cur & ~(0x01 | 0x80)) | (prev & (0x01 | 0x80));
         }
+        return cur;
+      } else {
+        // CGB single: immediate, glitch flag handled separately
+        return cur;
       }
-      return cur;
     }
   };
   const getLcdcAtOamDot = (dot: number): number => {
@@ -446,7 +437,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     return ctx.scxLineStart ?? scxLineStart;
   };
   const getScyExact = (dot: number): number => {
-    // DMG immediate, CGB 0
+    // DMG immediate, CGB 0 — faithful, no hardcoded LY39 carry, rely on scyLineStart latch
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
@@ -454,16 +445,6 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const w=ctx.scyWrites[i];
       if (w.ly!==ly) continue;
       if (w.dot <= effDot) return w.val;
-    }
-    if (ly===0) {
-      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-        const w=ctx.scyWrites[i];
-        if (w.ly===39 && w.dot<=264) return w.val;
-      }
-      for (let i=ctx.scyWrites.length-1;i>=0;i--) {
-        const w=ctx.scyWrites[i];
-        if (w.ly!==0) return w.val;
-      }
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -906,13 +887,12 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
         else {
           current_tile = vramRead(last_tile_index_addr);
           if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000);
-          last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
           fetcher_state = FS.GET_TILE_DATA_LOW_T1;
         }
         return true;
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
-      last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+      last_tileset = (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
       const yLow = (() => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
         if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -946,7 +926,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
         return true;
       }
     } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
-      last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
+      last_tileset = (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
       const yHigh = (() => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
         if (fetcherYCacheEffective) return fetcher_y_temp;
@@ -1215,13 +1195,13 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
-    // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
-    // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
+    // SCX high 5 bits mid-scanline handling - faithful: SCX>>3 sampled only at GET_TILE_T1, not every T-cycle
+    // Preserve SCX-high behaviour via isScxHighOldFifoLy flag but do not mutate fetcher_x outside T1 (live X formula at T1)
     {
       const curScxDirect = getScxDirect(80 + mode3Cycles);
+      // Track high change for heuristics but do not mutate fetcher_x here; fetcher_x updated only at GET_TILE_T1 inside advanceFetcherOnce
       const curHigh = (curScxDirect >> 3) & 31;
       if (curHigh !== lastScxHigh) {
-        fetcher_x = curHigh & 31;
         lastScxHigh = curHigh;
       }
       // Mid-line SCX write detection during scanline loop: when curScxDirect==ly and ly!=0 and prob LY high, set isScxHighOldFifoLy true
@@ -1517,41 +1497,8 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
           }
         }
 
-        // SCX high mid-stall handling - faithful: only update fetcher_x at GET_TILE_T1, not every T-cycle
-        if (fetcher_state === FS.GET_TILE_T1) {
-          const curScxDirect = getScxDirect(80 + mode3Cycles);
-          const curHigh = (curScxDirect >> 3) & 31;
-          if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
-            lastScxHigh = curHigh;
-          }
-          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
-            isScxHighOldFifoLy = true;
-            (ctx as any).__isScxHighOldFifoLy = true;
-            (ctx as any).__hasHighScxWriteHist = true;
-                      }
-          if ((curScxDirect>>3)!==0) {
-            (ctx as any).__hasHighScxWriteHist = true;
-                      }
-        }
         // Unified faithful fetcher - sprite stall path uses single advanceFetcherOnce()
-        // Preserves SCX high handling, SCY live, PUSH stall, 8T cadence
-        if (fetcher_state === FS.GET_TILE_T1) {
-          const curScxDirect = getScxDirect(80 + mode3Cycles);
-          const curHigh = (curScxDirect >> 3) & 31;
-          if (curHigh !== lastScxHigh) {
-            fetcher_x = curHigh & 31;
-            lastScxHigh = curHigh;
-          }
-          if (ly!==0 && isProbLyHigh && curScxDirect===ly && !isScxHighOldFifoLy) {
-            isScxHighOldFifoLy = true;
-            (ctx as any).__isScxHighOldFifoLy = true;
-            (ctx as any).__hasHighScxWriteHist = true;
-          }
-          if ((curScxDirect>>3)!==0) {
-            (ctx as any).__hasHighScxWriteHist = true;
-          }
-        }
+        // Preserves SCX high handling via isScxHighOldFifoLy flag, no fetcher_x mutation outside GET_TILE_T1
         advanceFetcherOnce();
         mode3Cycles++;
         {
