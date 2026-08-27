@@ -397,7 +397,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     const age = dot - curDot;
     if (age===0) {
-      const immediateMask = lcdcImmediateMask;
+      // FIX: remove BG_EN double-OR — CPU already emits old|BG_EN intermediate as separate write (sm83_cpu.c 219-280)
+      // PPU must NOT synthesize second OR via prev|cur. Sample current LCDC only at output dot, keep sprites drawable.
+      // Minimal faithful: make BG_EN immediate (include 0x01 in immediateMask) while preserving delayed semantics for other bits.
+      const immediateMask = lcdcImmediateMask | 0x01;
       return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
     return cur;
