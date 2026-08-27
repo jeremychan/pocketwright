@@ -1106,7 +1106,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   let safety = 0;
   while (lcd_x < 160) {
-    if (++safety > 8000) break;
+    if (++safety > 16000) break;
     const dotBase = 80 + mode3Cycles;
     const dot = dotBase + outDelay; // fetcher dot
     const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
@@ -1588,7 +1588,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Full fetcher with HIGH_T2->PUSH fallthrough (SameBoy) — for next commit
     const doFetcherStepFull = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
-        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1740,9 +1739,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     };
     void advanceFetcherStateLimited; void advanceFetcherState; void advanceFetcherOneTFull;
     while (n_visible_objs > 0 && (getLcdcObjEnEffAt(80 + mode3Cycles) || isCgb) && objects_x[n_visible_objs - 1] === x_for_object_match) {
-      if (outerSpriteSafety++ > 10) { n_visible_objs--; break; } // 40->10 speed, safe mode3 avoids hang
+      if (outerSpriteSafety++ > 40) { n_visible_objs--; break; }
+      during_object_fetch = true;
       let stallSafety = 0;
-      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) { // 100->20 revert for speed, safe sampleMode 3/4
+      while ((fetcher_state < FS.GET_TILE_DATA_HIGH_T2 || bg_fifo.size_() === 0) && stallSafety++ < 20) {
         if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; break; }
         advanceFetcherOneT();
         if (object_fetch_aborted) {
@@ -1753,6 +1753,37 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           break;
         }
       }
+      if (object_fetch_aborted) {
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        continue;
+      }
+      // SameBoy display.c 1959-1965: mandatory extra fetcher advance +1T (TODO can this be deleted? — keep for faithfulness)
+      if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
+      else {
+        advanceFetcherOneT();
+      }
+      if (object_fetch_aborted) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        continue;
+      }
+      // SameBoy 1967-1978: advance + OAM tile/flags +2T
+      if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
+      else {
+        advanceFetcherOneT();
+        mode3Cycles += 2; // OAM read 2T (tile+flags)
+      }
+      if (object_fetch_aborted) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        continue;
+      }
+
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
@@ -1769,7 +1800,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
       if (isCgb && (objFlags & 0x08)) lineAddr += 0x2000;
       const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
+      // SameBoy 2000-2005: during_object_fetch=false +1T before HIGH
+      during_object_fetch = false;
+      mode3Cycles += 1;
       const high = vramRead((lineAddr + 1) & 0x1fff); mode3Cycles += 1;
+      during_object_fetch = true; // restore for next object at same X (per-object true, matches intent; SameBoy single-true is DMG-equivalent)
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;

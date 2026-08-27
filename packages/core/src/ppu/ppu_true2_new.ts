@@ -1413,7 +1413,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const ySt = ((): number => {
           if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
           if (fetcherYCacheEffective) return fetcher_y_temp;
-          return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), false)) & 0xff;
+          return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(), false)) & 0xff;
         })();
         let tileAddr = 0;
         if (last_tileset) tileAddr = current_tile * 16;
@@ -1446,7 +1446,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const ySt2 = ((): number => {
           if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
           if (fetcherYCacheEffective) return fetcher_y_temp;
-          return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), true)) & 0xff;
+          return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(), true)) & 0xff;
         })();
         let tileAddr = 0;
         if (last_tileset) tileAddr = current_tile * 16;
