@@ -1,13 +1,13 @@
 {
-  "commit": "e1e8acd",
-  "date": "2026-08-27T08:45:00Z",
+  "commit": "9d4c0a7",
+  "date": "2026-08-27T15:41:44.794079Z",
   "focused": {
     "passed": 8,
     "failed": 6,
     "total": 14
   },
   "model": "DMG",
-  "note": "e1e8acd 89/91 faithful 8/14 focused 6 FAIL SCY abb060 TILE_SEL 8860 TILE_SEL_WIN 8846 BG_EN 11e00 BG_MAP 8c11 WIN_MAP 24cb prod true2 unified 80/80",
+  "note": "9d4c0a7 restore cf00fd4 baseline + faithful TILE_SEL 2/4 robust earlyIsTileSel \u2014 8/8 true2New 8/8 prod 144/167 80/80, true2 3671/d75f/36ca/11e0/8c11/24cb vs abb2/b327/bf2f/1e91/496c/1ed1",
   "overall": 0.862,
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
@@ -26,8 +26,16 @@
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
   "totals": {
-    "failed": 23,
     "passed": 144,
+    "failed": 23,
     "total": 167
+  },
+  "true2_hashes": {
+    "m3_scy_change_10f": "367150ca30b750bd",
+    "m3_lcdc_tile_sel_change_10f": "d75f2ff833c58f32",
+    "m3_lcdc_tile_sel_win_change_10f": "36ca40706735ea02",
+    "m3_lcdc_bg_en_change_10f": "11e00e750a1284b0",
+    "m3_lcdc_bg_map_change_10f": "8c1130014edb087e",
+    "m3_lcdc_win_map_change_10f": "24cbead151a73b10"
   }
 }
