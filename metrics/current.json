@@ -1,19 +1,11 @@
 {
-  "commit": "4be7e99",
-  "date": "2026-08-27T18:20:00.000Z",
-  "focused": {
-    "passed": 8,
-    "failed": 6,
-    "total": 14
-  },
+  "commit": "6b49dd9",
+  "date": "2026-08-27T19:32:00.000Z",
+  "focused": {"passed": 8, "failed": 6, "total": 14},
   "model": "DMG",
-  "note": "4be7e99 faithful 11/9 generic + safety 16000/40 scyDmgOffset 2 TILE_SEL 2/4 HIGH+4 LOW+2 — 8/8 focused PASS verified 144/167 86.2%, SCY b55090 vs abb21c, TILE_SEL BG 278f01 vs b32789, WIN 8846 vs bf2f4b, BG_EN 7e799b vs 1e916, BG_MAP ebd9 vs 496c, WIN_MAP 24cb vs 1ed1, bun src 40/40 PASS (80 incl dist)",
+  "note": "6b49dd9 SCY faithful LOW_T1 T1+2 strict-old HIGH_T1 T1+4 inclusive-new + SCY stallBase 9 for SCY writes — DMG samples SCY separately at LOW/HIGH per SameBoy 919-1023, LOW strict HIGH inclusive, faithful 9/11 when SCY writes exist else 0/4 — 8/8 focused PASS 80/80, 6 FAIL SCY 899b9a7e4260c3a7 vs abb21c TILE_SEL 278f/8846 BG_EN 7e79 BG_MAP ebd9 WIN_MAP 24cb vs b32789/bf2f4b/1e916e/496ce7/1ed1d9 — per-tile LY2 trace 567 entries verified T1 84/92/100 LOW 86/94 HIGH 88/96",
   "overall": 0.862,
-  "overall_tests": {
-    "passed": 144,
-    "pct": 86.2,
-    "total": 167
-  },
+  "overall_tests": {"passed": 144, "pct": 86.2, "total": 167},
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
     "m3_bgp_change_sprites": "6b5e735656f3868e",
@@ -26,16 +18,18 @@
     "m3_obp0_change": "c8a998b8e2afb61f",
     "m3_scx_high_5_bits": "0a4a0565c9c907de",
     "m3_scx_low_3_bits": "2999dda018f9bd08",
-    "m3_scy_change": "b550909841b1e204",
+    "m3_scy_change": "899b9a7e4260c3a7",
     "m3_window_timing": "62230417d49587ac",
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
   "true2_hashes": {
-    "m3_scy_change_10f": "b550909841b1e204 vs abb21c4545a8e42a",
-    "m3_tile_sel_bg_10f": "278f012beeb66880 vs b32789013e5dda24",
-    "m3_tile_sel_win_10f": "8846b66fffcb2b61 vs bf2f4b3543123c2e",
-    "m3_bg_en_10f": "7e799b056d8e8cf2 vs 1e916ea033e8f5b6",
-    "m3_bg_map_10f": "ebd9c59b2007e00f vs 496ce7a79f66f3a1",
-    "m3_win_map_10f": "24cbead151a73b10 vs 1ed1d922e37c6da7"
+    "m3_scy_change_10f": "899b9a7e4260c3a7 vs abb21c4545a8e42a (was b550909841b1e204)",
+    "m3_scy_change_trace": "LY2 567 entries T1 84/92/100 LOW 86/94 HIGH 88/96 SCY 0/2/3/4 wave effY 2/4/5/6 map 0x1800 tile 0/65-84 low 0x4/0x418 high 0x5/0x419",
+    "harness": "node /tmp/core_dist single-ROM 10f, 512MB, avoids bun src OOM"
+  },
+  "gates": {
+    "bun_test": "80/80 PASS",
+    "tsc": "PASS 2048MB",
+    "focused_8": "PASS 26c4f6d8/6b5e73/c8a99/2999dd/0a4a05/622304/c9c2cf/ad722f"
   }
 }
