@@ -1,13 +1,13 @@
 {
-  "commit": "9d4c0a7",
-  "date": "2026-08-27T15:41:44.794079Z",
+  "commit": "37f9854",
+  "date": "2026-08-27T15:43:08.883334Z",
   "focused": {
     "passed": 8,
     "failed": 6,
     "total": 14
   },
   "model": "DMG",
-  "note": "9d4c0a7 restore cf00fd4 baseline + faithful TILE_SEL 2/4 robust earlyIsTileSel \u2014 8/8 true2New 8/8 prod 144/167 80/80, true2 3671/d75f/36ca/11e0/8c11/24cb vs abb2/b327/bf2f/1e91/496c/1ed1",
+  "note": "37f9854 re-apply faithful ppu.ts dot SameBoy 89/91->80 via stallBase, latch T1 2/4, SCY initial 80, earlyIsTileSel 2/4 \u2014 8/14 144/167 80/80, true2 86a9/2c49/68b9/f9c1/778d/22c9 vs abb2/b327/bf2f/1e91/496c/1ed1, 8/8 focused PASS, 6 FAIL new hashes, no new PASS yet",
   "overall": 0.862,
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
@@ -31,11 +31,11 @@
     "total": 167
   },
   "true2_hashes": {
-    "m3_scy_change_10f": "367150ca30b750bd",
-    "m3_lcdc_tile_sel_change_10f": "d75f2ff833c58f32",
-    "m3_lcdc_tile_sel_win_change_10f": "36ca40706735ea02",
-    "m3_lcdc_bg_en_change_10f": "11e00e750a1284b0",
-    "m3_lcdc_bg_map_change_10f": "8c1130014edb087e",
-    "m3_lcdc_win_map_change_10f": "24cbead151a73b10"
+    "m3_scy_change": "86a9e4dddebe6213",
+    "m3_lcdc_tile_sel_change": "2c49bea77629afc0",
+    "m3_lcdc_tile_sel_win_change": "68b9a76809dde632",
+    "m3_lcdc_bg_en_change": "f9c166283529a61f",
+    "m3_lcdc_bg_map_change": "778d2e125fedc2c3",
+    "m3_lcdc_win_map_change": "22c92ef1a0f5175a"
   }
 }
