@@ -1351,7 +1351,11 @@ export class PPU {
             }
             if (!this.fastMode) {
               this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+              if (this.ly === 0) {
+                this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly || e.ly === 39);
+              } else {
+                this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+              }
               this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
               this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
               this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
@@ -1483,7 +1487,11 @@ export class PPU {
           }
           if (!this.fastMode) {
             this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+            if (this.ly === 0) {
+              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly || e.ly === 39);
+            } else {
+              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
+            }
             this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
             this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
             this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
