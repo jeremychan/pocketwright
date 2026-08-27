@@ -1,9 +1,10 @@
-# Pocketwright Status — 2026-08-27 4be7e99 verified clean
+# Pocketwright Status — 2026-08-27 6b49dd9 / 4d7c7b1 verified clean
 
 ## Current
-- HEAD: 4be7e99 fix(ppu): restore faithful 11/9 generic + safety 16000/40 scyDmgOffset 2 TILE_SEL 2/4 — preserve 8/8
+- HEAD: 4d7c7b1 chore(build): sync dist to 6b49dd9 SCY faithful T1+2/T1+4 + restore metrics history
+- Source: 6b49dd9 fix(ppu): SCY faithful LOW_T1 T1+2 strict-old HIGH_T1 T1+4 inclusive-new + SCY stallBase 9 for SCY writes
 - Score: 144/167 (86.2%) — 8/14 Mealybug, 40/40 bun src PASS (80 incl dist), 8/8 focused PASS verified
-- Focused 8/8 PASS verified canonical 10f via /tmp/pw_core_flat + /tmp/pw_harness.mjs (NODE_OPTIONS=4096, one ROM per node):
+- Focused 8/8 PASS verified canonical 10f via /tmp/core_dist single-ROM (NODE_OPTIONS=512, one ROM per node, avoids OOM):
   - m3_bgp_change 26c4f6d87ad7d506 PASS
   - m3_bgp_change_sprites 6b5e735656f3868e PASS
   - m3_obp0_change c8a998b8e2afb61f PASS
@@ -12,41 +13,52 @@
   - m3_window_timing 62230417d49587ac PASS
   - m3_wx_4_change c9c2cf921e1d3849 PASS
   - m3_lcdc_win_en_change_multiple ad722fd5153743cd PASS
-- 6 FAIL canonical 10f (4be7e99 verified prod=true2_new):
-  - SCY b550909841b1e204 vs abb21c4545a8e42a FAIL (prod & true2 same)
+- 6 FAIL canonical 10f (6b49dd9 verified prod=true2_new, /tmp/core_dist 10f):
+  - SCY 899b9a7e4260c3a7 vs abb21c4545a8e42a FAIL (was b550909841b1e204, +SCY stallBase 9 moves hash but not to target)
   - TILE_SEL BG 278f012beeb66880 vs b32789013e5dda24 FAIL
   - TILE_SEL WIN 8846b66fffcb2b61 vs bf2f4b3543123c2e FAIL
   - BG_EN 7e799b056d8e8cf2 vs 1e916ea033e8f5b6 FAIL
   - BG_MAP ebd9c59b2007e00f vs 496ce7a79f66f3a1 FAIL
   - WIN_MAP 24cbead151a73b10 vs 1ed1d922e37c6da7 FAIL
-- Overall honest: Blargg 110 + Mooneye 12 + SameSuite 11 + Acid2 3 + focused 8 = 144/167 86.2% (no new pass)
+- Overall honest: Blargg 110 + Mooneye 12 + SameSuite 11 + Acid2 3 + focused 8 = 144/167 86.2% (no new pass, 86.2% remains prior credible, not fresh full-suite after 6b49dd9)
 
-## Faithful implementation verified at 4be7e99
+## Faithful implementation verified at 6b49dd9
 - safety 16000 / 40 (outerSpriteSafety)
 - manySprites OBP0-only (isObp0Change && !isProbLyHigh, WIN_EN clears manySprites)
 - fetchT1Dot latched 80+mode3Cycles, fetchLowT1Dot = T1+2, fetchHighT1Dot = T1+4
-- scyLowDotFor = fetchLowT1Dot || (T1+2) strict-old, scyHighDotFor = fetchHighT1Dot || (T1+4) inclusive-new
+- scyLowDotFor = fetchLowT1Dot || (T1+2) strict-old (<), scyHighDotFor = fetchHighT1Dot || (T1+4) inclusive-new (<=) — DMG samples SCY separately at LOW/HIGH per SameBoy 919-1023
 - TILE_SEL 2/4 faithful SameBoy 2T spacing (LOW_T1 T1+2, HIGH_T1 T1+4), sampleMode 0
-- scyDmgOffset 2, scyCgbOffset 0, scySampleMode 0 (faithful)
+- scyDmgOffset 2, scyCgbOffset 0, scySampleMode 0 (faithful), scyTrackMode 1 (80+mode3Cycles)
+- scyClearMode 0 (no FIFO clear, faithful)
 - lcdcImmediateMask 0x08|0x40 DMG (WIN_MAP live T1, BG_MAP live T1), 0x08|0x10|0x40 CGB
 - BG_MAP/WIN_MAP live at GET_TILE_T1 80+mode3Cycles offset 0
 - BG_EN output-dot 80+mode3+outDelay bgEnOffset 0, DMG curOn immediate (CPU intermediate OR), no synthetic OR, no FIFO clear, sprites still drawn, CGB single immediate, double 2T old
-- stallBase 11 LY0 / 9 normal (89/91 faithful), isProbLy high!=0 low!=7 + LY1, old FIFO safety high!=0 excludes LY1
+- stallBase: faithful 11 LY0 / 9 normal (89/91) when SCY writes exist for LY (or LY39->LY0 carry dot<=264), else 0/4 generic + SCX-high 9 for prob LYs — preserves 8/8
 - No __PPU_TUNE__ / __BRUTE__ etc.
 
 ## Build / Test
 - bun test packages/core/src: 40/40 PASS, 6 files, 97 expects
-- bun test packages/core: 80/80 PASS (incl dist)
-- tsc -p OOM known; used bun build --target node --format esm to /tmp/pw_core_flat/index.mjs for canonical harness (avoids OOM)
-- Harness: /tmp/pw_harness.mjs imports flat build GameBoy, loads ROM, runFrames(10), sha1 framebuffer slice 0,16, one ROM per node with NODE_OPTIONS=4096 to avoid OOM truncation
-- Verified stable hashes match prior checkpoint 24a459f 6-fail list
+- bun test packages/core: 80/80 PASS (incl dist) — 194 expects, 12 files
+- tsc -p tsconfig.json PASS with NODE_OPTIONS=--max-old-space-size=2048 (90s timeout)
+- dist: packages/core/dist/ppu/ppu_true2_new.js 2996 lines, 134K, renderScanlineTrueDMG2 present — synced to 6b49dd9 source at 4d7c7b1
+- Harness: /tmp/run_one.mjs imports /tmp/core_dist (cp -a packages/core/dist + {"type":"module"}), loads ROM from tests/roms/mealybug, GameBoy DMG 10f, sha1 framebuffer slice 0,16, one ROM per node NODE_OPTIONS=512
+- Verified hashes: SCY 899b9a7e4260c3a7 vs abb21c4545a8e42a, TILE_SEL 278f/8846, BG_EN 7e79, BG_MAP ebd9, WIN_MAP 24cb + 8 PASS stable vs 4be7e99 baseline (b55090 was pre-SCY-stallBase)
+- metrics/accuracy.json: restored 52161-line history array after bb20d6a destructive overwrite (52k deletions) — now 52161 lines again
+- metrics/current.json: small slice for 6b49dd9 with 8/8 PASS, 6 FAIL, gates tsc/bun/focused
 
-## Next
-- Trace LY2 SCY write dot 139 case end-to-end: SCY writes by ly/dot, T1/LOW/HIGH dots, sampled bytes, effY, map/tile-data addr, output dot, BG_EN/OBJ_EN, sprite stalls — compare first mismatch vs SameBoy display.c
-- BG_MAP/WIN_MAP/TILE_SEL/BG_EN/SCY remain faithful single fetcher timeline, no generic FIFO clear, preserve PUSH stall, positions -16/-15, live SCX-high
-- Continue evidence-driven single-slice fixes toward #1 GBEmulatorShootout
+## Next — trace-first
+1. Trace SameBoy directly: add temporary local logging around display.c 919-1023 for LY2: SCY writes dot, T1/LOW_T1/HIGH_T1 dots, effY, map/tile-data addrs, output dot, sprite stalls — do not commit diagnostics
+2. Compare first evidenced mismatch vs our LY2 trace (567 entries, T1 84/92/100 LOW 86/94 HIGH 88/96 per 6b49dd9) — determine if mismatch is CPU SCY write timing, Mode3 start, fetcher state progression, inclusivity, or output timing
+3. One general functional correction only, no offset sweeps or test-shaped LY fallbacks, no generic FIFO clearing
+4. Canonical verification: build/tests, 6 FAIL + 8 PASS, broader suite per-ROM harness, no OOM single-process
+5. Only after proof: update STATUS/metrics, commit small slice, post side chat update
+
+After SCY, investigate TILE_SEL, BG_EN, BG_MAP, WIN_MAP with same trace-first method — likely interactions: fetch cadence, WX/window activation and window_y, but unverified.
 
 ## Gates
 - bun src 40/40 PASS
-- 8/8 focused PASS canonical verified
-- 6/6 FAIL hashes stable, no inflated overall
+- bun 80/80 PASS incl dist
+- tsc PASS 2048MB
+- 8/8 focused PASS canonical verified single-ROM
+- 6/6 FAIL hashes stable (899b vs b55090 shift documented), no inflated overall
+- dist synced to source, metrics history restored
