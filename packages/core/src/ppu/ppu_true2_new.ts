@@ -853,7 +853,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyDirect(80); // initial at dot 80 to catch early writes 80-83 faithful SameBoy early SCY before mode3 89/91
+  let lastScyEff = getScyDirect(80 + stallBase); // faithful 89/91 catch writes 81-88 that affect first tile T1
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
