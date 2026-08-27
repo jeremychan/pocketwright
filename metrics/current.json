@@ -1,13 +1,13 @@
 {
-  "commit": "a623f4a",
-  "date": "2026-08-27T07:28:00.000000Z",
+  "commit": "e1e8acd",
+  "date": "2026-08-27T08:45:00Z",
   "focused": {
-    "failed": 6,
     "passed": 8,
+    "failed": 6,
     "total": 14
   },
   "model": "DMG",
-  "note": "a623f4a faithful SameBoy 89/91 cycles_for_line object fetch 2T extra BG 6 FAIL stable unified 8/8 PASS 80/80",
+  "note": "e1e8acd 89/91 faithful 8/14 focused 6 FAIL SCY abb060 TILE_SEL 8860 TILE_SEL_WIN 8846 BG_EN 11e00 BG_MAP 8c11 WIN_MAP 24cb prod true2 unified 80/80",
   "overall": 0.862,
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",

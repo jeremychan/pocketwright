@@ -1,8 +1,8 @@
-# Pocketwright Status — 144/167 86.2% @f6d07aa — 8/14 focused PASS
+# Pocketwright Status — 144/167 86.2% @e1e8acd — 8/14 focused PASS
 
 ## Current Commit
 
-- HEAD: f6d07aa `fix(ppu): BG_EN DMG CPU intermediate no double OR, CGB double 2T old enable` @2026-08-27
+- HEAD: e1e8acd `chore(metrics): update to a623f4a faithful 89/91` @2026-08-27
 - Previous: cacc4ea `feat(ppu): add per-tile LY2 trace`, 7691c34 faithful SCY/BG_EN/TILE_SEL sync
 - Overall: 144/167 86.2% (Blargg 110/110, Mooneye 12/12, SameSuite 11/11, Acid2 3/3, Mealybug 8/14 focused, 10/31 DMG extended)
 - Focused canonical passes (8/14):
