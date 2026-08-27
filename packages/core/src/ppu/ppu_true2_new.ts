@@ -250,12 +250,36 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const isCgbDPlus = (ctx as any).cgbModel === "D" || (ctx as any).cgbModel === "E" || (ctx.model === "CGB"); // assume all CGB are D+ if cgbModel not plumbed (task: CGB-D+ caches Y)
   const isCgbD = (ctx as any).cgbModel === "D" || (ctx.model === "CGB"); // assume D if CGB for glitch handling
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
-  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? (isCgbD && !isDoubleSpeed); // CGB-D only single-speed 1->0 pulse 1T per task
+  var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbD; // CGB-D any speed: single 1->0 1T, double either 2T, DMG never per task
   const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 0; // universal 0 faithful, per-LY 0/4 was brute-force, task says no offset brute force
   const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 0;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   let tileSelGlitchTimer = 0;
   let prevTileSelEff = (lcdcLineStart & 0x10) !== 0;
+  // Exact per-dot TILE_SEL glitch helper per task: CGB-D single 1->0 age0=1T, CGB double any age0/1=2T, DMG false
+  const isTileSelGlitchAtDot = (dot: number): boolean => {
+    if (!isCgbD) return false; // DMG never
+    const writes = (ctx.lcdcWrites||[]).filter((w:any)=>w.ly===ly).sort((a:any,b:any)=>a.dot-b.dot);
+    if (!isDoubleSpeed) {
+      for (let i=0;i<writes.length;i++) {
+        const w=writes[i];
+        if (w.dot===dot-1) {
+          const prev = i>0 ? writes[i-1].val : lcdcLineStart;
+          if ((prev & 0x10) && !(w.val & 0x10)) return true;
+        }
+      }
+      return false;
+    } else {
+      for (let i=0;i<writes.length;i++) {
+        const w=writes[i];
+        if (w.dot===dot+1 || w.dot===dot+2) {
+          const prev = i>0 ? writes[i-1].val : lcdcLineStart;
+          if ((prev & 0x10) !== (w.val & 0x10)) return true;
+        }
+      }
+      return false;
+    }
+  };
   const bgMapSampleMode = (tune as any).bgMapSampleMode ?? 0;
   const winMapSampleMode = (tune as any).winMapSampleMode ?? 0;
   const bgMapOffset = (tune as any).bgMapOffset ?? 0;
@@ -277,17 +301,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
   const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles faithful
+  const scyCompareMode = (tune as any).scyCompareMode ?? 0; // 0=strict < per 4d81196 faithful DMG, 1=inclusive <=; CGB always strict <
   // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
   // CGB-D+ caches Y at GET_TILE_T1 only (fetcher_y), so no mixing.
   // DMG live at LOW_T1/HIGH_T1 allows old/new byte mix if SCY write lands between T1s.
-  // Tile data fetch is LOW_T1 (2T) LOW_T2 (1T) HIGH_T1 (2T) HIGH_T2 (1T) — spacing 3T between LOW_T1 and HIGH_T1.
-  // Use tileSelLowDotFor/highDotFor offsets: lowDot = 80+mode3Cycles, highDot = lowDot+3
+  // Fetcher cadence 8T: T1(0) T2(1) LOW_T1(2) LOW_T2(3) HIGH_T1(4) HIGH_T2(5) PUSH(6,7)
+  // curMode3 already equals T1+2 at LOW_T1 and T1+4 at HIGH_T1, so dot = 80+curMode3 is faithful.
   const getScyForRow = (isHigh: boolean, curMode3: number, pos: number = 0): number => {
     if (wx_triggered) return window_y;
-    // Faithful SameBoy: LOW_T1 at 80+mode3Cycles, HIGH_T1 3T later (LOW_T1 2T + LOW_T2 1T)
-    const lowDot = tileSelLowDotFor(pos, curMode3);
-    const highDot = tileSelHighDotFor(pos, curMode3) + 3; // 3T between LOW_T1 and HIGH_T1 per task
-    const dot = isHigh ? highDot : lowDot;
+    const dot = 80 + curMode3;
     return (ly + getScyDirect(dot)) & 0xff;
   };
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
@@ -315,11 +337,11 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     return base + (winMapOffset ?? 0);
   };
   const tileSelLowDotFor = (pos: number, mode3Cycles: number) => {
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles+2);
     return base + (tileSelLowOffset ?? 0);
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles+4);
     return base + (tileSelHighOffset ?? 0);
   };
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -465,7 +487,10 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
-    // DMG immediate per 4d81196 strict <, not <=, CGB 0 — faithful
+    // DMG: scyCompareMode 1 = inclusive <=, 0 = strict < per 4d81196 faithful. CGB always strict <.
+    // Task deep dive: trace writes dot 80->0 88->1 96->2 104->3 112->4 120->3 128->2 136->1 144->0 8T cadence
+    // LOW_T1/HIGH_T1 2T apart +3T LOW to HIGH. With strict <, LOW at dot+2 misses write at same dot, causing scy stuck 0.
+    // Try inclusive <= for DMG (scyCompareMode 1) while keeping CGB strict <.
     // HBlank carry LY39->LY0 dot264 persisted via scyLineStart latch (PPU already does dot<=264 filtering)
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
@@ -474,10 +499,15 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
         const w=ctx.scyWrites[i];
         if (w.ly===ly) {
-          if (w.dot < effDot) { ret = w.val; break; }
+          // scyCompareMode 1 = inclusive <= for DMG, 0 = strict <; CGB always strict <
+          const useInclusive = !isCgbLocal && scyCompareMode === 1;
+          if (useInclusive) { if (w.dot <= effDot) { ret = w.val; break; } }
+          else { if (w.dot < effDot) { ret = w.val; break; } }
         } else if (ly===0 && w.ly===39 && w.dot <= 264) {
           // LY39 HBlank writes affect LY0
-          if (w.dot < effDot + 456) { ret = w.val; break; }
+          const useInclusiveH = !isCgbLocal && scyCompareMode === 1;
+          if (useInclusiveH) { if (w.dot <= effDot + 456) { ret = w.val; break; } }
+          else { if (w.dot < effDot + 456) { ret = w.val; break; } }
         }
       }
     }
@@ -1227,8 +1257,9 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     const scyEff = getScyAt(dot);
 
     // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
-    // CGB-D only single-speed 1->0 pulse 1T per task, live LOW_T1/HIGH_T1, glitch data at LOW_T2/HIGH_T2
-    // DMG never (tileSelGlitchEnable false for DMG as isCgbD && !double)
+    // CGB-D single-speed: only 1->0, pulse 1T
+    // CGB double-speed: any transition, pulse 2T
+    // DMG: never
     let tileSelGlitchActive = false;
     if (tileSelGlitchEnable) {
       // Consume existing timer at start of T-cycle (pulse active this cycle)
@@ -1240,14 +1271,19 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       const prev = prevTileSelEff;
       const cur = tileSelEff;
       if (prev !== cur) {
-        // CGB-D only single-speed 1->0 pulse 1T
-        if (prev && !cur) tileSelGlitchTimer = 1;
+        if (!isDoubleSpeed) {
+          // CGB-D single-speed 1->0 only, 1T
+          if (prev && !cur) tileSelGlitchTimer = 1;
+        } else {
+          // CGB double-speed any transition, 2T
+          tileSelGlitchTimer = 2;
+        }
       }
       prevTileSelEff = cur;
       // Exact per-T state: tile_sel_glitch true iff pulse active this cycle, false otherwise
       tile_sel_glitch = tileSelGlitchActive;
     } else {
-      // DMG or CGB double-speed: no glitch, ensure cleared
+      // DMG: no glitch, ensure cleared
       tile_sel_glitch = false;
       tileSelGlitchTimer = 0;
       // Keep prevTileSelEff updated for live sampling continuity even when glitch disabled
@@ -1495,11 +1531,13 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
             if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; }
             else {
               let use_glitched = false;
-              if (tile_sel_glitch) {
+              const glitchDotLow = 80 + mode3Cycles + 3; // LOW_T2 approx 3T after T1
+              const glitchActiveLow = tile_sel_glitch || isTileSelGlitchAtDot(glitchDotLow);
+              if (glitchActiveLow) {
                 const su = { v: true }, cd = { v: false };
                 const g = dataForTileSelGlitch(su, cd);
                 if (su.v) { current_tile_data[0] = g; use_glitched = true; }
-                if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr);
+                if (last_tileset && glitchActiveLow) data_for_sel_glitch = vramRead(last_tile_data_addr);
                 else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000);
               }
               if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr);
@@ -1829,11 +1867,13 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
         if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; }
         else {
           let use_glitched = false;
-          if (tile_sel_glitch) {
+          const glitchDotLowMain = 80 + mode3Cycles + 3;
+          const glitchActiveLowMain = tile_sel_glitch || isTileSelGlitchAtDot(glitchDotLowMain);
+          if (glitchActiveLowMain) {
             const su = { v: true }, cd = { v: false };
             const g = dataForTileSelGlitch(su, cd);
             if (su.v) { current_tile_data[0] = g; use_glitched = true; }
-            if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr);
+            if (last_tileset && glitchActiveLowMain) data_for_sel_glitch = vramRead(last_tile_data_addr);
             else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000);
           }
           if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr);
@@ -1867,14 +1907,16 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
         else {
           let use_glitched = false;
           let cgb_d_tmp = false;
-          if (tile_sel_glitch) {
+          const glitchDotHighMain = 80 + mode3Cycles + 5;
+          const glitchActiveHighMain = tile_sel_glitch || isTileSelGlitchAtDot(glitchDotHighMain);
+          if (glitchActiveHighMain) {
             const su = { v: true }, cd = { v: false };
             const g = dataForTileSelGlitch(su, cd);
             if (su.v) { current_tile_data[1] = g; use_glitched = true; }
             if (cd.v) { last_tile_data_addr--; cgb_d_tmp = true; }
           }
           if (!use_glitched) data_for_sel_glitch = current_tile_data[1] = vramRead(last_tile_data_addr);
-          if (last_tileset && tile_sel_glitch) {
+          if (last_tileset && glitchActiveHighMain) {
             data_for_sel_glitch = vramRead(last_tile_data_addr);
           } else if (cgb_d_tmp) {
             // SameBoy bug: uses tile_sel_glitch as address, we use correct addr for DMG but replicate bug for CGB-D? Use correct for now
