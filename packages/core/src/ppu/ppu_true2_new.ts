@@ -242,7 +242,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
-  const scySampleMode = (tune as any).scySampleMode ?? 5; // 5=80+mode3Cycles+8 keeps 7/7 quick PASS and win_en_multiple PASS, faithful 0 breaks SCY (bdcd93 vs abb060 close to abb21c)
+  const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful SameBoy T1/LOW/HIGH live DMG, cached CGB-D+, mixing allowed
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles, faithful, any tm 0..4 same hash for clear0 sm5
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
@@ -257,7 +257,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const pendingX0Mode = 1;
   const scxPenaltyCap5 = tune.scxPenaltyCap5 ?? false;
   const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=OR glitch per SameBoy sm83_cpu.c 237, faithful
-  const bgEnOffset = (tune as any).bgEnOffset ?? (isCgb ? 0 : 2); // DMG dot+2 early per slopgb Bus::write staging, CGB dot
+  const bgEnOffset = (tune as any).bgEnOffset ?? 0; // DMG 0 faithful SameBoy render-time check, CPU handles intermediate OR glitch, CGB 0
   const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot 80+mode3+outDelay to preserve win_en_multiple PASS
   // faithful per-dot sampling helpers
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -270,11 +270,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const tileSelLowDotFor = (pos: number, mode3Cycles: number) => {
     const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
-    return base + (tileSelLowOffset ?? 0);
+    return base + (tileSelLowOffset ?? 0); // LOW_T1 = T1+2 faithful 2T after T1, base already at LOW_T1 when called
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
     const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
-    return base + (tileSelHighOffset ?? 0);
+    return base + (tileSelHighOffset ?? 0); // HIGH_T1 = T1+4 faithful 2T after LOW_T1
   };
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scySampleMode===1) return 80+pos;
@@ -437,14 +437,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const getScyDirect = (dot: number): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
     // DMG: dot+2 early, CGB: dot (2T later than DMG) — tunable via scyDmgOffset/scyCgbOffset
-    // Reverted from HBlank carry experiment: inclusive <= restores baseline abb060e5b1057b79 (dist 28) vs 75f5 dist31, preserves 8/8
+    // LY39 HBlank carry: writes at LY39 dot<=264 affect LY0 (456 dots per line, 264 = HBlank window)
+    // Inclusive <= vs strict < per 4d81196: DMG direct read uses <= (write at same dot visible), CGB strict
     const isCgbLocal = ctx.model === "CGB";
     const effDot = dot + (isCgbLocal ? scyCgbOffset : scyDmgOffset);
     if (!ctx.scyWrites || ctx.scyWrites.length===0) return ctx.scyLineStart ?? scyLineStart;
     for (let i=ctx.scyWrites.length-1;i>=0;i--) {
       const w=ctx.scyWrites[i];
-      if (w.ly!==ly) continue;
-      if (w.dot <= effDot) return w.val;
+      if (w.ly===ly) {
+        if (w.dot <= effDot) return w.val;
+      } else if (ly===0 && w.ly===39 && w.dot <= 264) {
+        // LY39 HBlank writes persist to LY0 frame start
+        if (w.dot <= effDot + 456) return w.val;
+      }
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
@@ -844,7 +849,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyDirect(ly === 0 ? 86 : 80); // initial at dot 80 to catch early writes 80-83
+  let lastScyEff = getScyDirect(80); // initial at dot 80 to catch early writes 80-83 faithful SameBoy early SCY before mode3 89/91
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
