@@ -269,12 +269,24 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return base + (winMapOffset ?? 0);
   };
   const tileSelLowDotFor = (pos: number, mode3Cycles: number) => {
+    // Faithful SameBoy: LOW_T1 = T1+2 (2T after GET_TILE_T1), HIGH_T1 = T1+4
+    if (tileSelSampleMode===0) return 80+mode3Cycles+2 + (tileSelLowOffset ?? 0);
     const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
     return base + (tileSelLowOffset ?? 0);
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
+    if (tileSelSampleMode===0) return 80+mode3Cycles+4 + (tileSelHighOffset ?? 0);
     const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
     return base + (tileSelHighOffset ?? 0);
+  };
+  const scyLowDotFor = (pos: number, mode3Cycles: number) => {
+    // SameBoy 89/91: T1 = 80+mode3Cycles, LOW_T1 = T1+2, HIGH_T1 = T1+4, 2T spacing
+    const base = (scySampleMode===1 ? 80+pos : scySampleMode===5 ? 80+mode3Cycles+8 : 80+mode3Cycles);
+    return base + 2;
+  };
+  const scyHighDotFor = (pos: number, mode3Cycles: number) => {
+    const base = (scySampleMode===1 ? 80+pos : scySampleMode===5 ? 80+mode3Cycles+8 : 80+mode3Cycles);
+    return base + 4;
   };
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scySampleMode===1) return 80+pos;
@@ -1576,6 +1588,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Full fetcher with HIGH_T2->PUSH fallthrough (SameBoy) — for next commit
     const doFetcherStepFull = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
+        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
