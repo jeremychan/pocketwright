@@ -1,7 +1,8 @@
 import { createFramebuffer, FB_W, FB_H } from "./framebuffer.js";
 import { renderScanlineTrueDMG } from "./ppu_true.js";
 import { renderScanlineTrueDMG2 } from "./ppu_true2.js";
-import { renderScanlineTrueDMG2New } from "./ppu_true2_new.js";
+import { renderScanlineTrueDMG2 as renderScanlineTrueDMGNew } from "./ppu_true2_new.js";
+// import { renderScanlineTrueDMG2 as renderScanlineTrueDMG6 } from "./ppu_true6.js"; // disabled to avoid duplicate parse errors during brute
 
 type PpuMode = 0 | 1 | 2 | 3;
 
@@ -32,8 +33,6 @@ interface PpuIrqSink {
 export class PPU {
   private fb = createFramebuffer();
   private model: string;
-  public cgbDoubleSpeed = false; // set by GameBoy bus.isDoubleSpeed()
-  public cgbModel: string | null = null; // CGB model variant for D/E handling
 
   // regs — stored as named fields for clarity but mirrored in regs array for serialize
   private lcdc = 0x91;
@@ -805,9 +804,6 @@ export class PPU {
           // Preserve statLine/prevStatLine across off for edge detection on on.
           const keepStatLine = this.statLine;
           const keepPrev = this.prevStatLine;
-          // Preserve LY39 HBlank SCY for LY0 carry if disabling mid-frame at LY39 dot<=264
-          const wasLy39 = this.ly === 39;
-          const ly39ScyAtOff = wasLy39 ? this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264) : [];
           // LY=0, mode=0, reset timing per Pan Docs quirk
           this.ly = 0;
           this.cyclesInLine = 0;
@@ -837,10 +833,6 @@ export class PPU {
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
-          if (ly39ScyAtOff.length > 0) {
-            this.scyWrites = ly39ScyAtOff.slice(-32);
-          }
-          this.latchLineStart();
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
@@ -896,9 +888,6 @@ export class PPU {
       }
       case 0xff42: {
         this.scy = v; this.regs[2] = v;
-        if ((this as any).ppuTune?.debugTrace) {
-          ((this as any)._debugScyPushes = (this as any)._debugScyPushes || []).push({ly:this.ly, dot:this.cyclesInLine, val:v, lcdOn:this.isLcdOn(), stack: (new Error().stack||'').slice(0,200)});
-        }
         if (this.isLcdOn() && this.ly < 144) {
           this.scyWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.scyWrites.length > 32) this.scyWrites.shift();
@@ -1325,10 +1314,7 @@ export class PPU {
             this.firstLineAfterEnable = false;
             this.secondLineAfterEnable = false;
             this.thirdLineAfterEnable = false;
-            const ly39Scy = this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264);
             this.clearMidScanlineHistory();
-            this.scyWrites = ly39Scy.slice(-32);
-            this.latchLineStart();
             this.mode = 2 as PpuMode;
             this.statMode = 2;
             this.modeForIrq = 2;
@@ -1365,7 +1351,7 @@ export class PPU {
             }
             if (!this.fastMode) {
               this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly || (e.ly===39 && e.dot<=264 && (this.ly===0 || this.ly>=40)));
+              this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
               this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
               this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
               this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
@@ -1459,13 +1445,7 @@ export class PPU {
           this.firstLineAfterEnable = false;
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
-          // Preserve LY39 HBlank SCY writes dot<=264 for LY0 inheritance (Mealybug m3_scy_change)
-          const ly39Scy = this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264);
           this.clearMidScanlineHistory();
-          // Restore LY39 HBlank SCY for LY0
-          this.scyWrites = ly39Scy.slice(-32);
-          // Latch line start for LY0 — SCY should be current register (last value from prev frame)
-          this.latchLineStart();
           this.mode = 2 as PpuMode;
           this.statMode = 2;
           this.modeForIrq = 2;
@@ -1503,7 +1483,7 @@ export class PPU {
           }
           if (!this.fastMode) {
             this.scxWrites = this.scxWrites.filter(e => e.ly === this.ly);
-            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly || (e.ly===39 && e.dot<=264 && (this.ly===0 || this.ly>=40)));
+            this.scyWrites = this.scyWrites.filter(e => e.ly === this.ly);
             this.bgpWrites = this.bgpWrites.filter(e => e.ly === this.ly);
             this.obp0Writes = this.obp0Writes.filter(e => e.ly === this.ly);
             this.obp1Writes = this.obp1Writes.filter(e => e.ly === this.ly);
@@ -1788,12 +1768,8 @@ export class PPU {
     let v = this.scyLineStart;
     for (let i = this.scyWrites.length - 1; i >= 0; i--) {
       const e = this.scyWrites[i];
-      if (e.ly === this.ly) {
-        if (e.dot <= dot + 2) return e.val;
-      } else if (this.ly === 0 && e.ly === 39 && e.dot <= 264) {
-        // HBlank LY39->LY0 carry: SCY writes in LY39 HBlank affect LY0 early dots
-        if (e.dot <= dot + 2 + 456) return e.val; // 456 dots per line, HBlank writes visible from start of LY0
-      }
+      if (e.ly !== this.ly) continue;
+      if (e.dot <= dot + 2) return e.val;
     }
     return v;
   }
@@ -1901,21 +1877,22 @@ export class PPU {
     // True FIFO now default for DMG (Top-1 push: WIN 77 vs 189, BGP 179 vs 4679)
     // Faithful anti-cheat: no globalThis.__PPU_TUNE__ — use instance ppuTune only
     const __ppuTuneTop: any = (this as any).ppuTune ?? {} as any;
-    const useTrue2New = (__ppuTuneTop as any).useTrue2New ?? false;
-    if (useTrue2New) {
-      try {
-        renderScanlineTrueDMG2New(ly, this as any);
-        return;
-      } catch (e) {
-        console.warn("true2_new FIFO failed, fallback", e);
-      }
-    }
     const useTrue6Default = false;
     const useTrue6 = (__ppuTuneTop as any).useTrue6 ?? false;
     if (useTrue6) {
       // disabled
     }
-    const useTrue2Default = true; // faithful SameBoy + coffee-gb OUTPUT_DELAY 7
+    const useTrue2NewDefault = true;
+    const useTrue2New = (__ppuTuneTop as any).useTrue2New ?? useTrue2NewDefault;
+    if (useTrue2New) {
+      try {
+        renderScanlineTrueDMGNew(ly, this as any);
+        return;
+      } catch (e) {
+        console.warn("true2_new FIFO failed, fallback", e);
+      }
+    }
+    const useTrue2Default = false;
     const useTrue2 = (__ppuTuneTop as any).useTrue2 ?? (__ppuTuneTop as any).useTrueFIFO2 ?? useTrue2Default;
     if (useTrue2) {
       try {
