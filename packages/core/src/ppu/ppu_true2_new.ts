@@ -1675,7 +1675,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       const ok = doFetcherStepFull();
       if (!ok) return false;
-      mode3Cycles++;
       {
         const curScy = getScyDirect(scyTrackDotFor(pos, mode3Cycles, outDelay));
         if (curScy !== lastScyEff) {
@@ -1734,7 +1733,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       // Missing these two extra BG fetcher advances shifts BG_MAP/TILE_SEL/SCY sampling by 2T during sprite-heavy lines (19 sprites)
       // causing 16px/8px error consistent with BG_MAP/WIN_MAP failures.
       if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
-      else { advanceFetcherOneTFull(); }
+      else { advanceFetcherOneT(); }
       if (object_fetch_aborted) {
         const abortX = x_for_object_match;
         while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
@@ -1743,7 +1742,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         break;
       }
       if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
-      else { advanceFetcherOneTFull(); }
+      else { advanceFetcherOneT(); }
       if (object_fetch_aborted) {
         const abortX = x_for_object_match;
         while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
