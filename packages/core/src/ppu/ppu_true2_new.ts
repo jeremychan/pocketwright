@@ -133,7 +133,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
-  let stallBase = tune.stallBase ?? 4;
+  // Faithful SameBoy: cycles_for_line at mode3 start = 89 for normal LY2 (80+4+3+2), 91 for LY0 (80-4+2+8+2+3)
+  // => stallBase 9 for normal, 11 for LY0 to get dotBase 80+mode3Cycles = 89/91
+  let stallBase = tune.stallBase ?? (ly===0?11:9);
   // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
   // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
   // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
@@ -1198,13 +1200,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const scyEff = getScyAt(dot);
 
     // Faithful TILE_SEL glitch: per-dot transition detection, no window exclusion, no fetcher reset
-    // CGB single-speed: 1->0 only, one-cycle pulse. CGB double-speed: any transition, two-cycle interval.
-    // DMG never (tileSelGlitchEnable false for DMG as isCgbD)
+    // CGB-D only: single 1->0 pulse 1T, double any 2T per SameBoy 172-201, DMG never
+    // prevTileSelEff live even when disabled (faithful)
     let tileSelGlitchActive = false;
-    if (tileSelGlitchEnable) {
+    {
       const prev = prevTileSelEff;
       const cur = tileSelEff;
-      if (prev !== cur) {
+      if (tileSelGlitchEnable && prev !== cur) {
         if (isDoubleSpeed) {
           // any transition, two-cycle pulse
           tileSelGlitchTimer = 2;
@@ -1213,8 +1215,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           if (prev && !cur) tileSelGlitchTimer = 1;
         }
       }
+      // Live update even when disabled
       prevTileSelEff = cur;
-      if (tileSelGlitchTimer > 0) {
+      if (tileSelGlitchEnable && tileSelGlitchTimer > 0) {
         tileSelGlitchActive = true;
         tileSelGlitchTimer--;
         // Do not reset fetcher, do not clear tile_sel_glitch flag here — keep pulse semantics
@@ -1704,6 +1707,35 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           during_object_fetch = false;
           break;
         }
+      }
+      if (object_fetch_aborted) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        break;
+      }
+      // SameBoy object fetch: advance BG fetcher until HIGH_T2/nonempty FIFO, then one extra fetcher advance +1T,
+      // then another fetcher advance before 2T OAM metadata (Y, flags), then 2T low data and 1T high data.
+      // Missing these two extra BG fetcher advances shifts BG_MAP/TILE_SEL/SCY sampling by 2T during sprite-heavy lines (19 sprites)
+      // causing 16px/8px error consistent with BG_MAP/WIN_MAP failures.
+      if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
+      else { advanceFetcherOneT(); }
+      if (object_fetch_aborted) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        break;
+      }
+      if (checkObjEnAbort(80 + mode3Cycles)) { object_fetch_aborted = true; }
+      else { advanceFetcherOneT(); }
+      if (object_fetch_aborted) {
+        const abortX = x_for_object_match;
+        while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
+        object_fetch_aborted = false;
+        during_object_fetch = false;
+        break;
       }
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
