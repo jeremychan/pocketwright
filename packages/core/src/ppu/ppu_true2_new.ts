@@ -220,8 +220,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbD; // faithful CGB-D single-speed 1->0 pulse 1T, double any 2T per SameBoy sm83_cpu.c 272-296, enable CGB-D both speeds
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 2; // faithful per task LOW_T1 = 80+mode3Cycles+2, HIGH = +5, 3T spacing LOW->HIGH
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 5;
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 2; // faithful SameBoy GET_TILE 89 LOW 91 HIGH 93 — 2T spacing
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 4; // faithful SameBoy HIGH = T1+4 (2T after LOW), not +5 per display.c 919/969/1019
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   let tileSelGlitchTimer = 0;
   let prevTileSelEff = (lcdcLineStart & 0x10) !== 0;
