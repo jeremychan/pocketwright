@@ -1,1 +1,30 @@
-{"commit":"cacc4ea","date":"2026-08-27T00:42:00.000000Z","focused":{"failed":6,"passed":8,"total":14},"model":"DMG","note":"cacc4ea + faithful SCY/BG_EN/TILE_SEL timing sync true2_new prod, BG_EN DMG CPU intermediate preserved PPU no double OR (fix), TILE_SEL +2/+5 faithful LOW/HIGH 3T apart, SCY <= inclusive LY39->LY0 dot264, BG_MAP/WIN_MAP T1 live no Y inv, 8/8 focused PASS preserved, 80/80 bun, 6 FAIL SCY TILE_SEL BG_EN BG_MAP WIN_MAP","overall":0.862,"prod_hashes":{"m3_bgp_change":"26c4f6d87ad7d506","m3_bgp_change_sprites":"6b5e735656f3868e","m3_lcdc_bg_en_change":"11e00e750a1284b0","m3_lcdc_bg_map_change":"8c1130014edb087e","m3_lcdc_tile_sel_change":"8860c3f3df4d8c71","m3_lcdc_tile_sel_win_change":"8846b66fffcb2b61","m3_lcdc_win_en_change_multiple":"ad722fd5153743cd","m3_lcdc_win_map_change":"24cbead151a73b10","m3_obp0_change":"c8a998b8e2afb61f","m3_scx_high_5_bits":"0a4a0565c9c907de","m3_scx_low_3_bits":"2999dda018f9bd08","m3_scy_change":"abb060e5b1057b79","m3_window_timing":"62230417d49587ac","m3_wx_4_change":"c9c2cf921e1d3849"},"totals":{"failed":23,"passed":144,"total":167},"true2_hashes":{"m3_lcdc_tile_sel_change":"be4ed9e218cf618f","m3_lcdc_tile_sel_win_change":"063edc2779ec8e38","m3_scy_change":"0b74c163588d6eae"}}
+{
+  "commit": "f6d07aa",
+  "date": "2026-08-27T02:58:00.000000Z",
+  "focused": {"failed": 6, "passed": 8, "total": 14},
+  "model": "DMG",
+  "note": "f6d07aa + SCY mixing DMG LOW strict HIGH inclusive 2-dot prod faithful, BG_EN DMG CPU intermediate no double OR CGB double 2T old, TILE_SEL +2/+5 LOW/HIGH 3T, BG_MAP/WIN_MAP T1 live no Y inv, 8/8 focused PASS 80/80 bun 6 FAIL SCY TILE_SEL BG_EN BG_MAP WIN_MAP true2 mixing abb060 stable",
+  "overall": 0.862,
+  "prod_hashes": {
+    "m3_bgp_change": "26c4f6d87ad7d506",
+    "m3_bgp_change_sprites": "6b5e735656f3868e",
+    "m3_lcdc_bg_en_change": "11e00e750a1284b0",
+    "m3_lcdc_bg_map_change": "8c1130014edb087e",
+    "m3_lcdc_tile_sel_change": "8860c3f3df4d8c71",
+    "m3_lcdc_tile_sel_win_change": "8846b66fffcb2b61",
+    "m3_lcdc_win_en_change_multiple": "ad722fd5153743cd",
+    "m3_lcdc_win_map_change": "24cbead151a73b10",
+    "m3_obp0_change": "c8a998b8e2afb61f",
+    "m3_scx_high_5_bits": "0a4a0565c9c907de",
+    "m3_scx_low_3_bits": "2999dda018f9bd08",
+    "m3_scy_change": "abb060e5b1057b79",
+    "m3_window_timing": "62230417d49587ac",
+    "m3_wx_4_change": "c9c2cf921e1d3849"
+  },
+  "totals": {"failed": 23, "passed": 144, "total": 167},
+  "true2_hashes": {
+    "m3_lcdc_tile_sel_change": "be4ed9e218cf618f",
+    "m3_lcdc_tile_sel_win_change": "063edc2779ec8e38",
+    "m3_scy_change": "abb060e5b1057b79"
+  }
+}

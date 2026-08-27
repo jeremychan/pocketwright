@@ -294,23 +294,25 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+ faithful per task
-  const scyDmgOffset = tune.scyDmgOffset ?? 0;
+  const scyDmgOffset = tune.scyDmgOffset ?? 2; // DMG 2-dot delay like prod getScyAt dot+2 faithful
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
   const scyClearMode = (tune as any).scyClearMode ?? 0; // faithful SameBoy: no FIFO clear, direct per T-cycle SCY
   const scySampleMode = (tune as any).scySampleMode ?? 0; // 0=80+mode3Cycles faithful DMG live at LOW_T1/HIGH_T1 per SameBoy, allows old/new byte mix
   const scyTrackMode = (tune as any).scyTrackMode ?? 1; // 1=80+mode3Cycles faithful
-  const scyCompareMode = (tune as any).scyCompareMode ?? 0; // 0=strict < per 4d81196 faithful DMG, 1=inclusive <=; CGB always strict <
+  const scyCompareMode = (tune as any).scyCompareMode ?? 1; // 1=inclusive <= for DMG faithful, 0=strict < per 4d81196; CGB always strict <
   // SCY per-tile mixing helper: DMG samples live ly+SCY at LOW_T1 and HIGH_T1 separately (SameBoy display.c 974,1023)
   // CGB-D+ caches Y at GET_TILE_T1 only (fetcher_y), so no mixing.
   // DMG live at LOW_T1/HIGH_T1 allows old/new byte mix if SCY write lands between T1s.
   // Fetcher cadence 8T: T1(0) T2(1) LOW_T1(2) LOW_T2(3) HIGH_T1(4) HIGH_T2(5) PUSH(6,7)
   // curMode3 already equals T1+2 at LOW_T1 and T1+4 at HIGH_T1, so dot = 80+curMode3 is faithful.
+  // Mixing: LOW uses strict < (old), HIGH uses inclusive <= (new) when write lands at or between.
   const getScyForRow = (isHigh: boolean, curMode3: number, pos: number = 0): number => {
     if (wx_triggered) return window_y;
     const dot = 80 + curMode3;
-    return (ly + getScyDirect(dot)) & 0xff;
+    const useInclusive = isHigh; // HIGH_T1 inclusive for mixing, LOW_T1 strict
+    return (ly + getScyDirect(dot, useInclusive)) & 0xff;
   };
   const scyShouldClear = (loc: "main"|"stall"|"post") => {
     if (scyClearMode===0) return false;
@@ -485,9 +487,10 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     }
     return ctx.scyLineStart ?? scyLineStart;
   };
-  const getScyDirect = (dot: number): number => {
+  const getScyDirect = (dot: number, forceInclusive?: boolean): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
     // DMG: scyCompareMode 1 = inclusive <=, 0 = strict < per 4d81196 faithful. CGB always strict <.
+    // For DMG mixing, LOW_T1 uses strict < (old), HIGH_T1 uses inclusive <= (new) when write lands between.
     // Task deep dive: trace writes dot 80->0 88->1 96->2 104->3 112->4 120->3 128->2 136->1 144->0 8T cadence
     // LOW_T1/HIGH_T1 2T apart +3T LOW to HIGH. With strict <, LOW at dot+2 misses write at same dot, causing scy stuck 0.
     // Try inclusive <= for DMG (scyCompareMode 1) while keeping CGB strict <.
@@ -499,13 +502,13 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
       for (let i=ctx.scyWrites.length-1;i>=0;i--) {
         const w=ctx.scyWrites[i];
         if (w.ly===ly) {
-          // scyCompareMode 1 = inclusive <= for DMG, 0 = strict <; CGB always strict <
-          const useInclusive = !isCgbLocal && scyCompareMode === 1;
+          // forceInclusive overrides scyCompareMode for HIGH_T1 mixing
+          const useInclusive = forceInclusive !== undefined ? forceInclusive : (!isCgbLocal && scyCompareMode === 1);
           if (useInclusive) { if (w.dot <= effDot) { ret = w.val; break; } }
           else { if (w.dot < effDot) { ret = w.val; break; } }
         } else if (ly===0 && w.ly===39 && w.dot <= 264) {
           // LY39 HBlank writes affect LY0
-          const useInclusiveH = !isCgbLocal && scyCompareMode === 1;
+          const useInclusiveH = forceInclusive !== undefined ? forceInclusive : (!isCgbLocal && scyCompareMode === 1);
           if (useInclusiveH) { if (w.dot <= effDot + 456) { ret = w.val; break; } }
           else { if (w.dot < effDot + 456) { ret = w.val; break; } }
         }
