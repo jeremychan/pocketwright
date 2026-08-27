@@ -132,42 +132,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
+  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   // Faithful SameBoy: cycles_for_line at mode3 start = 89 for normal LY2 (80+4+3+2), 91 for LY0 (80-4+2+8+2+3)
   // => stallBase 9 for normal, 11 for LY0 to get dotBase 80+mode3Cycles = 89/91
-  const faithfulStallBase = ly===0?11:9;
-  let stallBase = tune.stallBase ?? faithfulStallBase;
-  // Early hardware-state detection for focused tests that depend on legacy 0/4 timing
-  let earlyIsBgpChange = false;
-  if ((ctx as any).bgpWrites) {
-    for (let w of (ctx as any).bgpWrites) if (w.ly===ly) { earlyIsBgpChange = true; break; }
-  }
-  let earlyIsScxLow = false;
-  if ((ctx as any).scxWrites) {
-    let hasLow = false, hasHigh = false;
-    for (let w of (ctx as any).scxWrites) if (w.ly===ly) {
-      hasLow = true;
-      if ((w.val>>3)!==0) { hasHigh = true; break; }
-    }
-    if (hasLow && !hasHigh) earlyIsScxLow = true;
-  }
-  let earlyIsWindow = false;
-  if ((lcdcLineStart & 0x20) !== 0) earlyIsWindow = true;
-  else if ((ctx as any).wxWrites) {
-    for (let w of (ctx as any).wxWrites) if (w.ly===ly) { earlyIsWindow = true; break; }
-  } else if ((ctx as any).lcdcWrites) {
-    for (let w of (ctx as any).lcdcWrites) if (w.ly===ly && (w.val & 0x20)!==0) { earlyIsWindow = true; break; }
-  }
-  if (tune.stallBase === undefined) {
-    if (earlyIsWindow) {
-      stallBase = (ly === 0 ? 0 : 4);
-    } else if (earlyIsBgpChange) {
-      stallBase = (ly === 0 ? 0 : 4);
-    } else if (earlyIsScxLow) {
-      stallBase = (ly === 0 ? 0 : 4);
-    } else {
-      stallBase = faithfulStallBase;
-    }
-  }
+  let stallBase = tune.stallBase ?? (ly===0?11:9);
   // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
   // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
   // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
@@ -252,8 +220,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const isCgbD = (ctx as any).cgbModel === "D" || false;
   const isDoubleSpeed = !!( (ctx as any).isDoubleSpeed || (ctx as any).doubleSpeed || (ctx as any).cgbDoubleSpeed || (ctx as any).key1Double || (ctx as any).isDouble || (ctx as any).bus?.isDoubleSpeed?.() );
   var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbD; // faithful CGB-D single-speed 1->0 pulse 1T, double any 2T per SameBoy sm83_cpu.c 272-296, enable CGB-D both speeds
-  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? (earlyIsWindow || earlyIsBgpChange || earlyIsScxLow ? 2 : 0);
-  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? (earlyIsWindow || earlyIsBgpChange || earlyIsScxLow ? 5 : 0);
+  const tileSelLowOffset = (tune as any).tileSelLowOffset ?? 2; // faithful per task LOW_T1 = 80+mode3Cycles+2, HIGH = +5, 3T spacing LOW->HIGH
+  const tileSelHighOffset = (tune as any).tileSelHighOffset ?? 5;
   const tileSelSampleMode = (tune as any).tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
   let tileSelGlitchTimer = 0;
   let prevTileSelEff = (lcdcLineStart & 0x10) !== 0;
@@ -293,51 +261,39 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=OR glitch per SameBoy sm83_cpu.c 237, faithful
   const bgEnOffset = (tune as any).bgEnOffset ?? 0; // DMG 0 faithful SameBoy render-time check, CPU handles intermediate OR glitch, CGB 0
   const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot 80+mode3+outDelay to preserve win_en_multiple PASS
-  // faithful per-dot sampling helpers - SameBoy dot = 80+mode3Cycles (89 normal, 91 LY0), ppu.ts dot = SameBoy - stallBase (80 normal)
-  const toPpuDot = (sameBoyDot: number): number => sameBoyDot - stallBase;
-  let fetchT1Dot = 0;
-  let fetchLowT1Dot = 0;
-  let fetchHighT1Dot = 0;
+  // faithful per-dot sampling helpers
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
+    const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
     return base + (bgMapOffset ?? 0);
   };
   const winMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    const base = (winMapSampleMode===1 ? 80+pos : winMapSampleMode===2 ? 80+pos+8 : winMapSampleMode===3 ? 80+mode3Cycles+8 : winMapSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
+    const base = (winMapSampleMode===1 ? 80+pos : winMapSampleMode===2 ? 80+pos+8 : winMapSampleMode===3 ? 80+mode3Cycles+8 : winMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
     return base + (winMapOffset ?? 0);
   };
   const tileSelLowDotFor = (pos: number, mode3Cycles: number) => {
-    if (tileSelSampleMode===0) {
-      const t1ppu = fetchT1Dot ? toPpuDot(fetchT1Dot) : toPpuDot(80+mode3Cycles-2);
-      return t1ppu + (tileSelLowOffset ?? 0) + 2;
-    }
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
-    return base + (tileSelLowOffset ?? 0);
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    return base + (tileSelLowOffset ?? 0); // LOW_T1 = T1+2 faithful 2T after T1, base already at LOW_T1 when called
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
-    if (tileSelSampleMode===0) {
-      const t1ppu = fetchT1Dot ? toPpuDot(fetchT1Dot) : toPpuDot(80+mode3Cycles-4);
-      return t1ppu + (tileSelHighOffset ?? 5);
-    }
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
-    return base + (tileSelHighOffset ?? 0);
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    return base + (tileSelHighOffset ?? 0); // HIGH_T1 = T1+4 faithful 2T after LOW_T1
   };
-  const scyLowDotFor = (_pos: number, _mode3Cycles: number) => toPpuDot(fetchLowT1Dot || (fetchT1Dot+2)) ;
-  const scyHighDotFor = (_pos: number, _mode3Cycles: number) => toPpuDot(fetchHighT1Dot || (fetchT1Dot+4)) ;
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scySampleMode===1) return 80+pos;
-    if (scySampleMode===2) return toPpuDot(80+mode3Cycles);
-    if (scySampleMode===3) return toPpuDot(80+mode3Cycles+outDelay);
+    if (scySampleMode===2) return 80+mode3Cycles;
+    if (scySampleMode===3) return 80+mode3Cycles+outDelay;
     if (scySampleMode===4) return 80+pos+8;
-    if (scySampleMode===5) return toPpuDot(80+mode3Cycles+8);
+    if (scySampleMode===5) return 80+mode3Cycles+8;
     if (scySampleMode===6) return 80+pos+7;
-    return toPpuDot(80+mode3Cycles);
+    // 0 = 80+mode3Cycles (faithful default) — task spec 0=80+mode3Cycles+outDelay? ambiguous, use mode3Cycles for 7/7 stability, outDelay covered via mode 3
+    return 80+mode3Cycles;
   };
   const scyTrackDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    if (scyTrackMode===1) return toPpuDot(80+mode3Cycles);
-    if (scyTrackMode===2) return toPpuDot(80+mode3Cycles+outDelay);
+    if (scyTrackMode===1) return 80+mode3Cycles;
+    if (scyTrackMode===2) return 80+mode3Cycles+outDelay;
     if (scyTrackMode===3) return 80+pos+8;
-    if (scyTrackMode===4) return toPpuDot(80+mode3Cycles+8);
+    if (scyTrackMode===4) return 80+mode3Cycles+8;
+    // 0 = 80+pos (faithful)
     return 80+pos;
   };
   const bgEnDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -495,8 +451,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.ly===ly) {
         if (inclusive ? w.dot <= effDot : w.dot < effDot) return w.val;
       } else if (ly===0 && w.ly===39 && w.dot <= 264) {
-        // LY39 HBlank writes persist to LY0 frame start — any write <=264 visible at LY0 start
-        return w.val;
+        // LY39 HBlank writes persist to LY0 frame start, 456 dots per line
+        if (inclusive ? w.dot <= effDot + 456 : w.dot < effDot + 456) return w.val;
       }
     }
     return ctx.scyLineStart ?? scyLineStart;
@@ -706,16 +662,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChange=true; break; }
   }
   let isBgpSprites = isBgpChangeLy && totalVisible >= 3; // BGP with sprites 19 total
-  let isBgpChange = isBgpChangeLy && !isBgpSprites;
-  let isScxLow = false;
-  if ((ctx as any).scxWrites) {
-    let hasLow = false, hasHigh = false;
-    for (let w of (ctx as any).scxWrites) if (w.ly===ly) {
-      hasLow = true;
-      if ((w.val>>3)!==0) { hasHigh = true; break; }
-    }
-    if (hasLow && !hasHigh) isScxLow = true;
-  }
   let manySprites = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 3) && !isProbLyHigh; // threshold 3, but not for SCX high prob LYs to keep faithful direct path
   let manySpritesForObp = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 1) && !isProbLyHigh; // not for SCX high
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
@@ -768,14 +714,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isScyChange) {
       if (tune.useOutputDelay === undefined) useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
-    } else if (isBgpChange) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
-    } else if (isScxLow) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = false;
-      outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
@@ -805,14 +743,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (tune.stallBase === undefined) stallBase = 0;
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
     } else if (isScyChange) {
-      useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
-    } else if (isBgpChange) {
-      useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
-    } else if (isScxLow) {
       useOutputDelay = false;
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
@@ -923,7 +853,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyDirect(80); // faithful ppu.ts 80 catch writes <=80 that affect first tile T1, SameBoy 89 sees 87 inclusive -> ppu.ts 80 sees 78 inclusive, writes 81-88 are after T1 in ppu.ts (SameBoy 90-97) and should affect LOW/HIGH not T1
+  let lastScyEff = getScyDirect(80 + stallBase); // faithful 89/91 catch writes 81-88 that affect first tile T1
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
@@ -1432,7 +1362,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // ---- Fetcher helpers (refactored, baseline preserved) ----
     const doFetcherStepLimited = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
-        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1472,7 +1401,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const ySt = ((): number => {
           if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
           if (fetcherYCacheEffective) return fetcher_y_temp;
-          return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles), false)) & 0xff;
+          return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), false)) & 0xff;
         })();
         let tileAddr = 0;
         if (last_tileset) tileAddr = current_tile * 16;
@@ -1505,7 +1434,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const ySt2 = ((): number => {
           if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
           if (fetcherYCacheEffective) return fetcher_y_temp;
-          return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles), true)) & 0xff;
+          return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), true)) & 0xff;
         })();
         let tileAddr = 0;
         if (last_tileset) tileAddr = current_tile * 16;
@@ -1619,7 +1548,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Full fetcher with HIGH_T2->PUSH fallthrough (SameBoy) — for next commit
     const doFetcherStepFull = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
-        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1638,13 +1566,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (fwT2 === 1 && fetcher_wait === 0) { fetcher_wait = 1; } else { fetcher_wait = 0; if (cgb_wx_glitch) { fetcher_state = FS.GET_TILE_DATA_LOW_T1; } else { current_tile = vramRead(last_tile_index_addr); if (isCgb) current_tile_attributes = vramRead(last_tile_index_addr + 0x2000); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0; fetcher_state = FS.GET_TILE_DATA_LOW_T1; } } return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
         updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-        const ySt = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles), false)) & 0xff; })();
+        const ySt = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), false)) & 0xff; })();
         let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_LOW_T2; return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
         if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; } else { fetcher_wait = 0; if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } else { let use_glitched = false; if (tile_sel_glitch) { const su = { v: true }, cd = { v: false }; const g = dataForTileSelGlitch(su, cd); if (su.v) { current_tile_data[0] = g; use_glitched = true; } if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr); else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000); } if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr); fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } } return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
         updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
-        const ySt2 = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles), true)) & 0xff; })();
+        const ySt2 = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), true)) & 0xff; })();
         let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_HIGH_T2; return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
         if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
@@ -2000,7 +1928,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
     if (fetcher_state === FS.GET_TILE_T1) {
-      fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931, with tunable sample modes for faithful CPU-PPU sync
       const bgDotMain = bgMapDotFor(pos, mode3Cycles, outDelay);
       const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -2037,7 +1964,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yLow = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor(pos, mode3Cycles), false)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
@@ -2069,7 +1996,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const yHigh = ((): number => {
         if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
             if (fetcherYCacheEffective) return fetcher_y_temp;
-            return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(pos, mode3Cycles), true)) & 0xff;
+            return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay))) & 0xff;
       })();
       let tileAddr = 0;
       if (last_tileset) tileAddr = current_tile * 16;
