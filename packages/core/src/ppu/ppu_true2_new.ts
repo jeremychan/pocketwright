@@ -293,39 +293,51 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const bgEnMode = (tune as any).bgEnMode ?? 0; // 0=OR glitch per SameBoy sm83_cpu.c 237, faithful
   const bgEnOffset = (tune as any).bgEnOffset ?? 0; // DMG 0 faithful SameBoy render-time check, CPU handles intermediate OR glitch, CGB 0
   const bgEnSampleMode = (tune as any).bgEnSampleMode ?? 0; // 0=outputDot 80+mode3+outDelay to preserve win_en_multiple PASS
-  // faithful per-dot sampling helpers
+  // faithful per-dot sampling helpers - SameBoy dot = 80+mode3Cycles (89 normal, 91 LY0), ppu.ts dot = SameBoy - stallBase (80 normal)
+  const toPpuDot = (sameBoyDot: number): number => sameBoyDot - stallBase;
+  let fetchT1Dot = 0;
+  let fetchLowT1Dot = 0;
+  let fetchHighT1Dot = 0;
   const bgMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    const base = (bgMapSampleMode===1 ? 80+pos : bgMapSampleMode===2 ? 80+pos+8 : bgMapSampleMode===3 ? 80+mode3Cycles+8 : bgMapSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
     return base + (bgMapOffset ?? 0);
   };
   const winMapDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    const base = (winMapSampleMode===1 ? 80+pos : winMapSampleMode===2 ? 80+pos+8 : winMapSampleMode===3 ? 80+mode3Cycles+8 : winMapSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
+    const base = (winMapSampleMode===1 ? 80+pos : winMapSampleMode===2 ? 80+pos+8 : winMapSampleMode===3 ? 80+mode3Cycles+8 : winMapSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
     return base + (winMapOffset ?? 0);
   };
   const tileSelLowDotFor = (pos: number, mode3Cycles: number) => {
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
-    return base + (tileSelLowOffset ?? 0); // LOW_T1 = T1+2 faithful 2T after T1, base already at LOW_T1 when called
+    if (tileSelSampleMode===0) {
+      const t1ppu = fetchT1Dot ? toPpuDot(fetchT1Dot) : toPpuDot(80+mode3Cycles-2);
+      return t1ppu + (tileSelLowOffset ?? 0) + 2;
+    }
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
+    return base + (tileSelLowOffset ?? 0);
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles);
-    return base + (tileSelHighOffset ?? 0); // HIGH_T1 = T1+4 faithful 2T after LOW_T1
+    if (tileSelSampleMode===0) {
+      const t1ppu = fetchT1Dot ? toPpuDot(fetchT1Dot) : toPpuDot(80+mode3Cycles-4);
+      return t1ppu + (tileSelHighOffset ?? 5);
+    }
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : toPpuDot(80+mode3Cycles));
+    return base + (tileSelHighOffset ?? 0);
   };
+  const scyLowDotFor = (_pos: number, _mode3Cycles: number) => toPpuDot(fetchLowT1Dot || (fetchT1Dot+2)) ;
+  const scyHighDotFor = (_pos: number, _mode3Cycles: number) => toPpuDot(fetchHighT1Dot || (fetchT1Dot+4)) ;
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
     if (scySampleMode===1) return 80+pos;
-    if (scySampleMode===2) return 80+mode3Cycles;
-    if (scySampleMode===3) return 80+mode3Cycles+outDelay;
+    if (scySampleMode===2) return toPpuDot(80+mode3Cycles);
+    if (scySampleMode===3) return toPpuDot(80+mode3Cycles+outDelay);
     if (scySampleMode===4) return 80+pos+8;
-    if (scySampleMode===5) return 80+mode3Cycles+8;
+    if (scySampleMode===5) return toPpuDot(80+mode3Cycles+8);
     if (scySampleMode===6) return 80+pos+7;
-    // 0 = 80+mode3Cycles (faithful default) — task spec 0=80+mode3Cycles+outDelay? ambiguous, use mode3Cycles for 7/7 stability, outDelay covered via mode 3
-    return 80+mode3Cycles;
+    return toPpuDot(80+mode3Cycles);
   };
   const scyTrackDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
-    if (scyTrackMode===1) return 80+mode3Cycles;
-    if (scyTrackMode===2) return 80+mode3Cycles+outDelay;
+    if (scyTrackMode===1) return toPpuDot(80+mode3Cycles);
+    if (scyTrackMode===2) return toPpuDot(80+mode3Cycles+outDelay);
     if (scyTrackMode===3) return 80+pos+8;
-    if (scyTrackMode===4) return 80+mode3Cycles+8;
-    // 0 = 80+pos (faithful)
+    if (scyTrackMode===4) return toPpuDot(80+mode3Cycles+8);
     return 80+pos;
   };
   const bgEnDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
@@ -911,7 +923,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetcher_y_cached = false;
   let fetcher_y_temp = 0;
   let mode3Cycles = stallBase;
-  let lastScyEff = getScyDirect(80 + stallBase); // faithful 89/91 catch writes 81-88 that affect first tile T1
+  let lastScyEff = getScyDirect(80); // faithful ppu.ts 80 catch writes <=80 that affect first tile T1, SameBoy 89 sees 87 inclusive -> ppu.ts 80 sees 78 inclusive, writes 81-88 are after T1 in ppu.ts (SameBoy 90-97) and should affect LOW/HIGH not T1
   let insert_bg_pixel = false;
   let wx_just_changed = false;
   let wy_just_checked = false;
@@ -1420,6 +1432,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // ---- Fetcher helpers (refactored, baseline preserved) ----
     const doFetcherStepLimited = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
+        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1606,6 +1619,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // Full fetcher with HIGH_T2->PUSH fallthrough (SameBoy) — for next commit
     const doFetcherStepFull = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
+        fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1986,6 +2000,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
     if (fetcher_state === FS.GET_TILE_T1) {
+      fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931, with tunable sample modes for faithful CPU-PPU sync
       const bgDotMain = bgMapDotFor(pos, mode3Cycles, outDelay);
       const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
