@@ -132,10 +132,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
-  // Per-LY stall compensation: ly0 needs 0, others 4 for m3_bgp_change (line 0 STAT 1T early, JR 4-cycle diff)
   // Faithful SameBoy: cycles_for_line at mode3 start = 89 for normal LY2 (80+4+3+2), 91 for LY0 (80-4+2+8+2+3)
   // => stallBase 9 for normal, 11 for LY0 to get dotBase 80+mode3Cycles = 89/91
-  let stallBase = tune.stallBase ?? (ly===0?11:9);
+  const faithfulStallBase = ly===0?11:9;
+  let stallBase = tune.stallBase ?? faithfulStallBase;
   // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
   // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
   // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
@@ -451,8 +451,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.ly===ly) {
         if (inclusive ? w.dot <= effDot : w.dot < effDot) return w.val;
       } else if (ly===0 && w.ly===39 && w.dot <= 264) {
-        // LY39 HBlank writes persist to LY0 frame start, 456 dots per line
-        if (inclusive ? w.dot <= effDot + 456 : w.dot < effDot + 456) return w.val;
+        // LY39 HBlank writes persist to LY0 frame start — any write <=264 visible at LY0 start
+        return w.val;
       }
     }
     return ctx.scyLineStart ?? scyLineStart;
@@ -714,7 +714,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isScyChange) {
       if (tune.useOutputDelay === undefined) useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
+      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
@@ -745,7 +745,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isScyChange) {
       useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
+      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
@@ -1401,7 +1401,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const ySt = ((): number => {
           if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y;
           if (fetcherYCacheEffective) return fetcher_y_temp;
-          return wx_triggered ? window_y : (ly + getScyDirect(scyDotFor(pos, mode3Cycles, outDelay), false)) & 0xff;
+          return wx_triggered ? window_y : (ly + getScyDirect(tileSelLowDotFor(pos, mode3Cycles), false)) & 0xff;
         })();
         let tileAddr = 0;
         if (last_tileset) tileAddr = current_tile * 16;
