@@ -343,7 +343,7 @@ export function renderScanlineTrueDMG2New(ly: number, ctx: any): void {
     return base + (tileSelLowOffset ?? 0);
   };
   const tileSelHighDotFor = (pos: number, mode3Cycles: number) => {
-    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles+4);
+    const base = (tileSelSampleMode===1 ? 80+pos : tileSelSampleMode===2 ? 80+pos+8 : tileSelSampleMode===3 ? 80+mode3Cycles+8 : tileSelSampleMode===4 ? 80+pos+7 : 80+mode3Cycles+5);
     return base + (tileSelHighOffset ?? 0);
   };
   const scyDotFor = (pos: number, mode3Cycles: number, outDelay: number) => {
