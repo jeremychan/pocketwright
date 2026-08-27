@@ -1714,6 +1714,32 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
           break;
         }
       }
+      if (object_fetch_aborted) { during_object_fetch = false; continue; }
+      {
+        const cfg = (globalThis as any).__PW_SPRITE_EXTRA || {e1:1,e2:1,oam:2};
+        const e1 = cfg.e1 ?? 1; const e2 = cfg.e2 ?? 1; const oam = cfg.oam ?? 2;
+        let abort=false;
+        for (let i=0;i<e1;i++) {
+          if (checkObjEnAbort(80+mode3Cycles)) {object_fetch_aborted=true; abort=true; break;}
+          if (typeof advanceFetcherOneTFull==='function') {const _a=advanceFetcherOneTFull(); mode3Cycles++;} else advanceFetcherOneT();
+          if (checkObjEnAbort(80+mode3Cycles)) {object_fetch_aborted=true; abort=true; break;}
+        }
+        if (abort) {
+          const ax=x_for_object_match; while(n_visible_objs>0 && objects_x[n_visible_objs-1]===ax) n_visible_objs--; object_fetch_aborted=false; during_object_fetch=false; continue;
+        }
+        if (checkObjEnAbort(80+mode3Cycles)) object_fetch_aborted=true;
+        else {
+          for (let i=0;i<e2;i++) {
+            if (checkObjEnAbort(80+mode3Cycles)) {object_fetch_aborted=true; abort=true; break;}
+            if (typeof advanceFetcherOneTFull==='function') {const _b=advanceFetcherOneTFull(); mode3Cycles++;} else advanceFetcherOneT();
+            if (checkObjEnAbort(80+mode3Cycles)) {object_fetch_aborted=true; abort=true; break;}
+          }
+          if (!abort && oam>0) {mode3Cycles+=oam; if(checkObjEnAbort(80+mode3Cycles)) object_fetch_aborted=true;}
+        }
+        if (object_fetch_aborted) {
+          const ax=x_for_object_match; while(n_visible_objs>0 && objects_x[n_visible_objs-1]===ax) n_visible_objs--; object_fetch_aborted=false; during_object_fetch=false; continue;
+        }
+      }
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
