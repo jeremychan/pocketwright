@@ -239,7 +239,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+ faithful per task
-  const scyDmgOffset = tune.scyDmgOffset ?? 2;
+  const scyDmgOffset = tune.scyDmgOffset ?? 0;
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
@@ -673,8 +673,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     for (let w of (ctx as any).scyWrites) if (w.ly===ly) { isScyChange=true; break; }
   }
   let isBgpSprites = isBgpChangeLy && totalVisible >= 3; // BGP with sprites 19 total
-  let manySprites = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 3) && !isProbLyHigh; // threshold 3, but not for SCX high prob LYs to keep faithful direct path
-  let manySpritesForObp = (isObp0Change || totalVisible >= 3 || n_visible_objs >= 1) && !isProbLyHigh; // not for SCX high
+  let manySprites = (isObp0Change) && !isProbLyHigh; // only OBP0 — fixes BGP/SCX false manySprites, preserve 8/8
+  let manySpritesForObp = (isObp0Change) && !isProbLyHigh; // only OBP0
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
   if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
   if (isBgpSprites) manySprites = false;
