@@ -805,6 +805,9 @@ export class PPU {
           // Preserve statLine/prevStatLine across off for edge detection on on.
           const keepStatLine = this.statLine;
           const keepPrev = this.prevStatLine;
+          // Preserve LY39 HBlank SCY for LY0 carry if disabling mid-frame at LY39 dot<=264
+          const wasLy39 = this.ly === 39;
+          const ly39ScyAtOff = wasLy39 ? this.scyWrites.filter(e => e.ly === 39 && e.dot <= 264) : [];
           // LY=0, mode=0, reset timing per Pan Docs quirk
           this.ly = 0;
           this.cyclesInLine = 0;
@@ -834,6 +837,10 @@ export class PPU {
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
+          if (ly39ScyAtOff.length > 0) {
+            this.scyWrites = ly39ScyAtOff.slice(-32);
+          }
+          this.latchLineStart();
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
