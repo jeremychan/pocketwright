@@ -38,7 +38,14 @@ export class CPU {
   // Speed-switch halt (SameBoy speed_switch_halt_countdown):
   // CPU stays halted 0x20008 T-cycles after a speed-switch STOP
   // with no interrupt pending; a pending interrupt wakes early.
+  // The countdown is armed when the halt begins, not during the
+  // STOP instruction itself: SameBoy sets it after flushing the
+  // STOP operand cycle, so the 4T that completes STOP in
+  // Pocketwright's step must not consume it (that resumed the
+  // CPU 4T early against SameBoy/hardware in daid
+  // speed_switch_timing, whose sample grid is phase-sensitive).
   private speedSwitchHalt = 0;
+  private speedSwitchHaltArmed = false;
   private locked = false; // invalid opcode hard-lock
   private onCycle?: (cycles: number) => void;
   private cyclesTickedInStep = 0;
@@ -55,7 +62,7 @@ export class CPU {
     for (let i = 0; i < cycles; i++) {
       this.cyclesTickedInStep++;
       if (this.onCycle) this.onCycle(1);
-      if (this.speedSwitchHalt > 0) {
+      if (this.speedSwitchHalt > 0 && this.speedSwitchHaltArmed) {
         this.speedSwitchHalt--;
         if (this.speedSwitchHalt === 0) this.halted = false;
       }
@@ -387,6 +394,7 @@ export class CPU {
     this.haltBug = false;
     this.justHalted = false;
     this.speedSwitchHalt = 0;
+    this.speedSwitchHaltArmed = false;
     this.locked = false;
   }
 
@@ -651,6 +659,7 @@ export class CPU {
         }
         return 4;
       }
+      this.speedSwitchHaltArmed = true;
       const sampleFirst = this.justHalted || this.model === "CGB";
       if (!sampleFirst) this.tick(2);
       const ie = this.rawBus.read8(0xffff)&0xff;
@@ -767,6 +776,7 @@ export class CPU {
             this.stopped=false;
             if (!intPending) {
               this.speedSwitchHalt = 0x20008;
+              this.speedSwitchHaltArmed = false;
               this.halted=true;
               this.justHalted=true;
             } else {
