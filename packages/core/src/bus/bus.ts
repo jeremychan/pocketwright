@@ -120,9 +120,31 @@ export class Bus {
     return conflict ? (srcCur - 1) & 0xffff : -1;
   }
 
+  // SameBoy GB_read_memory/GB_write_memory conflict translation on
+  // CGB: a main-bus access while DMA sources from echo RAM reads
+  // FF / is dropped, and a WRAM access while DMA sources off the
+  // RAM bus is redirected within WRAM by the source's bit 12
+  // (bully "DMA blocks POP from RAM": PUSH/POP through WRAM during
+  // a ROM-sourced DMA must still land in WRAM).
+  private dmaConflictCgb(addr: number): number {
+    if (this.model !== "CGB") return -1;
+    const ppuAny = this.ppu as any;
+    const srcCur = ((ppuAny.dmaSrc ?? 0) + (ppuAny.dmaOffset ?? 0)) & 0xffff;
+    if (addr < 0xc000 && !(addr >= 0x8000 && addr < 0xa000) && srcCur >= 0xe000) return -2;
+    if (addr >= 0xc000 && (srcCur < 0xc000 || srcCur >= 0xe000)) {
+      return ((srcCur - 1) & 0x1000) | (addr & 0xfff) | 0xc000;
+    }
+    return -1;
+  }
+
   read8(addr: number): number {
     const conflict = this.dmaConflictAddr(addr);
-    if (conflict >= 0) return this.read8Raw(conflict);
+    if (conflict >= 0) {
+      const translated = this.dmaConflictCgb(addr);
+      if (translated === -2) return 0xff;
+      if (translated >= 0) return this.read8Raw(translated);
+      return this.read8Raw(conflict);
+    }
     // Unusable area reads trigger DMG OAM read corruption during
     // OAM search, like OAM reads (SameBoy read_high_memory).
     if (addr >= 0xfea0 && addr < 0xff00) return this.ppu.readUnusableOam();
@@ -140,15 +162,20 @@ export class Bus {
     // CGB) and nothing else is written.
     const conflict = this.dmaConflictAddr(addr);
     if (conflict >= 0) {
-      if (conflict >= 0xa000) {
+      const translated = this.dmaConflictCgb(addr);
+      if (translated === -2) return;
+      if (translated >= 0) {
+        addr = translated;
+      } else if (conflict >= 0xa000) {
         const ppuAny = this.ppu as any;
         const idx = (ppuAny.dmaOffset ?? 1) - 1;
         if (ppuAny.oam && idx >= 0 && idx < 0xa0) {
           ppuAny.oam[idx] = this.model === "CGB" ? v : ppuAny.oam[idx] & v;
         }
         return;
+      } else {
+        addr = conflict;
       }
-      addr = conflict;
     }
     if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
