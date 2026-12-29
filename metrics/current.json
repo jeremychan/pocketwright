@@ -1,5 +1,5 @@
 {
-  "commit": "c7ee262",
+  "commit": "73d5040",
   "date": "2026-12-29T22:21:00.000Z",
   "focused": {
     "passed": 14,
@@ -7,11 +7,11 @@
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice 14 (trace/oam-bug-daid): blargg oam_bug + daid clusters. Measured shootout 243/261 -> 248/261 (DocBoy 258); blargg 47/51 -> 51/51, daid 3/9 -> 4/9, others unchanged, no suite dropped. OAM bug: IDU triggers advance pending M-cycle first (cycle_oam_bug), extra LD(HL+-)/POP triggers removed, PUSH trigger before internal M-cycle, unusable FEA0-FF00 reads trigger read corruption. EI;HALT with pending interrupt backs PC up instead of HALT bug. STOP wakes only on joypad line and blanks/freezes PPU. Speed-switch STOP halts 0x20008 T with 6T toggle delay and 5T PPU/APU freeze (ly/stat diff 4097 -> 218/109, first line 46 vs 44 reads remains). Compat BGP/OBP palette snapshots + PALETTE_CGB (bgp DMG 581 1px phase, GBC 1728). Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 248/261.",
-  "overall": 0.9501915708812261,
+  "note": "Shootout slice 15 (trace/phase-grid): CPU/PPU sample-grid phase model. Measured shootout 248/261 -> 252/261 (DocBoy 258); daid 4/9 -> 7/9, mooneye 96/97 -> 97/97, others unchanged, no suite dropped. Corrections (SameBoy model + traces): CGB HALT samples interrupt queue before advancing 4T (DMG 2/sample/2); speed-switch halt countdown armed at halt entry, not consumed by STOP completion (resume 4T late); STAT mode bits lag 5 dots on CGB as DMG; STOP entry holds DIV counter 4T when IME=0 (div_cycles=-4); line-153 LYC=0 coincidence dot 16 on CGB-D+ vs 12 DMG; full SameBoy CGB/cgb-double IO conflict maps incl. PALETTE_CGB CGB-D+ pending-2/6; mode-0 STAT IRQ edge one dot after mode bits (86+mode3Len). Flips: daid speed_switch_timing ly/stat, ppu_scanline_bgp GBC, mooneye hblank_ly_scx. Remaining daid ppu_scanline_bgp DMG diff 581: Pocketwright matches SameBoy DMG-B exactly (writes dot 94/95, transition x28); the three hardware variants sit 1-2px later, a unit phase difference. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 252/261.",
+  "overall": 0.9655172413793104,
   "overall_tests": {
-    "passed": 248,
-    "pct": 95.0,
+    "passed": 252,
+    "pct": 96.6,
     "total": 261,
     "basis": "GBEmulatorShootout DMG+CGB measured"
   },

@@ -1,3 +1,48 @@
+# Pocketwright Status — 2026-12-29 CPU/PPU phase grid 252/261 (was 248/261)
+
+## Current (2026-12-29, trace/phase-grid)
+- Measured shootout 248/261 -> 252/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 3/3, blargg 51/51,
+  cpp 3/4, daid 7/9 (4), mealybug 24/24, mooneye 97/97 (96),
+  samesuite 66/68. Net +4, no suite dropped. All three phase
+  residuals flip except daid ppu_scanline_bgp DMG (below).
+- Phase model derived (SameBoy GB_cpu_run/display.c/timing.c +
+  PW/SB traces): bus accesses sample at M-cycle boundaries with
+  pending_cycles carried across instructions and flushed at step
+  end; HALT queue sampling is model-dependent (DMG advance-2/
+  sample/advance-2, CGB sample/advance-4); STAT mode bits lag
+  the internal mode by 5 dots in PW coordinates on both models,
+  while the mode-0 IRQ edge lands one dot after the bits;
+  line-153 LYC=0 coincidence is dot 12 DMG / dot 16 CGB-D+;
+  IO write conflicts use per-model/per-speed maps, palette
+  CGB-D+ writes at pending-2 with pending=6.
+- Corrections, one commit each: (1) CGB HALT sample-first.
+  (2) Speed-switch halt countdown armed at halt entry (STOP
+  completion no longer consumes 4T of it; resume tick matches
+  SameBoy). (3) CGB STAT mode-bit lag. (4) STOP entry DIV hold
+  4T when IME=0 (div_cycles=-4). (5) CGB line-153 LYC dot 16.
+  (6) Full SameBoy CGB/cgb-double conflict maps + PALETTE_CGB
+  CGB-D+ timing. (7) Mode-0 STAT IRQ edge at 86+mode3Len.
+- Flips: daid speed_switch_timing_ly/stat (sample phase dot 7
+  mod 10, mode2/3/0 counts 8/17/21), ppu_scanline_bgp GBC
+  (writes dot 98 = SameBoy cycles_for_line 98, transitions
+  x33), mooneye hblank_ly_scx (SCX=1 edge crosses a HALT
+  sample, handler LY read dot 4 reads 66; SCX=0 dot 0 reads
+  65). speed_switch_timing_div stays PASS via the DIV hold.
+- Remaining daid: ppu_scanline_bgp DMG bestDiff 581 unchanged.
+  Pocketwright matches SameBoy DMG-B exactly (BGP writes dot
+  94/95 in PW coordinates vs SameBoy 93/94, stripe transition
+  x28, OR column x28); the three hardware reference variants
+  transition at x29/x30/x29, i.e. a 1-2px unit phase
+  difference, not a model gap either emulator reproduces.
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS
+  (2048MB), dist rebuilt, full shootout measured 252/261.
+- Ranked remains (6 fails + 3 INFO in denominator): daid
+  scanline_bgp DMG 1 (581); acid CGB 2 (90/116px); ashiepaws
+  3 (strikethrough 14px closest); cpp SGB 1; samesuite SGB 2
+  (excluded from denominator).
+
 # Pocketwright Status — 2026-12-29 blargg oam_bug + daid 248/261 (was 243/261)
 
 ## Current (2026-12-29, trace/oam-bug-daid)

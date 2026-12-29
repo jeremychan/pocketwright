@@ -11,6 +11,12 @@ export class Timer {
   // popInterrupt() instead (unit tests).
   irqSink: (() => void) | null = null;
   private reloadState = 0;
+  // STOP entry holds the DIV counter at 0 for 4T when IME=0
+  // (SameBoy enter_stop_mode sets div_cycles = -4, emulating the
+  // CPU-side DIV-reset signal being held). Ticks consume the
+  // hold before the counter resumes incrementing.
+  private divHold = 0;
+  holdDiv(cycles: number): void { this.divHold = cycles; }
   private reloadCounter = 0;
   private interruptPending = false;
 
@@ -26,9 +32,16 @@ export class Timer {
     this.prevAndResult = 0;
     this.reloadState = 0; this.reloadCounter = 0;
     this.interruptPending = false;
+    this.divHold = 0;
   }
 
   tick(cycles: number): void {
+    if (this.divHold > 0) {
+      const held = Math.min(this.divHold, cycles);
+      this.divHold -= held;
+      cycles -= held;
+      if (cycles <= 0) return;
+    }
     // Fast path for large cycles when in normal RUN state
     let remaining = cycles;
     while (remaining > 0) {

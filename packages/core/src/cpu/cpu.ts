@@ -38,7 +38,14 @@ export class CPU {
   // Speed-switch halt (SameBoy speed_switch_halt_countdown):
   // CPU stays halted 0x20008 T-cycles after a speed-switch STOP
   // with no interrupt pending; a pending interrupt wakes early.
+  // The countdown is armed when the halt begins, not during the
+  // STOP instruction itself: SameBoy sets it after flushing the
+  // STOP operand cycle, so the 4T that completes STOP in
+  // Pocketwright's step must not consume it (that resumed the
+  // CPU 4T early against SameBoy/hardware in daid
+  // speed_switch_timing, whose sample grid is phase-sensitive).
   private speedSwitchHalt = 0;
+  private speedSwitchHaltArmed = false;
   private locked = false; // invalid opcode hard-lock
   private onCycle?: (cycles: number) => void;
   private cyclesTickedInStep = 0;
@@ -55,7 +62,7 @@ export class CPU {
     for (let i = 0; i < cycles; i++) {
       this.cyclesTickedInStep++;
       if (this.onCycle) this.onCycle(1);
-      if (this.speedSwitchHalt > 0) {
+      if (this.speedSwitchHalt > 0 && this.speedSwitchHaltArmed) {
         this.speedSwitchHalt--;
         if (this.speedSwitchHalt === 0) this.halted = false;
       }
@@ -145,21 +152,42 @@ export class CPU {
     this.rawBus = raw;
     const that = this;
     const isIO = (a:number)=> a>=0xFF00 && a<=0xFF7F;
-    // Full DMG conflict map per SameBoy sm83_cpu.c dmg_conflict_map
-    // Missing entries default to READ_OLD (4 T)
+    // IO write conflict maps per SameBoy sm83_cpu.c
+    // (dmg_conflict_map / cgb_conflict_map /
+    // cgb_double_conflict_map). Missing entries default to
+    // READ_OLD. The CGB maps differ from DMG beyond LCDC and
+    // the palettes: SCY/SCX are READ_OLD in CGB single speed
+    // (SCX keeps the DMG timing only in double speed), STAT has
+    // its own CGB intermediate values, LYC/WX are WRITE_CPU in
+    // single speed, and BGP/OBP are plain READ_OLD in double
+    // speed. Pocketwright previously applied the DMG map on
+    // CGB except for LCDC/palette.
     const conflictDMG:any = {
       0x0F: 'WRITE_CPU',      // IF  -> pending+1 / 3
       0x40: 'LCDC_DMG',       // LCDC glitch double write
       0x41: 'STAT_DMG',       // STAT DMG double write
       0x42: 'READ_NEW',       // SCY  -> pending-1 / 5
       0x43: 'SCX_DMG',        // SCX  -> pending-2 / 6
-      0x44: 'READ_OLD',       // LY RO but still READ_OLD timing
-      0x45: 'READ_OLD',       // LYC -> READ_OLD (DMG)
       0x47: 'PALETTE_DMG',    // BGP
       0x48: 'PALETTE_DMG',    // OBP0
       0x49: 'PALETTE_DMG',    // OBP1
-      0x4A: 'READ_OLD',       // WY
-      0x4B: 'WX_DMG',         // WX 6? actually DMG WX has STAT-like flag
+      0x4B: 'WX_DMG',         // WX
+    };
+    const conflictCGB:any = {
+      0x0F: 'WRITE_CPU',      // IF
+      0x40: 'LCDC_CGB',
+      0x41: 'STAT_CGB',
+      0x45: 'WRITE_CPU',      // LYC
+      0x47: 'PALETTE_CGB',    // BGP
+      0x48: 'PALETTE_CGB',    // OBP0
+      0x49: 'PALETTE_CGB',    // OBP1
+      0x4B: 'WRITE_CPU',      // WX
+    };
+    const conflictCGBDouble:any = {
+      0x0F: 'WRITE_CPU',      // IF
+      0x40: 'LCDC_CGB_DOUBLE',
+      0x41: 'STAT_CGB_DOUBLE',
+      0x43: 'SCX_DMG',        // SCX DMG timing in double speed
     };
     this.bus = {
       read8(addr: number): number {
@@ -172,28 +200,17 @@ export class CPU {
       write8(addr: number, v: number): void {
         // assert pending >0 in SameBoy - but opcode fetch ensures it
         const off = addr & 0x7F;
-        // Detect CGB LCDC conflict path — CPU model aware (task: verify CGB LCDC history not using DMG)
-        const isLcdc = (addr === 0xFF40);
         const isCgbModel = (that.model === "CGB" || (that.model as any).includes?.("CGB"));
         let isDouble = false;
-        if (isLcdc && isCgbModel) {
+        if (isCgbModel && isIO(addr)) {
           try {
             const b: any = raw as any;
             if (typeof b.isDoubleSpeed === 'function') isDouble = !!b.isDoubleSpeed();
             else if (b.ppu && typeof b.ppu.cgbDoubleSpeed === 'boolean') isDouble = !!b.ppu.cgbDoubleSpeed;
-            else if ((that as any).ppu && (that as any).ppu.cgbDoubleSpeed) isDouble = true;
           } catch {}
         }
-        let kind = isIO(addr)? (conflictDMG[off]||'READ_OLD') : 'READ_OLD';
-        if (isLcdc && isCgbModel) {
-          kind = isDouble ? 'LCDC_CGB_DOUBLE' : 'LCDC_CGB';
-        }
-        if (isCgbModel && kind==='PALETTE_DMG') {
-          // GB_CONFLICT_PALETTE_CGB: single write, no old|new
-          // intermediate (daid ppu_scanline_bgp GBC has no black
-          // OR columns).
-          kind = 'PALETTE_CGB';
-        }
+        const map = !isCgbModel ? conflictDMG : isDouble ? conflictCGBDouble : conflictCGB;
+        const kind = isIO(addr)? (map[off]||'READ_OLD') : 'READ_OLD';
         if (kind==='READ_NEW') {
           // GB_CONFLICT_READ_NEW : advance pending-1, write, pending=5
           if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
@@ -214,13 +231,29 @@ export class CPU {
           that.tick(1);
           that.pendingCycles = 3;
           raw.write8(addr, v & 0xff);
+        } else if (kind==='STAT_CGB' || kind==='STAT_CGB_DOUBLE') {
+          // SameBoy GB_CONFLICT_STAT_CGB[_DOUBLE]: advance pending,
+          // write an intermediate that keeps one STAT bit from the
+          // old value (LYC enable in single speed, mode-0 enable
+          // in double), advance 1, write the value, pending=3.
+          let old = 0;
+          try { old = raw.read8(addr) &0xff; } catch {}
+          that.tick(that.pendingCycles);
+          const keep = kind==='STAT_CGB' ? 0x40 : 0x08;
+          try { raw.write8(addr, ((old & keep) | (v & ~keep)) &0xff); } catch {}
+          that.tick(1);
+          that.pendingCycles = 3;
+          raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_CGB') {
-          // GB_CONFLICT_PALETTE_CGB (CGB-D+): adv pending-2 half-T,
-          // write value once, pending=6 half-T. In PW T units the
-          // write lands where the DMG new-value write lands.
-          const adv = Math.max(0, that.pendingCycles-1);
+          // GB_CONFLICT_PALETTE_CGB on CGB-D+ (Pocketwright's CGB
+          // model): advance pending-2, write the value once (no
+          // old|new intermediate), pending=6. The pre-D branch
+          // (pending-1/5) landed the write 1T later; daid
+          // ppu_scanline_bgp GBC stripes sat 1px late with it
+          // once the LYC dispatch phase was corrected.
+          const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
-          that.pendingCycles = 5;
+          that.pendingCycles = 6;
           raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_DMG') {
           // GB_CONFLICT_PALETTE_DMG : adv pending-2, read old, write old|new, adv1, write new, pending=5
@@ -387,6 +420,7 @@ export class CPU {
     this.haltBug = false;
     this.justHalted = false;
     this.speedSwitchHalt = 0;
+    this.speedSwitchHaltArmed = false;
     this.locked = false;
   }
 
@@ -627,10 +661,14 @@ export class CPU {
     }
 
     // HALT handling (SameBoy GB_cpu_run): the interrupt queue is
-    // sampled mid-M-cycle. First halt run: sample immediately, then
-    // advance 4T. Later runs: advance 2T, sample, advance 2T. Wake
-    // (IME=0 fetch or IME=1 dispatch) starts after that advance, so
-    // dispatch from HALT begins 4T after the sample point.
+    // sampled mid-M-cycle on DMG. First halt run: sample
+    // immediately, then advance 4T. Later DMG runs: advance 2T,
+    // sample, advance 2T. On CGB every halt run samples first,
+    // then advances 4T (GB_is_cgb branch), so a CGB wake is
+    // detected on the M-cycle grid at halt entry, not 2T into
+    // each halt M-cycle. Wake (IME=0 fetch or IME=1 dispatch)
+    // starts after that advance, so dispatch from HALT begins
+    // 4T after the sample point.
     if (this.halted) {
       if (this.stopped) {
         // Stop mode (SameBoy GB_cpu_run): only a low joypad line
@@ -647,11 +685,13 @@ export class CPU {
         }
         return 4;
       }
-      if (!this.justHalted) this.tick(2);
+      this.speedSwitchHaltArmed = true;
+      const sampleFirst = this.justHalted || this.model === "CGB";
+      if (!sampleFirst) this.tick(2);
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
       const pending = (ie & iff) &0x1f;
-      this.tick(this.justHalted ? 4 : 2);
+      this.tick(sampleFirst ? 4 : 2);
       this.justHalted = false;
       if (pending===0) return 4;
       // wake (a pending interrupt also cancels the speed-switch halt)
@@ -754,7 +794,7 @@ export class CPU {
         const joypExit = raw && typeof raw.joypExit === 'function' ? raw.joypExit() : false;
         const intPending = ((this.rawBus.read8(0xffff) & this.rawBus.read8(0xff0f)) & 0x1f) !== 0;
         if (raw && typeof raw.handleStop === 'function' && !joypExit) {
-          const switched = raw.handleStop(intPending);
+          const switched = raw.handleStop(intPending, this.ime);
           if (switched) {
             // Speed switch: CPU halts 0x20008 T-cycles (SameBoy
             // speed_switch_halt_countdown) unless an interrupt was
@@ -762,6 +802,7 @@ export class CPU {
             this.stopped=false;
             if (!intPending) {
               this.speedSwitchHalt = 0x20008;
+              this.speedSwitchHaltArmed = false;
               this.halted=true;
               this.justHalted=true;
             } else {
@@ -778,7 +819,7 @@ export class CPU {
           break;
         }
         // Entering stop mode resets DIV (can clock the APU frame sequencer).
-        if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode();
+        if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode(this.ime);
         // Plain STOP also freezes/blanks the PPU (daid stop_instr).
         if (raw && typeof raw.enterStopDisplay === 'function') raw.enterStopDisplay();
         this.stopped=true;

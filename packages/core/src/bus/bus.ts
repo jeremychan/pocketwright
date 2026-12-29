@@ -183,10 +183,13 @@ export class Bus {
 
   // STOP entry (SameBoy enter_stop_mode): DIV is reset, which can clock
   // the APU frame sequencer if DIV bit 12/13 was high.
-  enterStopMode(): void {
+  enterStopMode(ime = false): void {
     this.apu.flushPending?.();
     const oldDiv = (this.timer as any).div ?? 0;
     this.timer.write(0xff04, 0);
+    // SameBoy enter_stop_mode: with IME=0 the DIV-reset signal
+    // is held (div_cycles = -4), delaying the counter restart.
+    if (!ime) this.timer.holdDiv(4);
     this.apu.divWrite(oldDiv, this.key1Double);
   }
 
@@ -209,7 +212,7 @@ export class Bus {
   // SameBoy stop(): single->double sets countdown=6/freeze=1, then
   // freeze=5 + halt countdown when no interrupt is pending;
   // double->single toggles immediately. CPU owns the halt countdown.
-  handleStop(interruptPending = false): boolean {
+  handleStop(interruptPending = false, ime = false): boolean {
     if (!this.key1Prep) return false;
     if (this.model!=="CGB") {
       this.key1Prep = false;
@@ -217,7 +220,7 @@ export class Bus {
       return true;
     }
     // Speed switch goes through stop mode entry: DIV reset first.
-    this.enterStopMode();
+    this.enterStopMode(ime);
     if (this.key1Double) {
       this.key1Double = false;
       this.apu.isDoubleSpeed = false;

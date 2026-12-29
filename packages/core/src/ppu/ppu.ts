@@ -785,7 +785,7 @@ export class PPU {
           } else {
             lycFlag = 0;
           }
-        } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+        } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
           lycFlag = this.lyc === 0 ? STAT_LYC_FLAG : 0;
         } else {
           if (this.oamPulseDelay > 0) {
@@ -824,23 +824,21 @@ export class PPU {
               return 0;
             }
           };
-          const physical = physAt(this.cyclesInLine);
-          // STAT mode bits lag the internal mode by 5 dots on DMG in
-          // Pocketwright coordinates (SameBoy display.c: mode bits
-          // change to 2 at dot 4, to 3 at cycles_for_line 84, while
-          // mode_for_interrupt edges at dot 3; Pocketwright dots run
-          // 1 later). Evidence: mooneye intr_2_mode3_timing handler
-          // STAT read at the mode2->3 boundary returns mode 2 in
-          // SameBoy where unlagged bits returned mode 3.
-          let useLag = this.model !== "CGB";
-          if (this.secondLineAfterEnable && physical === 3) useLag = true;
-          else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) useLag = true;
-          if (useLag) {
-            if (this.cyclesInLine < 5) modeBits = 0;
-            else modeBits = physAt(this.cyclesInLine - 5);
-          } else {
-            modeBits = physical;
-          }
+          // STAT mode bits lag the internal mode by 5 dots in
+          // Pocketwright coordinates on DMG and CGB alike
+          // (SameBoy display.c line loop is model-independent
+          // here: mode bits change to 2 at cycles_for_line 4, to
+          // 3 at 84, to 0 after the last pixel, while
+          // mode_for_interrupt edges earlier; Pocketwright dots
+          // run 1 later). Evidence: mooneye intr_2_mode3_timing
+          // handler STAT read at the mode2->3 boundary returns
+          // mode 2 in SameBoy where unlagged bits returned mode
+          // 3; daid speed_switch_timing_stat (CGB double speed)
+          // samples STAT every 10 dots and counts mode2/3/0 =
+          // 8/17/21 on hardware and SameBoy, but 8/17/20 with
+          // unlagged CGB bits at the corrected sample phase.
+          if (this.cyclesInLine < 5) modeBits = 0;
+          else modeBits = physAt(this.cyclesInLine - 5);
         }
         const high = this.stat & 0x78;
         return 0x80 | high | lycFlag | modeBits;
@@ -1905,9 +1903,11 @@ export class PPU {
     } else if (this.oamPulseDelay > 0) {
       // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
-    } else if (this.ly === 153 && this.cyclesInLine >= 12) {
-      // Line 153: LYC comparison value becomes 0 at dot 12 (SameBoy
-      // ly_for_comparison sequence 153 -> -1 -> 0), so LYC=0
+    } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
+      // Line 153: LYC comparison value becomes 0 at dot 12 on DMG
+      // and dot 16 on CGB-D+ (SameBoy display.c line-153 sleeps:
+      // DMG 2+4+2+4, CGB-D+ 2+2+4+4+4; ly_for_comparison
+      // sequence 153 -> -1 -> 0), so LYC=0
       // coincidence sets before line 0 begins. Record it in the
       // frozen flag too: the first dot of line 0 evaluates through
       // the pulse-delay freeze, and SameBoy's lyc_interrupt_line
@@ -1966,10 +1966,20 @@ export class PPU {
       }
     }
 
-    // Mode0 STAT level starts 5 dots after internal mode 3 end
-    // (SameBoy: mode_for_interrupt=0 at position 160, STAT line
-    // evaluated at the mode-bits change, cycles_for_line ~258 for
-    // SCX=0; mooneye intr_2_0_timing measures mode2->mode0 IRQ gap).
+    // Mode0 STAT level starts 6 dots after internal mode 3 end
+    // (80+mode3Len), one dot after the STAT mode bits leave
+    // mode 3. SameBoy display.c: at lcd_x=160 it sets
+    // mode_for_interrupt=0 and clears the mode bits, sleeps
+    // 1 dot, then repeats and only then calls GB_STAT_update,
+    // so the CPU-visible mode-0 IRQ edge lands a dot after the
+    // mode-bits change (cycles_for_line ~258 for SCX=0).
+    // Evidence: mooneye hblank_ly_scx_timing SCX=1 delays
+    // mode 3 by 1 dot; with the edge at 85+mode3Len both
+    // SCX=0/1 edges fell in the same HALT sample M-cycle and
+    // the handler read LY=65 for both, while hardware reads
+    // 66 for SCX=1. At 86+mode3Len the SCX=1 edge crosses
+    // into the next sample and the handler shifts one
+    // M-cycle, as on hardware; intr_2_* timings unchanged.
     // It also persists into dots 0-3 of the next line: SameBoy
     // keeps mode_for_interrupt=0 until the dot-3 line-start
     // evaluation switches it to 2, so with mode-0 and mode-2 (or
@@ -1979,7 +1989,7 @@ export class PPU {
     // one-dot gap this closes).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
-      const internalStart = 85 + this.mode3Len;
+      const internalStart = 86 + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
       if (this.ly >= 1 && this.cyclesInLine < 4) mode0Level = true;
     }
