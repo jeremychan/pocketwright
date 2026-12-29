@@ -30,6 +30,25 @@ export class GameBoy {
   private cycles = 0;
   private frameCount = 0;
   private doubleSpeedCarry = 0;
+  private apuPendingT = 0;
+
+  // APU time is batched to M-cycle granularity (flushed before any
+  // APU/DIV bus access via apu.flushPending) so DIV/APU events can be
+  // processed with the APU clock lagging the DIV edge, as in SameBoy.
+  private flushApu(): void {
+    if (this.apuPendingT > 0) {
+      const t = this.apuPendingT;
+      this.apuPendingT = 0;
+      this.apu.tick(t);
+    }
+  }
+
+  private queueApuTick(t: number, isDouble: boolean): void {
+    this.apu.isDoubleSpeed = isDouble;
+    this.apu.pc = this.cpu.pc;
+    this.apuPendingT += t;
+    if (this.apuPendingT >= 4) this.flushApu();
+  }
   // Flag for cpu_instrs aggregate to apply PPU unstick workaround (avoids breaking oam_bug)
   private isCpuInstrsAgg = false;
   private isSoundAgg = false;
@@ -122,6 +141,8 @@ export class GameBoy {
     this.cycles = 0;
     this.frameCount = 0;
     this.doubleSpeedCarry = 0;
+    this.apuPendingT = 0;
+    (this.apu as any).flushPending = () => this.flushApu();
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
       // In CGB double-speed, CPU runs 2x but PPU/APU stay at normal
@@ -152,9 +173,7 @@ export class GameBoy {
         if (this.isCpuInstrsAgg) {
           // skip APU for cpu_instrs agg max speed
         } else {
-          this.apu.isDoubleSpeed = isDouble;
-          this.apu.pc = this.cpu.pc;
-          this.apu.tick(ppuTick);
+          this.queueApuTick(ppuTick, isDouble);
         }
         return;
       }
@@ -166,9 +185,7 @@ export class GameBoy {
       }
       this.timer.tick(isDouble ? c : ppuTick);
       this.serial.tick(this.timer.div);
-      this.apu.isDoubleSpeed = isDouble;
-      this.apu.pc = this.cpu.pc;
-      this.apu.tick(ppuTick);
+      this.queueApuTick(ppuTick, isDouble);
       if (isDouble) {
         // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
         // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.
@@ -288,6 +305,7 @@ export class GameBoy {
   }
 
   saveState(): SerializedState {
+    this.flushApu();
     return {
       version: 1,
       model: this.model,

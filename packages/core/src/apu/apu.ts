@@ -141,9 +141,10 @@ export class APU {
   private squareClockActive = [false, false];
   private squareDutyOutput = [false, false];
 
-  // DIV phase within the 8192 T-cycle frame-sequencer period. Bit 12 is
-  // high for phase >= 4096; rising edge (secondary event) at 4096,
-  // falling edge (div event) at wrap. Post-boot DIV=$ABCC -> phase $BCC.
+  // DIV phase within the 8192 T-cycle frame-sequencer period. Rising
+  // edge (secondary event) at phase 4096, falling edge (div event) at
+  // wrap. Post-boot DIV=$ABCC -> phase $BCC. Events are processed
+  // with the APU clock 2 units (4T) behind the edge; see tick().
   private divPhase = 0xabcc & 0x1fff;
   private halfPhase = 0; // 0/1 T-cycle carry toward the next 2MHz unit
 
@@ -189,8 +190,11 @@ export class APU {
       this.skipDivEvent = 1;
       this.divDivider = 1;
     }
-    this.square[0].sampleCountdown = -1;
-    this.square[1].sampleCountdown = -1;
+    // SameBoy stores -1 in a uint16_t: 0xFFFF. The CGB trigger
+    // sample-index increment condition reads it unsigned, so keep
+    // the wrapped value rather than -1.
+    this.square[0].sampleCountdown = 0xffff;
+    this.square[1].sampleCountdown = 0xffff;
   }
 
   reset(): void {
@@ -638,6 +642,21 @@ export class APU {
     }
   }
 
+  /** Advance channel timers by T-cycles, converting to 2MHz units. */
+  private advance(tCycles: number): void {
+    const total = this.halfPhase + tCycles;
+    const units = total >> 1;
+    this.halfPhase = total & 1;
+    if (units) {
+      if (this.pendingEnvelopeTick) this.pendingEnvelopeIn -= units;
+      this.run(units);
+    }
+    this.divPhase += tCycles;
+    if (this.pendingEnvelopeTick && this.pendingEnvelopeIn <= 0) {
+      this.delayedEnvelopeTick();
+    }
+  }
+
   /** Advance the APU by T-cycles (normal-speed T; halved upstream in double speed). */
   tick(tCycles: number): void {
     let remaining = tCycles;
@@ -645,33 +664,37 @@ export class APU {
       // Chunk to the next DIV edge (rising at 4096, falling at wrap) and
       // to a pending delayed envelope tick, so events land in order.
       let chunk = remaining;
-      const toRising = this.divPhase < 4096 ? 4096 - this.divPhase : 8192 - this.divPhase;
-      if (chunk > toRising) chunk = toRising;
+      const toEdge = this.divPhase < 4096 ? 4096 - this.divPhase : 8192 - this.divPhase;
+      if (chunk > toEdge) chunk = toEdge;
       if (this.pendingEnvelopeTick) {
         const toEnv = this.pendingEnvelopeIn * 2 - this.halfPhase;
         if (toEnv > 0 && chunk > toEnv) chunk = toEnv;
       }
-      // Convert T-cycles to 2MHz units with carry.
-      const total = this.halfPhase + chunk;
-      const units = total >> 1;
-      this.halfPhase = total & 1;
-      if (units) {
-        if (this.pendingEnvelopeTick) {
-          this.pendingEnvelopeIn -= units;
+      const atEdge = chunk === toEdge;
+      if (atEdge && chunk >= 4) {
+        // SameBoy processes DIV/APU events with the APU clock 2 units
+        // (4T) behind the DIV bit edge: timers_run increments DIV
+        // (triggering the event, which flushes accumulated APU cycles)
+        // before adding the current M-cycle's APU cycles. The event's
+        // state changes are visible from the edge, but timers it arms
+        // (sweep calculation reload) count from the lagged point.
+        // Mirror that: run to edge-4T, process the event, then run
+        // the remaining 4T.
+        this.advance(chunk - 4);
+        if (this.divPhase + 4 === 4096) this.divSecondaryEvent();
+        else this.divEvent();
+        this.advance(4);
+        if (this.divPhase >= 8192) this.divPhase -= 8192;
+      } else {
+        this.advance(chunk);
+        if (this.divPhase === 4096) {
+          this.divSecondaryEvent();
+        } else if (this.divPhase >= 8192) {
+          this.divPhase -= 8192;
+          this.divEvent();
         }
-        this.run(units);
       }
-      this.divPhase += chunk;
       remaining -= chunk;
-      if (this.pendingEnvelopeTick && this.pendingEnvelopeIn <= 0) {
-        this.delayedEnvelopeTick();
-      }
-      if (this.divPhase === 4096) {
-        this.divSecondaryEvent();
-      } else if (this.divPhase >= 8192) {
-        this.divPhase -= 8192;
-        this.divEvent();
-      }
     }
   }
 
@@ -1066,7 +1089,7 @@ export class APU {
           let forceUnsurpressed = false;
           if (!this.isActive[index]) {
             if (this.isCgb) {
-              if (!(value & 4) && !(((ch.sampleCountdown - ch.delay) / 2) & 0x400)) {
+              if (!(value & 4) && !((((ch.sampleCountdown - ch.delay) & 0xffff) >> 1) & 0x400)) {
                 ch.currentSampleIndex = (ch.currentSampleIndex + 1) & 7;
                 forceUnsurpressed = true;
               }
@@ -1077,7 +1100,7 @@ export class APU {
             let extraDelay = 0;
             if (this.isCgb) {
               if (!ch.justReloaded && !(value & 4) &&
-                  !(((ch.sampleCountdown - 1 - ch.delay) / 2) & 0x400)) {
+                  !((((ch.sampleCountdown - 1 - ch.delay) & 0xffff) >> 1) & 0x400)) {
                 ch.currentSampleIndex = (ch.currentSampleIndex + 1) & 7;
                 ch.sampleSurpressed = false;
               } else if (ch.sampleLength === 0x7ff && oldSampleLength !== 0x7ff && ch.sampleSurpressed) {

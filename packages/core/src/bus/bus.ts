@@ -174,6 +174,7 @@ export class Bus {
   // STOP entry (SameBoy enter_stop_mode): DIV is reset, which can clock
   // the APU frame sequencer if DIV bit 12/13 was high.
   enterStopMode(): void {
+    this.apu.flushPending?.();
     const oldDiv = (this.timer as any).div ?? 0;
     this.timer.write(0xff04, 0);
     this.apu.divWrite(oldDiv, this.key1Double);
@@ -306,7 +307,7 @@ export class Bus {
         return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
       }
       case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
-      case 0xff76: case 0xff77: return this.apu.read(addr);
+      case 0xff76: case 0xff77: this.apu.flushPending?.(); return this.apu.read(addr);
       case 0xff51: case 0xff52: case 0xff53: case 0xff54: return 0xff; // write-only
       case 0xff55: {
         if (this.model!=="CGB") return 0xff;
@@ -320,7 +321,7 @@ export class Bus {
         return 0xf8 | (this.wramBank & 0x07);
       }
       default: {
-        if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
+        if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.flushPending?.(); return this.apu.read(addr); }
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
         // Unused IO registers read back FF (mooneye pop_timing pops
         // AF from FF03/FF04; F must come out F0, not 00).
@@ -336,6 +337,7 @@ export class Bus {
       case 0xff04: {
         // DIV write: resets DIV; a falling edge of bit 12 (13 in double
         // speed) clocks the APU frame sequencer (GB_set_internal_div_counter).
+        this.apu.flushPending?.();
         const oldDiv = (this.timer as any).div ?? 0;
         this.timer.write(addr, v);
         this.apu.divWrite(oldDiv, this.key1Double);
@@ -430,6 +432,7 @@ export class Bus {
       }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) {
+          this.apu.flushPending?.();
           this.apu.write(addr, v);
           break;
         }
