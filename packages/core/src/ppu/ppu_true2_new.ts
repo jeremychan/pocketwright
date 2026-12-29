@@ -870,7 +870,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   };
   const getLcdcBgEnEffAt = (dot: number, isPushingActive?: boolean): boolean => {
-    dot -= writeLatency + outputShift();
+    // The first pixel of the line is sampled at its actual render
+    // dot: an object fetch that stalls before x=0 delays that
+    // pixel's BG_EN sample by the full stall, while later pixels
+    // use the output-shifted phase (bg_en x0 ly19-22 vs x1 ly25).
+    dot -= writeLatency + (lcd_x === 0 ? 0 : outputShift());
     // Faithful SameBoy display.c 653-748 render-time check at output dot 80+mode3+outDelay bgEnOffset 0 no FIFO clear sprites still drawn
     // DMG: curOn immediate, CPU already emits old|BG_EN 1T intermediate then new per sm83_cpu.c 219-280, PPU no double OR
     // CGB single: immediate, CGB double: 2T old age<2 prevOn:curOn per sm83_cpu.c 289-296
