@@ -354,6 +354,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // (tile_sel/bg_map/win_map/tile_sel_win/scy) while palette edges in
   // bgp_change_sprites/obp0_change stay at their DMG-B positions.
   let fetched_objs = 0;
+  const fetched_obj_idx = new Set<number>();
   const outputShift = () => isCgb ? 0 : fetched_objs;
   const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot - writeLatency) : scxLineStart;
   const getScxDirect = (dot: number) => {
@@ -1622,6 +1623,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
       data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x1fff);
       fetched_objs++;
+      fetched_obj_idx.add(objIdx);
       n_visible_objs--;
     }
     during_object_fetch = false;
@@ -1691,6 +1693,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               // OBJ_EN off: don't draw via direct
             } else {
             for (const s of sprites) {
+              // A fetched object's row is exactly what the OAM FIFO
+              // holds; transparent FIFO pixels are transparent. The
+              // direct path is only for objects the fetch never
+              // reached -- redrawing a fetched sprite here with its
+              // mode-2 scan height resurrects pixels the fetch
+              // sampled as transparent (obj_size).
+              if (fetched_obj_idx.has(s.idx)) continue;
               if (lcd_x < s.x || lcd_x >= s.x + 8) continue;
               const h = (s as any).isTall ? 16 : 8;
               if (ly < s.y || ly >= s.y + h) continue;
