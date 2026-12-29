@@ -171,6 +171,19 @@ export class Bus {
     this.io[0x0f] = (cur | (1 << bit)) & 0xff;
   }
 
+  // STOP entry (SameBoy enter_stop_mode): DIV is reset, which can clock
+  // the APU frame sequencer if DIV bit 12/13 was high.
+  enterStopMode(): void {
+    const oldDiv = (this.timer as any).div ?? 0;
+    this.timer.write(0xff04, 0);
+    this.apu.divWrite(oldDiv, this.key1Double);
+  }
+
+  // STOP exits immediately if a joypad line is low (SameBoy exit_by_joyp).
+  joypExit(): boolean {
+    return ((this.joypad.read() & 0x0f) !== 0x0f);
+  }
+
   // CGB speed switch handling called from CPU STOP opcode
   handleStop(): boolean {
     if (!this.key1Prep) return false;
@@ -179,9 +192,12 @@ export class Bus {
       this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
       return true;
     }
+    // Speed switch goes through stop mode entry: DIV reset first.
+    this.enterStopMode();
     this.key1Double = !this.key1Double;
     this.key1Prep = false;
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
+    this.apu.isDoubleSpeed = this.key1Double;
     return true;
   }
   isDoubleSpeed(): boolean { return this.key1Double; }
@@ -318,21 +334,11 @@ export class Bus {
       case 0xff00: this.joypad.write(v); break;
       case 0xff01: case 0xff02: this.serial.write(addr, v); break;
       case 0xff04: {
-        // DIV write: if old DIV bit4 (internal bit12) was 1, triggers APU frame sequencer (SameSuite div_write_trigger)
+        // DIV write: resets DIV; a falling edge of bit 12 (13 in double
+        // speed) clocks the APU frame sequencer (GB_set_internal_div_counter).
         const oldDiv = (this.timer as any).div ?? 0;
-        const oldBit12 = (oldDiv >> 12) & 1;
         this.timer.write(addr, v);
-        if (oldBit12) {
-          try {
-            const apuAny = this.apu as any;
-            apuAny.frameSeqCycles = 0;
-            if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
-            else if (typeof apuAny.tickFrameSequencer === 'function') apuAny.tickFrameSequencer();
-          } catch {}
-        } else {
-          // Even if no FS trigger, DIV reset should reset APU FS cycle counter to align next tick 8192 later
-          try { (this.apu as any).frameSeqCycles = 0; } catch {}
-        }
+        this.apu.divWrite(oldDiv, this.key1Double);
         break;
       }
       case 0xff05: case 0xff06: case 0xff07: this.timer.write(addr, v); break;
@@ -424,21 +430,6 @@ export class Bus {
       }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) {
-          if (addr === 0xff26) {
-            // APU power-on glitch: if DIV bit 4 (or 5 in double speed) high at power-on, first DIV-APU event skipped
-            try {
-              const apuAny: any = this.apu;
-              const wasEnabled = apuAny.masterEnable;
-              const willEnable = (v & 0x80) !== 0;
-              if (!wasEnabled && willEnable) {
-                const div = (this.timer as any).div ?? 0;
-                const isDouble = this.key1Double;
-                const bit = isDouble ? 13 : 12;
-                const high = (div >> bit) & 1;
-                apuAny._pendingDivBitHigh = !!high;
-              }
-            } catch {}
-          }
           this.apu.write(addr, v);
           break;
         }

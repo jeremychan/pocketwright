@@ -139,7 +139,9 @@ export class GameBoy {
         if (this.isCpuInstrsAgg) {
           // skip APU for cpu_instrs agg max speed
         } else {
-          for (let i=0;i<ppuTick;i++) this.apu.tick(1);
+          this.apu.isDoubleSpeed = isDouble;
+          this.apu.pc = this.cpu.pc;
+          this.apu.tick(ppuTick);
         }
         return;
       }
@@ -151,8 +153,9 @@ export class GameBoy {
       }
       this.timer.tick(isDouble ? c : ppuTick);
       this.serial.tick(this.timer.div);
-      // APU per-T-cycle for wave just_read accuracy
-      for (let i=0;i<ppuTick;i++) this.apu.tick(1);
+      this.apu.isDoubleSpeed = isDouble;
+      this.apu.pc = this.cpu.pc;
+      this.apu.tick(ppuTick);
       if (isDouble) {
         // CPU double speed: we already ticked PPU/timer/apu at half rate, but CPU cycles still counted as c.
         // Extra bookkeeping not needed; runFrame will drive double CPU cycles per frame.

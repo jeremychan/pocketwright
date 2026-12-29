@@ -702,7 +702,10 @@ export class CPU {
         const second = this.fetch8() &0xff; // expect 0x00, but still consume
         // CGB double-speed: if KEY1 prepare set, STOP triggers speed switch, does NOT halt
         const raw: any = this.rawBus;
-        if (raw && typeof raw.handleStop === 'function') {
+        // A low joypad line exits STOP immediately without entering
+        // stop mode (no DIV reset), unless a speed switch is prepared.
+        const joypExit = raw && typeof raw.joypExit === 'function' ? raw.joypExit() : false;
+        if (raw && typeof raw.handleStop === 'function' && !joypExit) {
           const switched = raw.handleStop();
           if (switched) {
             // Per Pan: STOP for speed switch takes ~ 2050 M-cycles on real HW, but for emulation we just switch and continue.
@@ -713,6 +716,14 @@ export class CPU {
             break;
           }
         }
+        if (joypExit) {
+          this.stopped=false;
+          this.halted=false;
+          cycles=4;
+          break;
+        }
+        // Entering stop mode resets DIV (can clock the APU frame sequencer).
+        if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode();
         this.stopped=true;
         this.halted=true; // stop until joypad interrupt (or button)
         cycles=4; break;
