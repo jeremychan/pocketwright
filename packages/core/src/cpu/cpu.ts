@@ -523,16 +523,27 @@ export class CPU {
     return res;
   }
 
-  // Interrupt dispatch: 2 internal M-cycles, push PC hi, select
-  // vector from IE/IF, push PC lo, jump. With SP=0000 the pushed
-  // hi byte overwrites IE before selection, which can cancel the
+  // Interrupt dispatch (SameBoy sm83_cpu.c GB_cpu_run): discarded
+  // opcode fetch at PC, internal M-cycle (OAM-bug triggers on PC/SP),
+  // internal M-cycle, push PC hi, select vector from IE/IF, push PC
+  // lo, then 2T + 2T pending flush with IF cleared between them.
+  // Handler opcode is sampled exactly 20T after dispatch starts;
+  // the stack writes land at +12/+16. With SP=0000 the pushed hi
+  // byte overwrites IE before selection, which can cancel the
   // interrupt (PC=0000, IF kept) or select a different one; with
   // SP=0001 the lo byte overwrites IE after selection
   // (mooneye interrupts/ie_push).
   private dispatchInterrupt(): void {
     this.ime=false;
     this.flushPending();
-    this.tick(8);
+    // Discarded fetch: sampled now, its M-cycle is the pending 4T.
+    this.bus.read8(this.pc);
+    // Internal M-cycle: advance the fetch M-cycle, OAM-bug triggers,
+    // then a no-access M-cycle (pending grows to 8).
+    this.tick(this.pendingCycles);
+    this.triggerOamBugIfNeeded(this.pc);
+    this.triggerOamBugIfNeeded(this.sp);
+    this.pendingCycles = 8;
     this.sp = (this.sp-1)&0xffff;
     this.bus.write8(this.sp, (this.pc>>8)&0xff);
     const ie = this.rawBus.read8(0xffff)&0xff;
@@ -542,6 +553,10 @@ export class CPU {
     for (;bit<5;bit++) if (pending & (1<<bit)) break;
     this.sp = (this.sp-1)&0xffff;
     this.bus.write8(this.sp, this.pc&0xff);
+    // pending 4 -> flush 2, clear IF / set PC, flush final 2.
+    this.pendingCycles -= 2;
+    this.flushPending();
+    this.pendingCycles = 2;
     if (bit>=5) {
       this.pc = 0x0000;
     } else {
@@ -549,6 +564,7 @@ export class CPU {
       this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
       this.pc = INT_VECTORS[bit] &0xffff;
     }
+    this.flushPending();
   }
 
   // Interrupt handling returns T-cycles if interrupt serviced, else null.
