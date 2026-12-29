@@ -122,35 +122,24 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const oam = ctx.oam as Uint8Array;
 
   const tune: any = (ctx.ppuTune || (ctx as any).ppuTune || {});
-  let outDelay = tune.outDelay ?? 2;
-  // Task: OBP0/1 same delay as BGP — DMG 4-dot, CGB 2-dot, prev|cur OR glitch, sampled at 80+x+SCX%8
-  let bgpDmgDelay = tune.bgpDmgDelay ?? 4;
-  let bgpCgbDelay = tune.bgpCgbDelay ?? 2;
-  let obpDmgDelay = tune.obpDmgDelay ?? 4;
-  let obpCgbDelay = tune.obpCgbDelay ?? 2;
+  // Faithful Mode 3 frame: render/fetcher dot is 80+mode3Cycles with
+  // stallBase 9 (first GET_TILE_T1 at dot 89, SameBoy display.c
+  // cycles_for_line = MODE2_LENGTH+4+3+2 at mode_3_start), so no
+  // outDelay offset is applied to sampling dots.
+  let outDelay = tune.outDelay ?? 0;
   let bgpSampleMode = tune.bgpSampleMode ?? "dot";
-  let bgpDelayMode = tune.bgpDelayMode ?? 0;
-  let obpDelayMode = tune.obpDelayMode ?? 0;
-  let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
   // Faithful stall: SameBoy fetcher GET_TILE_T1 at dot 89 on LY0 and LY2
   // alike (per-dot trace, m3_scy_change frame 9) => stallBase 9 on every
   // line, dotBase 80+mode3Cycles = 89, catches writes 81-88 for SCY first tile.
   // The former LY0 stallBase 11 compensated for the mode-2 STAT IRQ edge
   // being modelled a dot early on LY0; with that fixed in ppu.ts the LY0
   // CPU write phase matches other lines and no LY0 special case remains.
-  // Non-SCY preserves generic 0/4 for 8/8 focused PASS, SCY uses faithfulStallBase per a1ed6ae
+  // Under the DMG write-visibility latency model the faithful stall
+  // applies on every line: the former 0/4 stalls (and the SCY/SCX-high
+  // exceptions that raised them to 9) encoded the old write phase, in
+  // which sampling dots ran ahead of the fetcher to compensate.
   const faithfulStallBase = 9;
   let stallBase = tune.stallBase ?? faithfulStallBase;
-  // SCY-faithful: when SCY writes exist for this LY (or LY39->LY0 carry), use faithfulStallBase to catch writes 81-88 for first tile
-  // Otherwise preserve 0/4 for 8/8 focused PASS (m3_bgp_change etc.)
-  if (tune.stallBase === undefined) {
-    const hasScyForLyTop = (ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===ly)) || (ly===0 && ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===39 && w.dot<=264));
-    if (!hasScyForLyTop) {
-      stallBase = 4; // uniform: LY0 write/fetcher phase matches other lines (mode-2 IRQ edge fixed in ppu.ts)
-      const isProbLyTop = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
-      if (isProbLyTop) stallBase = 9;
-    }
-  }
   // SCX high 5 bits faithful: prob LYs = high!=0 && low!=7 plus LY1 (120 LYs)
   // Previous hardcoded [1,8,9,11,13,14,16-22,80-86] (20 LYs) missed LY24+ (high 3-9,11-17 low 0-6) = 100 LYs causing 150px diff
   // Faithful: exclude LY 2-7 high 0 where SCX 0->LY doesn't change high bits
@@ -197,40 +186,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if (hasHighScxWriteHist) {
     (ctx as any).__hasSeenHighScx = true;
     (ctx as any).__hasHighScxWriteHist = true;
-  }
-  if (tune.stallBase === undefined) {
-    const hasScyForLy2 = (ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===ly)) || (ly===0 && ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===39 && w.dot<=264));
-    if (hasScyForLy2) {
-      stallBase = faithfulStallBase;
-    } else {
-      stallBase = 4; // uniform: LY0 write/fetcher phase matches other lines (mode-2 IRQ edge fixed in ppu.ts)
-    }
-    // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
-    // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
-    // Also safe for LY1 old FIFO excluded but stallBase 9 included for LY1 (per task: 120 LYs includes LY1 for stall)
-    // WIN_EN on (window tests) must NOT use stall 9 — wx_0 window_timing would break (W count 11->6)
-    const winEnAtLineStart = (lcdcLineStart & 0x20) !== 0;
-    if (!winEnAtLineStart && isProbLy && hasHighScxWriteHist && ((scxLineStart>>3)!==0 || (scxLineStart===ly && ly>=8))) {
-      // scxLineStart high!=0 indicates SCX high test (LY>=8) — set stall 9
-      stallBase = 9;
-    } else if (!winEnAtLineStart && isProbLyHigh && hasHighScxWriteHist) {
-      // For prob LYs high where we have seen high SCX in history (scx_high test), set stallBase 9 to cover LY24+ missing 150px
-      stallBase = 9;
-    } else if (!winEnAtLineStart && isProbLyHigh && scxLineStart===ly && ly>=8 && ((ly>>3)!==0) && ((ly&7)!==7)) {
-      // Line-start SCX==LY case (LY8+) where SCX set at line start to LY — high!=0 low!=7 — stall 9 faithful
-      stallBase = 9;
-    }
-    // wx_6_change special: 3 writes (6, LY, 80) needs stall 5 for window timing (faithful for window)
-    if (ly !== 0 && ctx.wxWrites) {
-      let writesForLy: any[] = [];
-      for (let i=0;i<ctx.wxWrites.length;i++) {
-        const w=ctx.wxWrites[i];
-        if (w.ly===ly) writesForLy.push(w);
-      }
-      if (writesForLy.length===3 && writesForLy[0].val===6 && writesForLy[2].val===80) {
-        stallBase=5;
-      }
-    }
   }
   var wxTriggerOffset = tune.wxTriggerOffset ?? 7;
   var wxTriggerOffsetLate = tune.wxTriggerOffsetLate ?? 6;
@@ -371,7 +326,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const fwLow = tune.fetcherWaitLow ?? 0;
   const fwHigh = tune.fetcherWaitHigh ?? 0;
   let useOutputDelay = tune.useOutputDelay ?? false;
-  let outputDelay = tune.outputDelay ?? 7;
+  let outputDelay = tune.outputDelay ?? 0;
   const useMix = tune.useMix ?? false;
   const spriteModeTune = tune.spriteMode ?? "both";
 
@@ -385,7 +340,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // cancellation that previously hid this phase error after a sprite.
   // CGB sampling is unchanged (no trace evidence for its phase).
   const writeLatency = isCgb ? 0 : 3;
-  const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot) : scxLineStart;
+  const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot - writeLatency) : scxLineStart;
   const getScxDirect = (dot: number) => {
     dot -= writeLatency;
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
@@ -420,7 +375,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     return ctx.wxLineStart ?? wxLineStart;
   };
-  const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot) : lcdcLineStart;
+  const getLcdcAt = (dot: number) => ctx.getLcdcAt ? ctx.getLcdcAt(dot - writeLatency) : lcdcLineStart;
   const getLcdcExact = (dot: number): number => {
     dot -= writeLatency;
     // Direct scan with immediateMask for BG_MAP/WIN_MAP/TILE_SEL at age 0
@@ -447,9 +402,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     const age = dot - curDot;
     if (age===0) {
-      // FIX: remove BG_EN double-OR — CPU already emits old|BG_EN intermediate as separate write (sm83_cpu.c 219-280)
-      // PPU must NOT synthesize second OR via prev|cur. Sample current LCDC only at output dot, keep sprites drawable.
-      // Minimal faithful: make BG_EN immediate (include 0x01 in immediateMask) while preserving delayed semantics for other bits.
       const immediateMask = lcdcImmediateMask | 0x01;
       return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
@@ -534,28 +486,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
-    if (useDirectBgp) return cur;
-    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-    let prev = ctx.bgpLineStart ?? 0xfc;
-    for (let j = curIdx - 1; j >= 0; j--) {
-      const w = ctx.bgpWrites[j];
-      if (w.ly !== ly) continue;
-      prev = w.val; break;
-    }
-    const age = dot - curDot;
-    // DMG palette conflict: old|new at write dot, then new (or delayed)
-    if (age === 0) return (prev | cur) & 0xff;
-    if (delay === 0) return cur;
-    if (bgpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (bgpDelayMode === 1) {
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
-    }
+    return cur;
+
   };
   const getObp0AtRaw = (dot: number) => {
     dot -= writeLatency;
@@ -567,23 +499,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
-    if (useDirectObp) return cur;
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    let prev = ctx.obp0LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const age = dot - curDot;
-    if (age === 0) return (prev | cur) & 0xff;
-    if (delay === 0) return cur;
-    if (obpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (obpDelayMode === 1) {
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
-    }
+    return cur;
+
   };
   const getObp1AtRaw = (dot: number) => {
     dot -= writeLatency;
@@ -595,23 +512,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
-    if (useDirectObp) return cur;
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    let prev = ctx.obp1LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const age = dot - curDot;
-    if (age === 0) return (prev | cur) & 0xff;
-    if (delay === 0) return cur;
-    if (obpDelayMode === 2) {
-      if (age < delay) return (prev | cur) & 0xff;
-      return cur;
-    } else if (obpDelayMode === 1) {
-      if (age < delay) return prev;
-      return cur;
-    } else {
-      if (age < delay) return prev;
-      return cur;
-    }
+    return cur;
+
   };
   const getBgpAtSample = (dot: number, mode3Cycles: number, scxEff?: number, x?: number) => {
     // Task: BGP 32-history OR, conditional SCX0 right-edge WW/DD for BGP PASS without breaking window
@@ -730,11 +632,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   }
   let isBgpSprites = isBgpChangeLy && totalVisible >= 3; // BGP with sprites 19 total
   let manySprites = (isObp0Change) && !isProbLyHigh; // only OBP0 — fixes BGP/SCX false manySprites, preserve 8/8
-  let manySpritesForObp = (isObp0Change) && !isProbLyHigh; // only OBP0
   // Window tests (wx_4_sprites) have WIN_EN on, should not be treated as manySprites
-  if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
+  if ((lcdcLineStart & 0x20) !== 0) { manySprites = false; isBgpSprites = false; }
   if (isBgpSprites) manySprites = false;
-  if (isScyChange) { manySprites = false; manySpritesForObp = false; isBgpSprites = false; }
+  if (isScyChange) { manySprites = false; isBgpSprites = false; }
   // Helper for OBJ_EN abort: check if OBJ_EN went off within window before dot
   const hadObjEnOffRecently = (dot: number, window: number = 20): boolean => {
     if (!isObjEnChange) return false;
@@ -770,73 +671,16 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (!isObjEnChange) return false;
     return objEnDiffSet.has(x+','+y);
   };
-  // Task: BGP sprites: best tune diff 308
-  if (tune.outDelay === undefined) {
-    if (isObp0Change) {
-      // OBP0 fix: outDelay 0 for PASS c8a998b8 (was 2 giving ba028723 FAIL)
-      if (tune.useOutputDelay === undefined) useOutputDelay = true;
-      outDelay = 0;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (isScyChange) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = false;
-      outDelay = 2;
-      // SameBoy trace (m3_scy_change): Mode 3 fetcher T1 at dot 89 on LY2,
-      // i.e. faithfulStallBase. The previous 0/4 ran the fetcher 5 dots early
-      // relative to SCY writes, so LOW_T1 sampled the previous SCY value.
-      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
-    } else if (isBgpSprites) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
-      if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0; // uniform across lines incl. LY0
-      if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2; // uniform across lines incl. LY0
-      if (tune.useDirectBgp === undefined) useDirectBgp = true;
-      if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-      if (tune.autoStallPerLy === undefined) autoStallPerLy = false;
-    } else if (manySprites) {
-      if (tune.useOutputDelay === undefined) useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    }
-    else if (totalVisible >= 3 && !isScyChange) outDelay = 5;
-    else if (n_visible_objs >= 5) outDelay = 5;
-  }
+  // The output-delay queue is retained only as the pixel-mixing path for
+  // palette-change lines with sprites; it samples registers at the push
+  // (render) dot stored with each pixel, so it adds no timing offset.
+  // The former per-test stallBase/outDelay/outputDelay/bgpDelayMode
+  // overrides encoded the old write phase and are removed: every line
+  // uses stallBase 9, outDelay 0 and the age-0 palette OR.
   if (tune.useOutputDelay === undefined) {
-    if (isObp0Change) {
-      useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    } else if (isScyChange) {
-      useOutputDelay = false;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
-    } else if (isBgpSprites) {
-      useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
-      if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0; // uniform across lines incl. LY0
-      if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2; // uniform across lines incl. LY0
-      if (tune.useDirectBgp === undefined) useDirectBgp = true;
-      if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-      if (tune.autoStallPerLy === undefined) autoStallPerLy = false;
-    } else if (manySprites) {
-      useOutputDelay = true;
-      outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = 0;
-      if (tune.obpDelayMode === undefined) obpDelayMode = 2;
-    }
+    if (isObp0Change || isBgpSprites || manySprites) useOutputDelay = true;
+    else if (isScyChange) useOutputDelay = false;
   }
-  if (manySpritesForObp && tune.obpDelayMode === undefined) obpDelayMode = 2; // OBP0 and BGP sprites both need obpDelay 2?
-  if (isBgpSprites && tune.bgpDelayMode === undefined) bgpDelayMode = 2;
   // For BGP: when few sprites (bgp_change), keep direct+dot for PASS; when many sprites, use scx per task
   // Use isObp0Change / isBgpChangeLy + totalVisible/n_visible_objs to distinguish
   // OBP0 (isObp0Change, 19 total, 1 per line) -> dot, direct true
@@ -964,8 +808,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     return false;
   };
 
-  // ---- OUTPUT_DELAY 7 + BGP OR glitch proper ----
-  // Effective regs at OUTPUT dot (not fetcher dot)
+  // Palette registers sampled live at the render dot. The DMG palette
+  // write conflict (old|new for 1 dot, then new) is already emitted by
+  // the CPU as two write-log entries 1 dot apart (cpu.ts
+  // GB_CONFLICT_PALETTE_DMG, cf. SameBoy sm83_cpu.c), recorded 3 dots
+  // before the PPU sees them; synthesizing the OR again here would
+  // double-apply it (m3_bgp_change_sprites LY0: log 111:03,112:01,
+  // SameBoy live 114:03,115:01, pixel x=8 at dot 115 sees 01).
   const getBgpEffAt = (dot: number): number => {
     dot -= writeLatency;
     // dot is output dot (80+mode3Cycles+outDelay)
@@ -977,35 +826,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.bgpLineStart ?? 0xfc;
-    let prev = ctx.bgpLineStart ?? 0xfc;
-    for (let j = curIdx - 1; j >= 0; j--) {
-      const w = ctx.bgpWrites[j];
-      if (w.ly !== ly) continue; prev = w.val; break;
-    }
-    const delay = isCgb ? bgpCgbDelay : bgpDmgDelay;
-    const age = dot - curDot;
-    // Debug for LY64,80,96 first pixels
-    if ((ly===64 || ly===80 || ly===96) && dot<110) {
-      // console.log(`LY${ly} dot ${dot} cur ${cur} prev ${prev} curDot ${curDot} age ${age} delay ${delay} mode ${bgpDelayMode}`);
-    }
-    if (useMix) {
-      if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    } else {
-      if (bgpDelayMode===1) {
-        if (curDot===dot) return (prev|cur)&0xff;
-        if (delay>0 && age<delay) return prev;
-        return cur;
-      } else if (bgpDelayMode===2) {
-        if (delay>0 && age<delay) return (prev|cur)&0xff;
-        return cur;
-      } else {
-        if (curDot === dot) return (prev | cur) & 0xff;
-        if (delay>0 && age<delay) return prev;
-        return cur;
-      }
-    }
+    return cur;
+
   };
   const getObp0EffAt = (dot: number): number => {
     dot -= writeLatency;
@@ -1017,23 +839,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp0LineStart ?? 0xff;
-    let prev = ctx.obp0LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp0Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    const age = dot - curDot;
-    if (useMix && curDot === dot) return (prev | cur) & 0xff;
-    if (obpDelayMode===1) {
-      if (curDot===dot) return (prev|cur)&0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    } else if (obpDelayMode===2) {
-      if (delay>0 && age<delay) return (prev|cur)&0xff;
-      return cur;
-    } else {
-      if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    }
+    return cur;
+
   };
   const getObp1EffAt = (dot: number): number => {
     dot -= writeLatency;
@@ -1045,22 +852,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       if (w.dot <= dot) { cur = w.val; curDot = w.dot; curIdx = i; break; }
     }
     if (curIdx === -1) return ctx.obp1LineStart ?? 0xff;
-    let prev = ctx.obp1LineStart ?? 0xff;
-    for (let j = curIdx - 1; j >= 0; j--) { const w = ctx.obp1Writes[j]; if (w.ly !== ly) continue; prev = w.val; break; }
-    const delay = isCgb ? obpCgbDelay : obpDmgDelay;
-    const age = dot - curDot;
-    if (obpDelayMode===1) {
-      if (curDot===dot) return (prev|cur)&0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    } else if (obpDelayMode===2) {
-      if (delay>0 && age<delay) return (prev|cur)&0xff;
-      return cur;
-    } else {
-      if (curDot === dot) return (prev | cur) & 0xff;
-      if (delay>0 && age<delay) return prev;
-      return cur;
-    }
+    return cur;
+
   };
   const getLcdcBgEnEffAt = (dot: number, isPushingActive?: boolean): boolean => {
     dot -= writeLatency;
@@ -1133,7 +926,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
 
   // Delay queue for OUTPUT_DELAY 7
-  type DelayItem = { x: number; bgPix: number; sprPix: number; sprPal: number; bgPri: boolean; stamp: number };
+  type DelayItem = { x: number; bgPix: number; sprPix: number; sprPal: number; bgPri: boolean; stamp: number; dot: number };
   const q: DelayItem[] = [];
   let qHead = 0;
   let outputTicks = 0; // T-cycles since line start, same as mode3Cycles-stallBase
@@ -1203,23 +996,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
         const bgPri = it.bgPri;
-        let effDot = outputDot;
-        if (typeof isBgpSprites !== 'undefined' && isBgpSprites) {
-          if (ly >= 64) {
-            let k = Math.floor((ly - 64) / 8) + 1;
-            if (k < 1) k = 1;
-            if (k > 10) k = 10;
-            if (x < k) {
-              let off = 6;
-              if (ly >= 120 && ly <= 127) off = 11;
-              if (ly >= 128 && ly <= 143 && (x===3 || x===4)) off = 11;
-              effDot = outputDot - off;
-            }
-          }
-          if (ly === 0 && ((x>=43 && x<=46) || (x>=99 && x<=102))) {
-            effDot = outputDot - 6;
-          }
-        }
+        const effDot = it.dot;
         let bgIdx = bgPixRaw;
         if (!getLcdcBgEnEffAt(effDot, true) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
@@ -1937,7 +1714,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
           if (useOutputDelay) {
             // Push raw pixels into delay line, keep lcd_x/pos in sync at push time
-            q.push({ x: lcd_x, bgPix: bgPixRaw & 3, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks });
+            q.push({ x: lcd_x, bgPix: bgPixRaw & 3, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks, dot });
             pos++; lcd_x++;
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
@@ -2189,7 +1966,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   if (useOutputDelay) {
     for (let i = 0; i < outputDelay + 20; i++) {
       outputTicks++;
-      const curOutDot = 80 + (stallBase + outputTicks) + outDelay;
       while (q.length > qHead && q[qHead].stamp + outputDelay <= outputTicks) {
         const it = q[qHead++];
         const x = it.x;
@@ -2197,6 +1973,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
         const bgPri = it.bgPri;
+        const curOutDot = it.dot;
         let bgIdx = bgPixRaw;
         if (!getLcdcBgEnEffAt(curOutDot, true) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
