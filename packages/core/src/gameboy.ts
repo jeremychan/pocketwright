@@ -134,6 +134,7 @@ export class GameBoy {
         this.ppu.tick(ppuTick);
         // Timer always needed
         this.timer.tick(isDouble ? c : ppuTick);
+        this.serial.tick(this.timer.div);
         // APU handling: cpu_instrs agg -> skip APU for max speed, else always tick APU (frame sequencer must tick even with no channel, for len ctr + dmg_sound singles correctness when fastMode used in custom runners)
         if (this.isCpuInstrsAgg) {
           // skip APU for cpu_instrs agg max speed
@@ -149,6 +150,7 @@ export class GameBoy {
         b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
       }
       this.timer.tick(isDouble ? c : ppuTick);
+      this.serial.tick(this.timer.div);
       // APU per-T-cycle for wave just_read accuracy
       for (let i=0;i<ppuTick;i++) this.apu.tick(1);
       if (isDouble) {

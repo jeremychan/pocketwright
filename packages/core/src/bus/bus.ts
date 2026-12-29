@@ -32,6 +32,7 @@ export class Bus {
     this.joypad = opts.joypad;
     this.model = opts.model;
     this.serial = opts.serial ?? new Serial();
+    this.serial.irqSink = () => this.requestInterrupt(3);
   }
 
   reset(): void {
