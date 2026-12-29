@@ -1,3 +1,22 @@
+# Pocketwright Status — 2026-12-29 mealybug residuals 36ea108 / 11384ca
+
+## Current (2026-12-29, trace/mealybug-residuals)
+- Mealybug dmg_blob exact 24/24 (was 18/24), total blob diff 477 -> 0.
+  Focused canonical 14/14 (protected 8/8); bg_en flips exact 1e916ea0.
+- Corrections: OBJ_SIZE sampled per tile-data byte at DMG-B object-fetch
+  phase (low/high row mixing, obj_size 245->0, obj_size_scx 150->0) and
+  direct sprite path no longer redraws fetched objects; wx_triggered
+  clears inside GET_TILE_T1 sampled end-of-dot, no lcd_x desync when a
+  late trigger follows WIN_EN re-enable, DMG window pixel-insertion
+  glitch when WIN_EN off at WX match (win_en_multiple_wx 46->0);
+  aborted object fetch counts toward output phase and is not
+  direct-redrawn (obj_en 8->0, obj_en_variant 24->0); BG_EN sampled at
+  actual render dot for x=0 only (bg_en 4->0).
+- Gates: bun src 40/40, src+dist 80/80, tsc PASS (2048MB), dist rebuilt.
+  dmg-acid2 exact vs expected png (was 24px on main), cgb-acid2
+  framebuffer unchanged. Broader accuracy suite not rerun; overall
+  150/167 = prior 149 + bg_en canonical flip. CGB unverified.
+
 # Pocketwright Status — 2026-12-29 DMG blob phase aa0755e / 5a1473f
 
 ## Current (2026-12-29, trace/dmg-blob-phase)
