@@ -768,7 +768,7 @@ export class CPU {
         const joypExit = raw && typeof raw.joypExit === 'function' ? raw.joypExit() : false;
         const intPending = ((this.rawBus.read8(0xffff) & this.rawBus.read8(0xff0f)) & 0x1f) !== 0;
         if (raw && typeof raw.handleStop === 'function' && !joypExit) {
-          const switched = raw.handleStop(intPending);
+          const switched = raw.handleStop(intPending, this.ime);
           if (switched) {
             // Speed switch: CPU halts 0x20008 T-cycles (SameBoy
             // speed_switch_halt_countdown) unless an interrupt was
@@ -793,7 +793,7 @@ export class CPU {
           break;
         }
         // Entering stop mode resets DIV (can clock the APU frame sequencer).
-        if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode();
+        if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode(this.ime);
         // Plain STOP also freezes/blanks the PPU (daid stop_instr).
         if (raw && typeof raw.enterStopDisplay === 'function') raw.enterStopDisplay();
         this.stopped=true;
