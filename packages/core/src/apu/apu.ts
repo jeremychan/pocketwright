@@ -197,9 +197,9 @@ export class APU {
     this.square[1].sampleCountdown = 0xffff;
   }
 
-  reset(): void {
+  reset(divCounter = 0xabcc): void {
     this.regs.fill(0);
-    this.divPhase = 0xabcc & 0x1fff;
+    this.divPhase = divCounter & 0x1fff;
     this.halfPhase = 0;
     this.isDoubleSpeed = false;
     this.duringDivWrite = false;

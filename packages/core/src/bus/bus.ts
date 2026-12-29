@@ -7,6 +7,7 @@ export class Bus {
   private apu: any;
   private joypad: any;
   private model: string;
+  dmgCompat = false; // CGB model running a DMG cartridge (set by GameBoy)
   private vram = new Uint8Array(0x4000); // legacy mirror, unused; real VRAM in PPU
   private wram = new Uint8Array(0x8000); // 32KB CGB (8x4K)
   private hram = new Uint8Array(0x7f);
@@ -370,6 +371,15 @@ export class Bus {
         if (this.model!=="CGB") return 0xff;
         return 0xf8 | (this.wramBank & 0x07);
       }
+      // Undocumented CGB registers (SameBoy memory.c): FF72/FF73 are
+      // plain storage on CGB, FF74 only in CGB mode, FF75 storage
+      // with bits 0-3 and 7 reading as 1. All read FF on DMG.
+      case 0xff72: case 0xff73:
+        return this.model === "CGB" ? this.io[addr - 0xff00] : 0xff;
+      case 0xff74:
+        return this.model === "CGB" && !this.dmgCompat ? this.io[0x74] : 0xff;
+      case 0xff75:
+        return this.model === "CGB" ? this.io[0x75] | 0x8f : 0xff;
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.flushPending?.(); return this.apu.read(addr); }
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
