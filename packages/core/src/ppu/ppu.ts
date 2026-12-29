@@ -1910,7 +1910,7 @@ export class PPU {
     if (fromScan) {
       // Scan snapshot is authoritative once mode 2 has run: it
       // already applied the DMA stale-bus/conflict rules.
-      for (const s of this.scanSprites) spritesOnLine.push({ oamX: s.x, x: s.x - 8, idx: s.idx });
+      for (const s of this.scanSprites ?? []) spritesOnLine.push({ oamX: s.x, x: s.x - 8, idx: s.idx });
     } else {
       let selected = 0;
       for (let i = 0; i < 40; i++) {
