@@ -310,6 +310,18 @@ export class PPU {
       for (let i=0;i<POST_BOOT_VRAM.length && i<this.vram.length;i++) {
         this.vram[i] = POST_BOOT_VRAM[i];
       }
+      // DMG boot ROM also leaves the logo tile indices in the $9800
+      // map at $9904 (tiles $01-$0C, $19) and $9924 (tiles
+      // $0D-$18); bully checks this initial map data on DMG. The
+      // CGB boot ROM fades/clears the map before handoff to a CGB
+      // cart, and samesuite CGB captures assume a clear map.
+      if (this.model !== "CGB" || this.dmgCompat) {
+        for (let i = 0; i < 12; i++) {
+          this.vram[0x1904 + i] = i + 1;
+          this.vram[0x1924 + i] = i + 0x0d;
+        }
+        this.vram[0x1910] = 0x19;
+      }
     }
     this.oam.fill(0);
     this.regs.fill(0);
