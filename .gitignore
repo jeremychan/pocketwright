@@ -21,3 +21,5 @@ tests/roms/*
 !tests/fixtures/**/*.gb
 !fixtures/**/*.gb
 .DS_Store
+tools/shootout/.cache.json
+tools/shootout/.todo.json

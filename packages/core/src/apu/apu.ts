@@ -396,7 +396,46 @@ export class APU {
     return 0xFF;
   }
 
+  // CGB PCM12/PCM34 (FF76/FF77): current per-channel output amplitude
+  // (0 when the channel is inactive), ch1/ch3 in the low nibble.
+  // Pulse: duty waveform bit ? envelope volume : 0 (SameBoy duties table).
+  // Wave: current sample nibble shifted by NR32 volume code.
+  // Noise: LFSR bit 0 ? envelope volume : 0.
+  private static readonly DUTIES: number[] = [
+    0, 0, 0, 0, 0, 0, 0, 1,
+    1, 0, 0, 0, 0, 0, 0, 1,
+    1, 0, 0, 0, 0, 1, 1, 1,
+    0, 1, 1, 1, 1, 1, 1, 0,
+  ];
+
+  private pulseAmplitude(ch: PulseChannel): number {
+    if (!ch.enabled || !ch.dacEnabled) return 0;
+    return APU.DUTIES[(ch.duty & 3) * 8 + (ch.dutyPos & 7)] ? ch.volume & 0x0f : 0;
+  }
+
+  private waveAmplitude(): number {
+    const w = this.ch3;
+    if (!w.enabled || !w.dacEnabled) return 0;
+    const nibble = (w.sampleIdx & 1)
+      ? (w.currentSampleByte & 0x0f)
+      : ((w.currentSampleByte >> 4) & 0x0f);
+    const shift = w.volumeCode === 0 ? 4 : w.volumeCode - 1;
+    return (nibble >> shift) & 0x0f;
+  }
+
+  private noiseAmplitude(): number {
+    const n = this.ch4;
+    if (!n.enabled || !n.dacEnabled) return 0;
+    return (n.lfsr & 1) ? n.volume & 0x0f : 0;
+  }
+
   read(addr: number): number {
+    if (addr === 0xff76 || addr === 0xff77) {
+      if (this.model !== 'CGB') return 0xff;
+      return addr === 0xff76
+        ? ((this.pulseAmplitude(this.ch2) << 4) | this.pulseAmplitude(this.ch1)) & 0xff
+        : ((this.noiseAmplitude() << 4) | this.waveAmplitude()) & 0xff;
+    }
     if (addr >= 0xff30 && addr <= 0xff3f) {
       if (this.ch3.enabled) {
         if (this.model === 'CGB') {

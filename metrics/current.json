@@ -1,5 +1,5 @@
 {
-  "commit": "36ea108",
+  "commit": "36b475d",
   "date": "2026-12-29T18:30:00.000Z",
   "focused": {
     "passed": 14,
@@ -7,12 +7,13 @@
     "total": 14
   },
   "model": "DMG",
-  "note": "Mealybug residuals slice: OBJ_SIZE sampled per tile-data byte at DMG-B object-fetch phase (low/high row mixing) and direct sprite path no longer redraws fetched objects (obj_size 245->0, obj_size_scx 150->0); wx_triggered clears inside GET_TILE_T1 sampled end-of-dot, no lcd_x desync when late trigger follows WIN_EN re-enable, DMG window pixel-insertion glitch when WIN_EN off at WX match (win_en_multiple_wx 46->0); aborted object fetch counts toward output phase and is not direct-redrawn (obj_en 8->0, obj_en_variant 24->0); BG_EN sampled at actual render dot for x=0 only (bg_en 4->0). Focused canonical 14/14, mealybug dmg_blob exact 24/24 (was 18/24), total blob diff 477->0. dmg-acid2 now exact vs expected png (was 24px), cgb-acid2 framebuffer unchanged. Overall 150/167 = prior 149 + bg_en canonical flip; broader suite not rerun. CGB unverified.",
-  "overall": 0.898,
+  "note": "Shootout slice: durable GBEmulatorShootout-equivalent runner (tools/shootout-run.ts, manifest tools/shootout/tests.json) measured 106/261 at 50aa2ba -> 123/261 after CGB palette-RAM colour output, renderer VRAM bank bit (attributes were read from tile map), and PCM12/PCM34 registers. Per-suite after: acid 1/5 (2 INFO), ashiepaws 0/3, ax6 0/3, blargg 35/51, cpp 1/4, daid 1/9 (1 INFO), mealybug 24/24, mooneye 50/97, samesuite 11/68. Denominator DMG+CGB=261 (3 SGB excluded, as DocBoy 258/261). Scoring: first frame matching reference PNG under grayscale tol 50, up to runtime+2s emulated (upstream polls 0.1s wall to runtime+startup+5s). Focused canonical 14/14, protected 8/8, mealybug dmg_blob 24/24 unchanged. Old 150/167 aggregate superseded by measured shootout score; not comparable.",
+  "overall": 0.471,
   "overall_tests": {
-    "passed": 150,
-    "pct": 89.8,
-    "total": 167
+    "passed": 123,
+    "pct": 47.1,
+    "total": 261,
+    "basis": "GBEmulatorShootout DMG+CGB measured"
   },
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
@@ -32,8 +33,40 @@
   },
   "gates": {
     "bun_test": "80/80 PASS (40/40 src)",
-    "tsc": "PASS 2048MB",
+    "tsc": "core PASS 2048MB (root tsc pre-existing error in untouched tools/ppu_accuracy.ts)",
     "focused": "14/14 canonical, protected 8/8",
-    "mealybug": "24/24 dmg_blob exact"
+    "mealybug": "24/24 dmg_blob exact",
+    "shootout": "123/261 (was 106/261 at 50aa2ba)"
+  },
+  "shootout": {
+    "passed": 123,
+    "total": 261,
+    "pct": 47.1,
+    "baseline_50aa2ba": 106,
+    "per_suite": {
+      "acid": "1/5",
+      "ashiepaws": "0/3",
+      "ax6": "0/3",
+      "blargg": "35/51",
+      "cpp": "1/4",
+      "daid": "1/9",
+      "mealybug": "24/24",
+      "mooneye": "50/97",
+      "samesuite": "11/68"
+    },
+    "per_suite_baseline": {
+      "acid": "1/5",
+      "ashiepaws": "0/3",
+      "ax6": "0/3",
+      "blargg": "29/51",
+      "cpp": "1/4",
+      "daid": "1/9",
+      "mealybug": "24/24",
+      "mooneye": "50/97",
+      "samesuite": "0/68"
+    },
+    "info": 3,
+    "sgb_excluded": 3,
+    "runner": "bun tools/shootout-run.ts --jobs 4"
   }
 }

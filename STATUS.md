@@ -1,3 +1,30 @@
+# Pocketwright Status — 2026-12-29 shootout gap 123/261 (was 106/261)
+
+## Current (2026-12-29, trace/shootout-gap)
+- Measured GBEmulatorShootout-equivalent score (new durable runner
+  `bun tools/shootout-run.ts`, manifest `tools/shootout/tests.json`):
+  106/261 at 50aa2ba -> 123/261. Denominator DMG+CGB (3 SGB excluded,
+  matching DocBoy 258/261); 3 INFO tests (no reference image) never pass.
+  Scoring mirrors upstream screenshot compare (grayscale tol 50, first
+  matching frame) up to runtime+2s emulated. Old accuracy CLI timed out
+  because it walks tests/roms plus the reference tree (duplicates),
+  sequentially, with fixed huge frame budgets and no early exit.
+- Per-suite after (before): acid 1/5, ashiepaws 0/3, ax6 0/3,
+  blargg 35/51 (29), cpp 1/4, daid 1/9, mealybug 24/24,
+  mooneye 50/97, samesuite 11/68 (0). No regressions.
+- Corrections (CGB cluster, the largest: 93/94 CGB tests failing):
+  palette-RAM colour output in true2 renderer (was DMG gray for all
+  models); renderer VRAM reads keep bank bit &0x3fff (tile attributes
+  were read from the tile map itself, bank-1 tile data unreachable);
+  PCM12/PCM34 amplitude registers FF76/FF77 implemented.
+- Gates: focused canonical 14/14, protected 8/8, mealybug dmg_blob
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB), dist
+  rebuilt. Root tsc has a pre-existing error in untouched
+  tools/ppu_accuracy.ts (.ts import extension).
+- Largest remaining clusters: mooneye timing/interrupt/PPU-stat
+  (~47 DMG fails), SameSuite cycle-exact APU (~55), blargg sound/oam
+  (16), MBC3 RTC (ax6 3 + cpp 2), cgb-acid2/hell structure.
+
 # Pocketwright Status — 2026-12-29 mealybug residuals 36ea108 / 11384ca
 
 ## Current (2026-12-29, trace/mealybug-residuals)

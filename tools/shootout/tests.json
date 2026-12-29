@@ -1,0 +1,3166 @@
+[
+ {
+  "suite": "acid",
+  "name": "acid/which.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/acid/which.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [],
+  "failResults": []
+ },
+ {
+  "suite": "acid",
+  "name": "acid/which.gb (GBC)",
+  "rom": "tools/shootout-reference/testroms/acid/which.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [],
+  "failResults": []
+ },
+ {
+  "suite": "acid",
+  "name": "acid/dmg-acid2.gb",
+  "rom": "tools/shootout-reference/testroms/acid/dmg-acid2.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/acid/dmg-acid2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "acid",
+  "name": "acid/cgb-acid2.gbc",
+  "rom": "tools/shootout-reference/testroms/acid/cgb-acid2.gbc",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/acid/cgb-acid2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "acid",
+  "name": "acid/cgb-acid-hell.gbc",
+  "rom": "tools/shootout-reference/testroms/acid/cgb-acid-hell.gbc",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/acid/cgb-acid-hell.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/01-special.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/01-special.gb",
+  "model": "DMG",
+  "runtime": 3.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/01-special.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/02-interrupts.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/02-interrupts.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/02-interrupts.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/03-op_sp,hl.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/03-op_sp,hl.gb",
+  "model": "DMG",
+  "runtime": 2.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/03-op_sp,hl.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/04-op_r,imm.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/04-op_r,imm.gb",
+  "model": "DMG",
+  "runtime": 2.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/04-op_r,imm.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/05-op_rp.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/05-op_rp.gb",
+  "model": "DMG",
+  "runtime": 3.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/05-op_rp.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/06-ld_r,r.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/06-ld_r,r.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/06-ld_r,r.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/07-jr,jp,call,ret,rst.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/07-jr,jp,call,ret,rst.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/07-jr,jp,call,ret,rst.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/08-misc_instrs.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/08-misc_instrs.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/08-misc_instrs.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/09-op_r,r.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/09-op_r,r.gb",
+  "model": "DMG",
+  "runtime": 7.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/09-op_r,r.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/10-bit_ops.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/10-bit_ops.gb",
+  "model": "DMG",
+  "runtime": 14.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/10-bit_ops.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cpu_instrs/11-op_a,(hl).gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cpu_instrs/11-op_a,(hl).gb",
+  "model": "DMG",
+  "runtime": 13.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cpu_instrs/11-op_a,(hl).png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/halt_bug.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/halt_bug.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/halt_bug.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/instr_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/instr_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/instr_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/interrupt_time.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/interrupt_time.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/interrupt_time.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing/01-read_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing/01-read_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing/01-read_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing/02-write_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing/02-write_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing/02-write_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing/03-modify_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing/03-modify_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing/03-modify_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing-2/01-read_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/01-read_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing-2/01-read_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing-2/02-write_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/02-write_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing-2/02-write_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/mem_timing-2/03-modify_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/mem_timing-2/03-modify_timing.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/mem_timing-2/03-modify_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/1-lcd_sync.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/1-lcd_sync.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/1-lcd_sync.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/2-causes.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/2-causes.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/2-causes.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/3-non_causes.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/3-non_causes.gb",
+  "model": "DMG",
+  "runtime": 3.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/3-non_causes.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/4-scanline_timing.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/4-scanline_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/4-scanline_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/5-timing_bug.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/5-timing_bug.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/5-timing_bug.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/6-timing_no_bug.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/6-timing_no_bug.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/6-timing_no_bug.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/oam_bug/8-instr_effect.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/oam_bug/8-instr_effect.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/oam_bug/8-instr_effect.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/01-registers.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/01-registers.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/01-registers.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/02-len_ctr.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/02-len_ctr.gb",
+  "model": "DMG",
+  "runtime": 11.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/02-len_ctr.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/03-trigger.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/03-trigger.gb",
+  "model": "DMG",
+  "runtime": 18.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/03-trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/04-sweep.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/04-sweep.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/04-sweep.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/05-sweep_details.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/05-sweep_details.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/05-sweep_details.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/06-overflow_on_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/06-overflow_on_trigger.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/06-overflow_on_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/07-len_sweep_period_sync.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/07-len_sweep_period_sync.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/07-len_sweep_period_sync.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/08-len_ctr_during_power.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/08-len_ctr_during_power.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/08-len_ctr_during_power.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/09-wave_read_while_on.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/09-wave_read_while_on.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/09-wave_read_while_on.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/10-wave_trigger_while_on.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/10-wave_trigger_while_on.gb",
+  "model": "DMG",
+  "runtime": 5.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/10-wave_trigger_while_on.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/11-regs_after_power.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/11-regs_after_power.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/11-regs_after_power.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/dmg_sound/12-wave_write_while_on.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/dmg_sound/12-wave_write_while_on.gb",
+  "model": "DMG",
+  "runtime": 5.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/dmg_sound/12-wave_write_while_on.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/01-registers.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/01-registers.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/01-registers.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/02-len_ctr.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/02-len_ctr.gb",
+  "model": "CGB",
+  "runtime": 11.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/02-len_ctr.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/03-trigger.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/03-trigger.gb",
+  "model": "CGB",
+  "runtime": 18.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/03-trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/04-sweep.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/04-sweep.gb",
+  "model": "CGB",
+  "runtime": 2.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/04-sweep.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/05-sweep_details.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/05-sweep_details.gb",
+  "model": "CGB",
+  "runtime": 12.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/05-sweep_details.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/06-overflow_on_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/06-overflow_on_trigger.gb",
+  "model": "CGB",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/06-overflow_on_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/07-len_sweep_period_sync.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/07-len_sweep_period_sync.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/07-len_sweep_period_sync.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/08-len_ctr_during_power.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/08-len_ctr_during_power.gb",
+  "model": "CGB",
+  "runtime": 3.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/08-len_ctr_during_power.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/09-wave_read_while_on.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/09-wave_read_while_on.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/09-wave_read_while_on.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/10-wave_trigger_while_on.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/10-wave_trigger_while_on.gb",
+  "model": "CGB",
+  "runtime": 5.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/10-wave_trigger_while_on.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/11-regs_after_power.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/11-regs_after_power.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/11-regs_after_power.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "blargg",
+  "name": "blargg/cgb_sound/12-wave.gb",
+  "rom": "tools/shootout-reference/testroms/blargg/cgb_sound/12-wave.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/blargg/cgb_sound/12-wave.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/ppu_scanline_bgp.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/daid/ppu_scanline_bgp.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/ppu_scanline_bgp_0.dmg.png",
+   "tools/shootout-reference/testroms/daid/ppu_scanline_bgp_1.dmg.png",
+   "tools/shootout-reference/testroms/daid/ppu_scanline_bgp_2.dmg.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/ppu_scanline_bgp.gb (GBC)",
+  "rom": "tools/shootout-reference/testroms/daid/ppu_scanline_bgp.gb",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/ppu_scanline_bgp.gbc.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/stop_instr.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/daid/stop_instr.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/stop_instr.dmg.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/stop_instr.gb (GBC)",
+  "rom": "tools/shootout-reference/testroms/daid/stop_instr.gb",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/stop_instr.gbc.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/stop_instr_gbc_mode3.gb",
+  "rom": "tools/shootout-reference/testroms/daid/stop_instr_gbc_mode3.gb",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/stop_instr_gbc_mode3.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/speed_switch_timing_div.gbc",
+  "rom": "tools/shootout-reference/testroms/daid/speed_switch_timing_div.gbc",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/speed_switch_timing_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/speed_switch_timing_ly.gbc",
+  "rom": "tools/shootout-reference/testroms/daid/speed_switch_timing_ly.gbc",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/speed_switch_timing_ly.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/speed_switch_timing_stat.gbc",
+  "rom": "tools/shootout-reference/testroms/daid/speed_switch_timing_stat.gbc",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/daid/speed_switch_timing_stat.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "daid",
+  "name": "daid/rom_and_ram.gb",
+  "rom": "tools/shootout-reference/testroms/daid/rom_and_ram.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [],
+  "failResults": []
+ },
+ {
+  "suite": "ax6",
+  "name": "ax6/rtc3test-1.gb",
+  "rom": "tools/shootout-reference/testroms/ax6/rtc3test-1.gb",
+  "model": "CGB",
+  "runtime": 9.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ax6/rtc3test-1.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "ax6",
+  "name": "ax6/rtc3test-2.gb",
+  "rom": "tools/shootout-reference/testroms/ax6/rtc3test-2.gb",
+  "model": "CGB",
+  "runtime": 7.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ax6/rtc3test-2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "ax6",
+  "name": "ax6/rtc3test-3.gb",
+  "rom": "tools/shootout-reference/testroms/ax6/rtc3test-3.gb",
+  "model": "CGB",
+  "runtime": 20.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ax6/rtc3test-3.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/add_sp_e_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/add_sp_e_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/add_sp_e_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/bits/mem_oam.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/bits/mem_oam.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/bits/mem_oam.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/bits/reg_f.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/bits/reg_f.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/bits/reg_f.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/bits/unused_hwio-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/bits/unused_hwio-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/bits/unused_hwio-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/boot_div-dmgABCmgb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/boot_div-dmgABCmgb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/boot_div-dmgABCmgb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/boot_hwio-dmgABCmgb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/boot_hwio-dmgABCmgb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/boot_hwio-dmgABCmgb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/boot_regs-dmgABC.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/boot_regs-dmgABC.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/boot_regs-dmgABC.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/call_cc_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/call_cc_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/call_cc_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/call_cc_timing2.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/call_cc_timing2.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/call_cc_timing2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/call_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/call_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/call_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/call_timing2.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/call_timing2.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/call_timing2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/div_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/div_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/div_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/di_timing-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/di_timing-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/di_timing-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ei_sequence.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ei_sequence.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ei_sequence.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ei_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ei_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ei_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/halt_ime0_ei.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime0_ei.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime0_ei.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/halt_ime0_nointr_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime0_nointr_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime0_nointr_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/halt_ime1_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime1_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime1_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/halt_ime1_timing2-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime1_timing2-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/halt_ime1_timing2-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/if_ie_registers.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/if_ie_registers.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/if_ie_registers.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/instr/daa.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/instr/daa.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/instr/daa.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/interrupts/ie_push.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/interrupts/ie_push.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/interrupts/ie_push.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/intr_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/intr_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/intr_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/jp_cc_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/jp_cc_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/jp_cc_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/jp_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/jp_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/jp_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ld_hl_sp_e_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ld_hl_sp_e_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ld_hl_sp_e_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma/basic.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/basic.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/basic.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma/reg_read.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/reg_read.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/reg_read.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma/sources-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/sources-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma/sources-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma_restart.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_restart.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma_start.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_start.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_start.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/oam_dma_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/oam_dma_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/pop_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/pop_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/pop_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/hblank_ly_scx_timing-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/hblank_ly_scx_timing-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/hblank_ly_scx_timing-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_1_2_timing-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_1_2_timing-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_1_2_timing-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_2_0_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_0_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_0_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_2_mode0_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode0_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode0_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_2_mode0_timing_sprites.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode0_timing_sprites.gb",
+  "model": "DMG",
+  "runtime": 5.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode0_timing_sprites.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_2_mode3_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode3_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_mode3_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/intr_2_oam_ok_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_oam_ok_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/intr_2_oam_ok_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/lcdon_timing-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/lcdon_timing-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/lcdon_timing-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/lcdon_write_timing-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/lcdon_write_timing-GS.gb",
+  "model": "DMG",
+  "runtime": 2.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/lcdon_write_timing-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/stat_irq_blocking.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/stat_irq_blocking.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/stat_irq_blocking.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/stat_lyc_onoff.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/stat_lyc_onoff.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/stat_lyc_onoff.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ppu/vblank_stat_intr-GS.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ppu/vblank_stat_intr-GS.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ppu/vblank_stat_intr-GS.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/push_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/push_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/push_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/rapid_di_ei.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/rapid_di_ei.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/rapid_di_ei.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/reti_intr_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/reti_intr_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/reti_intr_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/reti_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/reti_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/reti_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ret_cc_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ret_cc_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ret_cc_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/ret_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/ret_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/ret_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/rst_timing.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/rst_timing.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/rst_timing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/serial/boot_sclk_align-dmgABCmgb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/serial/boot_sclk_align-dmgABCmgb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/serial/boot_sclk_align-dmgABCmgb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/div_write.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/div_write.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/div_write.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/rapid_toggle.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/rapid_toggle.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/rapid_toggle.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim00.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim00.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim00.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim00_div_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim00_div_trigger.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim00_div_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim01.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim01.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim01.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim01_div_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim01_div_trigger.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim01_div_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim10.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim10.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim10.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim10_div_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim10_div_trigger.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim10_div_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim11.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim11.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim11.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tim11_div_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim11_div_trigger.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tim11_div_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tima_reload.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tima_reload.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tima_reload.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tima_write_reloading.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tima_write_reloading.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tima_write_reloading.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/acceptance/timer/tma_write_reloading.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/acceptance/timer/tma_write_reloading.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/acceptance/timer/tma_write_reloading.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/bits_bank1.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_bank1.gb",
+  "model": "DMG",
+  "runtime": 3.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_bank1.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/bits_bank2.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_bank2.gb",
+  "model": "DMG",
+  "runtime": 3.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_bank2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/bits_mode.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_mode.gb",
+  "model": "DMG",
+  "runtime": 4.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_mode.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/bits_ramg.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_ramg.gb",
+  "model": "DMG",
+  "runtime": 6.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/bits_ramg.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/multicart_rom_8Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/multicart_rom_8Mb.gb",
+  "model": "DMG",
+  "runtime": 1.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/multicart_rom_8Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/ram_256kb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/ram_256kb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/ram_256kb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/ram_64kb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/ram_64kb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/ram_64kb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_16Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_16Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_16Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_1Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_1Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_1Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_2Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_2Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_2Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_4Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_4Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_4Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_512kb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_512kb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_512kb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc1/rom_8Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_8Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc1/rom_8Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/bits_ramg.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_ramg.gb",
+  "model": "DMG",
+  "runtime": 7.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_ramg.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/bits_romb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_romb.gb",
+  "model": "DMG",
+  "runtime": 4.0,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_romb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/bits_unused.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_unused.gb",
+  "model": "DMG",
+  "runtime": 3.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/bits_unused.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/ram.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/ram.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/ram.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/rom_1Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_1Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_1Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/rom_2Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_2Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_2Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc2/rom_512kb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_512kb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc2/rom_512kb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_16Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_16Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_16Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_1Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_1Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_1Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_2Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_2Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_2Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_32Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_32Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_32Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_4Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_4Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_4Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_512kb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_512kb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_512kb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_64Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_64Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_64Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/emulator-only/mbc5/rom_8Mb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_8Mb.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/emulator-only/mbc5/rom_8Mb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/manual-only/sprite_priority.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/manual-only/sprite_priority.gb",
+  "model": "DMG",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/manual-only/sprite_priority.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/misc/boot_div-cgbABCDE.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/misc/boot_div-cgbABCDE.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/misc/boot_div-cgbABCDE.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mooneye",
+  "name": "mooneye/misc/boot_regs-cgb.gb",
+  "rom": "tools/shootout-reference/testroms/mooneye/misc/boot_regs-cgb.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mooneye/misc/boot_regs-cgb.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_align.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_align.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_align.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_align_cpu.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_align_cpu.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_align_cpu.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_duty.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_duty.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_duty.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_duty_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_duty_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_duty_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_freq_change.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_freq_change.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_freq_change.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_nrx2_glitch.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_nrx2_glitch.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_nrx2_glitch.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_nrx2_speed_change.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_nrx2_speed_change.gb",
+  "model": "CGB",
+  "runtime": 3.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_nrx2_speed_change.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_restart_nrx2_glitch.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_restart_nrx2_glitch.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_restart_nrx2_glitch.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_stop_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_stop_div.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_stop_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_stop_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_stop_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_stop_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_sweep.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_sweep_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_sweep_restart_2.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep_restart_2.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_sweep_restart_2.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_volume.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_volume.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_volume.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_1/channel_1_volume_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_volume_div.gb",
+  "model": "CGB",
+  "runtime": 2.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_1/channel_1_volume_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_align.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_align.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_align.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_align_cpu.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_align_cpu.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_align_cpu.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_duty.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_duty.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_duty.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_duty_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_duty_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_duty_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_freq_change.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_freq_change.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_freq_change.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_nrx2_glitch.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_nrx2_glitch.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_nrx2_glitch.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_nrx2_speed_change.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_nrx2_speed_change.gb",
+  "model": "CGB",
+  "runtime": 3.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_nrx2_speed_change.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_restart_nrx2_glitch.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_restart_nrx2_glitch.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_restart_nrx2_glitch.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_stop_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_stop_div.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_stop_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_stop_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_stop_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_stop_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_volume.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_volume.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_volume.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_2/channel_2_volume_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_volume_div.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_2/channel_2_volume_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_and_glitch.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_and_glitch.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_and_glitch.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_first_sample.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_first_sample.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_first_sample.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_freq_change_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_freq_change_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_freq_change_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_restart_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_restart_during_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_during_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_during_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_restart_stop_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_stop_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_restart_stop_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_shift_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_shift_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_shift_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_shift_skip_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_shift_skip_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_shift_skip_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_stop_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_stop_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_stop_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_stop_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_stop_div.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_stop_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_wave_ram_locked_write.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_wave_ram_locked_write.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_wave_ram_locked_write.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_3/channel_3_wave_ram_sync.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_wave_ram_sync.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_3/channel_3_wave_ram_sync.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_align.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_align.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_align.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_delay.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_delay.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_delay.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_equivalent_frequencies.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_equivalent_frequencies.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_equivalent_frequencies.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_frequency_alignment.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_frequency_alignment.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_frequency_alignment.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_freq_change.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_freq_change.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_freq_change.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr15.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr15.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr15.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr_15_7.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_15_7.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_15_7.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr_7_15.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_7_15.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_7_15.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr_restart.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_restart.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_restart.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_lfsr_restart_fast.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_restart_fast.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_lfsr_restart_fast.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/channel_4/channel_4_volume_div.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_volume_div.gb",
+  "model": "CGB",
+  "runtime": 2.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/channel_4/channel_4_volume_div.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/div_trigger_volume_10.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/div_trigger_volume_10.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/div_trigger_volume_10.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/div_write_trigger.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/div_write_trigger_10.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_10.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_10.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/div_write_trigger_volume.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_volume.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_volume.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/apu/div_write_trigger_volume_10.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_volume_10.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": true,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/apu/div_write_trigger_volume_10.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/dma/gbc_dma_cont.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/dma/gbc_dma_cont.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/dma/gbc_dma_cont.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/dma/gdma_addr_mask.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/dma/gdma_addr_mask.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/dma/gdma_addr_mask.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/dma/hdma_lcd_off.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/dma/hdma_lcd_off.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/dma/hdma_lcd_off.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/dma/hdma_mode0.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/dma/hdma_mode0.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/dma/hdma_mode0.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/ppu/blocking_bgpi_increase.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/ppu/blocking_bgpi_increase.gb",
+  "model": "CGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/ppu/blocking_bgpi_increase.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/sgb/command_mlt_req.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/sgb/command_mlt_req.gb",
+  "model": "SGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/sgb/command_mlt_req.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "samesuite",
+  "name": "samesuite/sgb/command_mlt_req_1_incrementing.gb",
+  "rom": "tools/shootout-reference/testroms/samesuite/sgb/command_mlt_req_1_incrementing.gb",
+  "model": "SGB",
+  "runtime": 1.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/samesuite/sgb/command_mlt_req_1_incrementing.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "ashiepaws",
+  "name": "ashiepaws/bully.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/ashiepaws/bully.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ashiepaws/bully.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "ashiepaws",
+  "name": "ashiepaws/bully.gb (GBC)",
+  "rom": "tools/shootout-reference/testroms/ashiepaws/bully.gb",
+  "model": "CGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ashiepaws/bully.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "ashiepaws",
+  "name": "ashiepaws/strikethrough.gb",
+  "rom": "tools/shootout-reference/testroms/ashiepaws/strikethrough.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/ashiepaws/strikethrough.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "cpp",
+  "name": "cpp/rtc-invalid-banks-test.gb",
+  "rom": "tools/shootout-reference/testroms/cpp/rtc-invalid-banks-test.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/cpp/rtc-invalid-banks-test.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "cpp",
+  "name": "cpp/latch-rtc-test.gb",
+  "rom": "tools/shootout-reference/testroms/cpp/latch-rtc-test.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/cpp/latch-rtc-test.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "cpp",
+  "name": "cpp/ramg-mbc3-test.gb",
+  "rom": "tools/shootout-reference/testroms/cpp/ramg-mbc3-test.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/cpp/ramg-mbc3-test.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "cpp",
+  "name": "cpp/sgb-ext-test.gb",
+  "rom": "tools/shootout-reference/testroms/cpp/sgb-ext-test.gb",
+  "model": "SGB",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/cpp/sgb-ext-test.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m2_win_en_toggle.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m2_win_en_toggle.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m2_win_en_toggle_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_bgp_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_bgp_change_sprites.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_bgp_change_sprites_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_en_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_bg_map_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_en_change_variant_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_obj_size_change_scx_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_tile_sel_win_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_en_change_multiple_wx_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_lcdc_win_map_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_obp0_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_obp0_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_scx_high_5_bits.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_high_5_bits_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_scx_low_3_bits.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_low_3_bits.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scx_low_3_bits_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_scy_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_scy_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_window_timing.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_window_timing_wx_0_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_wx_4_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_4_change_sprites_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_wx_5_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_5_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_5_change_dmg_blob.png"
+  ],
+  "failResults": []
+ },
+ {
+  "suite": "mealybug",
+  "name": "mealybug-tearoom-tests/ppu/m3_wx_6_change.gb (DMG)",
+  "rom": "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change.gb",
+  "model": "DMG",
+  "runtime": 0.5,
+  "pcm": false,
+  "results": [
+   "tools/shootout-reference/testroms/mealybug-tearoom-tests/ppu/m3_wx_6_change_dmg_blob.png"
+  ],
+  "failResults": []
+ }
+]

@@ -265,6 +265,7 @@ export class Bus {
         return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
       }
       case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
+      case 0xff76: case 0xff77: return this.apu.read(addr);
       case 0xff51: case 0xff52: case 0xff53: case 0xff54: return 0xff; // write-only
       case 0xff55: {
         if (this.model!=="CGB") return 0xff;
