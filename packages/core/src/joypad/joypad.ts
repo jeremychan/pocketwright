@@ -16,6 +16,7 @@ export class Joypad {
 
   reset(): void {
     this.buttons = 0xff;
+    this.selectMask = 0x00; // DMG boot ROM leaves P1=$CF (select bits 00)
     this.state = { a: false, b: false, select: false, start: false, right: false, left: false, up: false, down: false };
     this.sgbPlayerCount = 1;
     this.sgbCurrentPlayer = 0;

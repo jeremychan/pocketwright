@@ -168,7 +168,12 @@ export class APU {
     this.masterEnable = true;
     this.vinL = 0; this.vinR = 0; this.volL = 0; this.volR = 0;
     this.pcmL = []; this.pcmR = [];
-    this.ch1.enabled = false; this.ch1.dacEnabled = false; this.ch1.lengthCtr=0; this.ch1.volume=0; this.ch1.freqTimer=0;
+    // DMG post-boot APU state (boot ROM ding): NR11=$BF NR12=$F3
+    // NR50=$77 NR51=$F3 NR52=$F1 (ch1 still sounding).
+    this.regs[0x01] = 0x80; this.regs[0x02] = 0xf3;
+    this.regs[0x14] = 0x77; this.regs[0x15] = 0xf3;
+    this.volL = 7; this.volR = 7;
+    this.ch1.enabled = true; this.ch1.dacEnabled = true; this.ch1.lengthCtr=0; this.ch1.volume=15; this.ch1.envVol=15; this.ch1.freqTimer=0;
     this.ch2.enabled = false; this.ch2.dacEnabled = false; this.ch2.lengthCtr=0;
     this.ch3.enabled = false; this.ch3.dacEnabled = false; this.ch3.lengthCtr=0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessibleIdx = 0; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false;
     this.ch4.enabled = false; this.ch4.dacEnabled = false; this.ch4.lfsr=0x7fff; this.ch4.freqTimer=0;

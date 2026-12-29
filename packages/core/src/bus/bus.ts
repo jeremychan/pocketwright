@@ -44,6 +44,7 @@ export class Bus {
     this.io[0x0d]=0x01; // FF70 power-on? DMG Bank1
     this.io[0x4d]=0x7e; // KEY1: double=0 prep=0 -> 0x7E
     this.io[0x55]=0xff;
+    this.io[0x0f]=0x01; // IF: VBlank pending at DMG boot ROM exit
   }
 
   // WRAM banking helpers: C000-CFFF fixed bank0, D000-DFFF bank selected
