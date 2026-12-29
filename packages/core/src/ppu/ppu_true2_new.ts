@@ -401,10 +401,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       prev=w.val; break;
     }
     const age = dot - curDot;
-    if (age===0) {
+    if (age===0 && isCgb) {
       const immediateMask = lcdcImmediateMask | 0x01;
       return ((prev | (cur & 0x01)) & ~immediateMask) | (cur & immediateMask);
     }
+    // DMG: the CPU already emits the LCDC conflict intermediate
+    // (old|(new&BG_EN) for 1 dot, then new; cpu.ts GB_CONFLICT_DMG_LCDC,
+    // cf. SameBoy sm83_cpu.c) as separate write-log entries, so the live
+    // value is cur. Masking non-immediate bits back to prev at age 0
+    // double-delays TILE_SEL/WIN_EN/OBJ_EN by a dot.
     return cur;
   };
   const getLcdcAtOamDot = (dot: number): number => {
