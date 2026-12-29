@@ -278,7 +278,9 @@ export class Bus {
   private readIo(addr: number): number {
     switch (addr) {
       case 0xff00: return this.joypad.read();
-      case 0xff01: case 0xff02: return this.serial.read(addr);
+      case 0xff01: return this.serial.read(addr);
+      case 0xff02: // SC unused bits read 1 (DMG 0x7E, CGB 0x7C)
+        return this.serial.read(addr) | (this.model === "CGB" ? 0x7c : 0x7e);
       case 0xff04: case 0xff05: case 0xff06: case 0xff07: return this.timer.read(addr);
       case 0xff0f: return ((this.io[addr - 0xff00] ?? 0x00) | 0xe0) & 0xff;
       case 0xff4d: {
