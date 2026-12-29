@@ -1708,6 +1708,13 @@ export class PPU {
 
     let penalty = 0;
     if (objEnable && spritesOnLine.length > 0) {
+      // One extra dot whenever sprites are on the line, on top of
+      // the per-fetch stalls. Mooneye intr_2_mode0_timing_sprites
+      // handler bounds (SameBoy trace): ten sprites at X=1/9/167
+      // need total penalty 65/65/61 where the fetch stalls alone
+      // give 64/64/60, and ten sprites at X=168 (all off-screen
+      // right, no fetches) still delay mode 0 by at least 1 dot.
+      penalty += 1;
       let lastNonOverlapX = -1000;
       for (let i = 0; i < spritesOnLine.length; i++) {
         const s = spritesOnLine[i];
