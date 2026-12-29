@@ -629,12 +629,26 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
   type Spr = { x: number; y: number; tile: number; flags: number; idx: number; isTall?: boolean };
   const sprites: Spr[] = [];
-  for (let i = 0; i < 40; i++) {
-    const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
-    const isTallLatched = (getLcdcAtOamDot(i*2) & 0x04) !== 0;
-    const h = isTallLatched ? 16 : 8;
-    if (ly >= sy && ly < sy + h) {
-      if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
+  // Mode-2 scan snapshot from the PPU tick (SameBoy
+  // add_object_from_index): authoritative when present for this
+  // line, because it applied the OAM DMA stale-bus/conflict rules
+  // at scan time. Tile/flags are still read at fetch time below
+  // (with the DMA dest conflict), as on hardware.
+  const scanSnap = (ctx.scanSprites && ctx.scanLy === ly && ctx.scanSerial === ctx.lineSerial)
+    ? ctx.scanSprites as { idx: number; x: number; y: number; tall: boolean }[]
+    : null;
+  if (scanSnap) {
+    for (const s of scanSnap) {
+      sprites.push({ x: s.x - 8, y: s.y - 16, tile: oam[s.idx * 4 + 2], flags: oam[s.idx * 4 + 3], idx: s.idx, isTall: s.tall });
+    }
+  } else {
+    for (let i = 0; i < 40; i++) {
+      const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
+      const isTallLatched = (getLcdcAtOamDot(i*2) & 0x04) !== 0;
+      const h = isTallLatched ? 16 : 8;
+      if (ly >= sy && ly < sy + h) {
+        if (sprites.length < 10) sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
+      }
     }
   }
   sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
@@ -1679,8 +1693,28 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       const objIdx = visible_objs[n_visible_objs - 1];
       const objY = objects_y[n_visible_objs - 1];
-      const objFlags = oam[objIdx * 4 + 3] & 0xff;
-      const objTile = oam[objIdx * 4 + 2] & 0xff;
+      let objFlags = oam[objIdx * 4 + 3] & 0xff;
+      let objTile = oam[objIdx * 4 + 2] & 0xff;
+      // SameBoy oam_read DMA conflict at object fetch: while an OAM
+      // DMA transfer is in flight, the tile/flags reads return the
+      // OAM bytes at the DMA dest index, not the object's own.
+      // Fetch dot in line coordinates is 80+mode3Cycles here.
+      if (ctx.dmaLog && ctx.dmaLog.length) {
+        const fetchAbs = (ctx.lineStartAbs ?? 0) + 80 + mode3Cycles;
+        for (let di = ctx.dmaLog.length - 1; di >= 0; di--) {
+          const elapsed = fetchAbs - ctx.dmaLog[di].startAbs;
+          if (elapsed < 0 || elapsed >= 162 * 4) continue;
+          const dest = Math.floor(elapsed / 4) - 1;
+          if (dest > 0 && dest < 0xa0) {
+            objTile = oam[dest & ~1] & 0xff;
+            objFlags = oam[(dest & ~1) | 1] & 0xff;
+          }
+          break;
+        }
+      }
+      // Object fetch overwrites the mode-2 Y bus with the tile byte
+      // (SameBoy display.c), which a DMA-staled scan next line reuses.
+      ctx.mode2YBus = objTile;
       // OBJ_SIZE is read live when each tile-data byte's line address is
       // computed (SameBoy get_object_line_address is called once for the
       // low byte and again, 2 dots later, for the high byte), so a

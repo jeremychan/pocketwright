@@ -159,6 +159,7 @@ export class GameBoy {
       const frozen = (this.bus as any).consumeSpeedSwitchT?.() ? true : false;
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       (this.ppu as any).cgbDoubleSpeed = isDouble;
+      (this.ppu as any).cpuHalted = this.cpu.halted || this.cpu.stopped;
       let ppuTick: number;
       if (isDouble) {
         const total = this.doubleSpeedCarry + c;
