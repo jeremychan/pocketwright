@@ -1,6 +1,57 @@
-# Pocketwright Status — 2026-12-29 dispatch/STAT recalibration 151/261 (was 147/261)
+# Pocketwright Status — 2026-12-29 SameSuite APU 219/261 (was 151/261)
 
-## Current (2026-12-29, trace/dispatch-stat)
+## Current (2026-12-29, trace/samesuite-apu)
+- Measured shootout 151/261 -> 219/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 0/3, blargg 44/51 (32),
+  cpp 1/4, daid 2/9 (1), mealybug 24/24, mooneye 81/97,
+  samesuite 66/68 (11; only 2 SGB command_mlt_req fail, excluded
+  from denominator). Net +68.
+- SameSuite APU sub-families before -> after: channel 1 1/17 ->
+  17/17, channel 2 0/14 -> 14/14, channel 3 2/13 -> 13/13,
+  channel 4 0/12 -> 12/12, DIV-trigger 3/5 -> 5/5 (DMA 3/3, PPU
+  1/1 already passing). Blargg dmg/cgb_sound 08-len_ctr_during_power
+  now passes: length counters do not clock while APU is off (slice 9
+  clocking-during-power-off reverted by the SameBoy model) and DMG
+  pulse lengths are retained across a power cycle.
+- Corrections: (1) APU core ported from SameBoy Core/apu.c (CGB-E
+  branches for CGB, pre-CGB for DMG; audio rendering omitted,
+  samples[] kept for PCM12/PCM34): 2MHz units, NRX2 zombie glitch,
+  envelope clock/lock + secondary DIV event + CGB double-speed
+  delayed envelope tick, sweep calculation countdown/reload/
+  restart-hold/addend + NR10 glitch, noise counter/alignment +
+  NR43 glitch, wave just-read/bugged-read + DMG retrigger
+  corruption, extra length clocking on NRX4 length-enable, power
+  on/off GB_apu_init/memset semantics incl. skip-div-event glitch.
+  Frame sequencer driven by DIV bit12 (bit13 double-speed) edges:
+  DIV writes, STOP and speed-switch DIV resets clock it; STOP
+  joypad exit. Old sweep_restart_2 NR52-read hack removed.
+  (2) Double-speed PPU/APU rate: CPU ticks the cycle callback per
+  T-cycle, so (c>>1)||1 ran PPU/APU at double rate in double speed;
+  carry the half cycle. This was the channel_3/align/duty blocker
+  (those tests run double-speed). (3) DIV event APU-clock lag:
+  SameBoy processes DIV/APU events with the APU clock 2 units (4T)
+  behind the DIV edge (timers_run increments DIV before adding the
+  M-cycle's APU cycles); event state visible from the edge, armed
+  timers count from the lagged point. APU time batched to M-cycle
+  granularity, flushed before APU/DIV bus accesses. Square
+  sample_countdown kept as uint16 0xFFFF after init.
+- Approximations left in APU port: apu.pc best-effort (wave-bus /
+  NR30 sample-byte quirks), delayed envelope tick 1 unit, speed-
+  switch halt duration and STOP-mode DIV freezing not modelled,
+  boot APU registers kept at previous values (NR11 $80, NR12 $F3,
+  NR50 $77, NR51 $F3, ch1 active) to avoid boot regressions; CGB
+  boot DIV/registers still open (mooneye boot_div/boot_regs-cgb).
+- Gates: focused canonical 14/14, protected 8/8, mealybug dmg_blob
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt, full shootout measured 219/261.
+- Ranked remains (42 fails incl. 3 SGB/INFO-excluded): mooneye
+  STAT/PPU 6 + di_timing 1, MBC emulator-only 7 (mbc1 sizes,
+  mbc2 ram/rom), CGB boot 2; blargg oam_bug 4 + cpu_instrs
+  09/11 2 + instr_timing 1; daid 6 (scanline_bgp x2, stop x2,
+  speed_switch x2); ax6 RTC 3 + cpp RTC/SGB 3; acid CGB 2;
+  ashiepaws 3; samesuite SGB 2.
+
+## Previous (2026-12-29, trace/dispatch-stat)
 - Measured shootout 147/261 -> 151/261 (DocBoy 258). Per-suite after
   (before): acid 1/5, ashiepaws 0/3, ax6 0/3, blargg 32/51,
   cpp 1/4, daid 1/9, mealybug 24/24, mooneye 81/97 (77),
