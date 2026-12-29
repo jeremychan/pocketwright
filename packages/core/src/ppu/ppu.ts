@@ -1674,10 +1674,13 @@ export class PPU {
   }
 
   private updateMode3Len(): void {
-    // Neser b911e5d: SCX penalty raw (scx &7), OBJ penalty quantized to M-cycle.
-    // extra = scx_raw + floor(obj/4)*4
-    // Previous quantized SCX 0/4/8 matched hblank_ly_scx but broke lcdon_timing 2nd pass (4T early).
-    // Neser passes all 4 Mooneye GS PPU tests with raw SCX, so use raw.
+    // SCX penalty raw (scx &7). OBJ penalty is dot-granular:
+    // SameBoy's object fetch stalls the fetcher for a fixed 6 dots
+    // plus a phase wait of 0-5 dots depending on sprite X, with no
+    // M-cycle quantization. Quantizing down to a multiple of 4
+    // shortened mode 3 by up to 3 dots: mooneye
+    // intr_2_mode0_timing_sprites (one sprite at X=48, penalty 11)
+    // read STAT mode 0 at dot 265 where SameBoy reads mode 3.
     const scxPenalty = this.scx & 0x07;
     let base = 172 + scxPenalty;
     const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
@@ -1718,8 +1721,7 @@ export class PPU {
         }
       }
     }
-    const quantizedPenalty = (penalty >> 2) << 2;
-    let len = base + quantizedPenalty;
+    let len = base + penalty;
 
     // Window delay: 6 dots if window enabled, triggered, and WX visible (7..166)
     if ((this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wyTriggered) {
