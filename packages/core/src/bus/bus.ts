@@ -189,6 +189,16 @@ export class Bus {
     return ((this.joypad.read() & 0x0f) !== 0x0f);
   }
 
+  // Plain STOP (not a speed switch) freezes the PPU and blanks the
+  // display: DMG white, CGB black unless STOP lands in mode 3.
+  enterStopDisplay(): void {
+    this.ppu.enterStop(this.model === "CGB", this.ppu.modePublic === 3);
+  }
+
+  exitStopDisplay(): void {
+    this.ppu.exitStop();
+  }
+
   // CGB speed switch handling called from CPU STOP opcode
   handleStop(): boolean {
     if (!this.key1Prep) return false;

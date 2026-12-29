@@ -609,6 +609,21 @@ export class CPU {
     // (IME=0 fetch or IME=1 dispatch) starts after that advance, so
     // dispatch from HALT begins 4T after the sample point.
     if (this.halted) {
+      if (this.stopped) {
+        // Stop mode (SameBoy GB_cpu_run): only a low joypad line
+        // wakes the CPU, never a pending interrupt. Advance 4T,
+        // sample JOYP, and on exit advance 8T more.
+        this.tick(4);
+        const raw: any = this.rawBus;
+        if (raw && typeof raw.joypExit === 'function' && raw.joypExit()) {
+          this.stopped = false;
+          this.halted = false;
+          if (typeof raw.exitStopDisplay === 'function') raw.exitStopDisplay();
+          this.tick(8);
+          return this.cyclesTickedInStep;
+        }
+        return 4;
+      }
       if (!this.justHalted) this.tick(2);
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
@@ -732,6 +747,8 @@ export class CPU {
         }
         // Entering stop mode resets DIV (can clock the APU frame sequencer).
         if (raw && typeof raw.enterStopMode === 'function') raw.enterStopMode();
+        // Plain STOP also freezes/blanks the PPU (daid stop_instr).
+        if (raw && typeof raw.enterStopDisplay === 'function') raw.enterStopDisplay();
         this.stopped=true;
         this.halted=true; // stop until joypad interrupt (or button)
         cycles=4; break;

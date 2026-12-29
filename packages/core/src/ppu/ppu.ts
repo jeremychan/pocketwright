@@ -128,6 +128,7 @@ export class PPU {
   // STOP instruction handling (daid/stop_instr)
   private stopMode = false;
   private stopBlanked = false;
+  private stopLcdcWasOn = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -185,6 +186,13 @@ export class PPU {
   // STOP instruction — DMG blanks to white, CGB blanks to black unless executed in mode3 (keeps displaying)
   enterStop(isCgb: boolean, inMode3: boolean): void {
     if (this.stopMode) return;
+    this.stopLcdcWasOn = this.isLcdOn();
+    if (!this.stopLcdcWasOn) {
+      // LCD already off: nothing to blank, PPU stays frozen.
+      this.stopMode = true;
+      this.stopBlanked = false;
+      return;
+    }
     if (isCgb) {
       if (inMode3) {
         this.stopMode = true;
@@ -196,6 +204,7 @@ export class PPU {
       this.stopMode = true;
       this.stopBlanked = true;
       this.lcdc &= ~LCDC_ENABLE;
+      this.regs[0] = this.lcdc;
       this.mode = 0;
       this.stat &= ~STAT_MODE_MASK;
       return;
@@ -204,8 +213,34 @@ export class PPU {
     this.stopMode = true;
     this.stopBlanked = true;
     this.lcdc &= ~LCDC_ENABLE;
+    this.regs[0] = this.lcdc;
     this.mode = 0;
     this.stat &= ~STAT_MODE_MASK;
+  }
+
+  // Joypad line low leaves stop mode: PPU resumes. If entry blanked
+  // the display, LCDC enable is restored and the frame restarts
+  // like an LCD off->on transition (daid does not test exit; this
+  // keeps games that STOP for input rendering afterwards).
+  exitStop(): void {
+    if (!this.stopMode) return;
+    this.stopMode = false;
+    if (this.stopBlanked && this.stopLcdcWasOn) {
+      this.lcdc |= LCDC_ENABLE;
+      this.regs[0] = this.lcdc;
+      this.ly = 0;
+      this.cyclesInLine = 4;
+      this.mode = 0 as PpuMode;
+      this.statMode = 0;
+      this.modeForIrq = -1;
+      this.firstLineAfterEnable = true;
+      this.secondLineAfterEnable = false;
+      this.thirdLineAfterEnable = false;
+      this.clearMidScanlineHistory();
+      this.latchLineStart();
+    }
+    this.stopBlanked = false;
+    this.stopLcdcWasOn = false;
   }
 
   reset(): void {
