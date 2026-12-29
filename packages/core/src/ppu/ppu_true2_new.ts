@@ -1205,6 +1205,19 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       return false;
     };
     let outerSpriteSafety = 0;
+    // An object fetch aborted by OBJ_EN turning off still consumed
+    // its stall dots: it counts toward the output phase shift, and
+    // the aborted sprite must not be redrawn by the direct path.
+    // Evidence: obj_en_variant BGP edge at the right of the line is
+    // one pixel late exactly on lines where the only fetch aborts,
+    // and obj_en's residual pixels are direct redraws of the
+    // aborted sprite at its first column.
+    const markAbortedFetch = () => {
+      if (n_visible_objs > 0) {
+        fetched_obj_idx.add(visible_objs[n_visible_objs - 1]);
+        fetched_objs++;
+      }
+    };
     // SameBoy sprite-fetch sequencing (strongest candidate for BG_MAP/TILE_SEL/SCY failures):
     // SameBoy display.c ~1850-2020: during object fetch, BG fetcher is advanced until at least HIGH_T2 with non-empty FIFO,
     // then one extra fetcher advance +1T sleep, then second fetcher advance before 2T OAM metadata (Y, flags),
@@ -1561,6 +1574,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         advanceFetcherOneTFull();
         if (object_fetch_aborted) {
           const abortX = x_for_object_match;
+          markAbortedFetch();
           while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
           object_fetch_aborted = false;
           during_object_fetch = false;
@@ -1569,6 +1583,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
       if (object_fetch_aborted) {
         const abortX = x_for_object_match;
+        markAbortedFetch();
         while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
         object_fetch_aborted = false;
         during_object_fetch = false;
@@ -1588,6 +1603,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else { advanceFetcherOneTFull(); }
       if (object_fetch_aborted) {
         const abortX = x_for_object_match;
+        markAbortedFetch();
         while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
         object_fetch_aborted = false;
         during_object_fetch = false;
@@ -1597,6 +1613,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else { advanceFetcherOneTFull(); mode3Cycles++; } // second advance + OAM tile/flags: 2 dots
       if (object_fetch_aborted) {
         const abortX = x_for_object_match;
+        markAbortedFetch();
         while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) { n_visible_objs--; }
         object_fetch_aborted = false;
         during_object_fetch = false;
