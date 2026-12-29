@@ -1,3 +1,46 @@
+# Pocketwright Status — 2026-12-29 Mooneye STAT/PPU 243/261 (was 237/261)
+
+## Current (2026-12-29, trace/mooneye-stat)
+- Measured shootout 237/261 -> 243/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 3/3, blargg 47/51,
+  cpp 3/4, daid 3/9, mealybug 24/24, mooneye 96/97 (90),
+  samesuite 66/68. Net +6, no suite dropped. Six of seven slice
+  targets flip; only hblank_ly_scx_timing-GS remains in mooneye.
+- Corrections (evidence: Pocketwright vs SameBoy IO/EXEC traces,
+  first divergent event per test): (1) LY register lags internal
+  line counter (dot-0 visible, vblank dots 0-2, early-increment
+  tail keyed off earlyLyDone so line 143's own tail reads 143).
+  (2) STAT mode-bit physical windows use the shifted coordinate
+  on first/second lines after LCD enable too. (3) VRAM/OAM
+  blocking ends at dot 85+mode3Len, with the STAT mode bits, not
+  5 dots earlier. (4) STAT line stays high across line
+  boundaries: line-153 LYC=0 coincidence recorded in the frozen
+  flag, mode-0 IRQ source persists into dots 0-3 of the next
+  line (and line 144 to dot 5). (5) Sprite mode-3 penalty is
+  dot-granular (no M-cycle quantization) plus one extra dot
+  whenever sprites are on the line, even off-screen right.
+  (6) VBlank/STAT IRQs no longer double-request through irqSink
+  and the pending flag, which resurrected IF after dispatch
+  cleared it in the same step (di_timing dispatched twice).
+- Flips: lcdon_timing-GS, lcdon_write_timing-GS,
+  intr_2_oam_ok_timing, stat_irq_blocking,
+  intr_2_mode0_timing_sprites, di_timing-GS.
+- hblank_ly_scx_timing-GS still fails (B=3 C=251): SCX=1 phase
+  expects the mode-0 IRQ edge one dot later to shift the HALT
+  handler read from dot 0 (LY reads previous line) to dot 1+;
+  Pocketwright HALT dispatch quantizes to the M-cycle grid and
+  absorbs the +1 dot, handler at dot 280 for both SCX=0/1.
+  SameBoy harness fails identically (initial CPU/PPU phase
+  differs from boot), so the fix needs a CPU/PPU sample-grid
+  phase model, not an offset tweak.
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt, full shootout measured 243/261.
+- Ranked remains (18 fails + 3 INFO): mooneye hblank_ly_scx 1;
+  blargg oam_bug 4; daid 5 (scanline_bgp x2, stop DMG,
+  speed_switch ly/stat); acid CGB 2 (90/116px); ashiepaws 3;
+  cpp SGB 1; samesuite SGB 2.
+
 # Pocketwright Status — 2026-12-29 CPU pace 237/261 (was 232/261)
 
 ## Current (2026-12-29, trace/cpu-pace)
