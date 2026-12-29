@@ -363,18 +363,24 @@ export class PPU {
   get lcdOnPublic(): boolean { return this.isLcdOn(); }
 
   // ----------------- VRAM/OAM access with restrictions -----------------
+  // Blocking ends at dot 85+mode3Len, the same dot the STAT mode
+  // bits leave mode 3 (physical window 80..80+mode3Len lagged 5).
+  // Evidence: mooneye lcdon_timing samples OAM at dot 253 of the
+  // first line after LCD enable (blocked, $FF) and dot 257 of the
+  // second line (accessible); intr_2_oam_ok_timing's handler reads
+  // OAM at dot 256 of a normal line and SameBoy returns $FF.
   private isLcdOn(): boolean { return (this.lcdc & LCDC_ENABLE) !== 0; }
 
   private isVramBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len; // firstLine fix
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len + 4;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
     } else {
-      const mode3End = 80 + this.mode3Len;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
     }
   }
@@ -382,13 +388,13 @@ export class PPU {
   private isVramWriteBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len; // firstLine fix
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len + 4;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else {
-      const mode3End = 80 + this.mode3Len;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     }
   }
@@ -396,13 +402,13 @@ export class PPU {
   private isOamBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len; // firstLine fix
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len + 4;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine < mode3End;
     } else {
-      const mode3End = 80 + this.mode3Len;
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine < mode3End;
     }
   }
@@ -410,13 +416,13 @@ export class PPU {
   private isOamWriteBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
     if (this.firstLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len; // firstLine fix
+      const mode3End = 85 + this.mode3Len;
       return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
     } else if (this.secondLineAfterEnable) {
-      const mode3End = 80 + this.mode3Len + 4;
+      const mode3End = 85 + this.mode3Len;
       return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     } else {
-      const mode3End = 80 + this.mode3Len;
+      const mode3End = 85 + this.mode3Len;
       return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
     }
   }
@@ -658,19 +664,19 @@ export class PPU {
         // Scan0: no OAM scan, blocked only during PixelTransfer
         blocked = this.mode === 3;
       } else if (this.secondLineAfterEnable) {
-        // Scan1 write blocked [4,80) ∪ [84,256+extra) — HBlank [0,4) not blocked for writes
+        // Scan1 write blocked [4,80) ∪ [84,257+extra) — HBlank [0,4) not blocked for writes
         if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
           blocked = true;
           isOamScanWrite = true;
-        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len + 4) {
+        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 85 + this.mode3Len) {
           blocked = true;
         }
       } else {
-        // Regular: write blocked [4,80) ∪ [84,252+extra)
+        // Regular: write blocked [4,80) ∪ [84,257+extra)
         if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
           blocked = true;
           isOamScanWrite = true;
-        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 80 + this.mode3Len) {
+        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 85 + this.mode3Len) {
           blocked = true;
         }
       }
