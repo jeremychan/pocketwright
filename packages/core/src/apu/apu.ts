@@ -157,7 +157,11 @@ export class APU {
     this.ch3.waveRam.fill(0);
     // Hardware precision: frame sequencer starts at 7 so first tick is 0 (dogo, SameBoy)
     this.frameSeqStep = 7;
-    this.frameSeqCycles = 0;
+    // DIV-APU clocks on the falling edge of DIV bit 12 (DMG single
+    // speed). Post-boot DIV=$ABCC, so the first falling edge is at
+    // DIV=$C000, 5172 T-cycles after reset; phase the frame
+    // sequencer accumulator so its first tick lands there.
+    this.frameSeqCycles = 8192 - (0xc000 - 0xabcc);
     this.divApuCounter = 0;
     this.divDivider = 0;
     this.skipDivEvent = 0;
@@ -188,7 +192,17 @@ export class APU {
   }
 
   tick(cycles: number): void {
-    if (!this.masterEnable) return;
+    if (!this.masterEnable) {
+      // DIV-APU / frame sequencer keep clocking while the APU is
+      // powered off (blargg dmg_sound 08-len_ctr_during_power:
+      // length counters continue to clock during power off).
+      this.frameSeqCycles += cycles;
+      while (this.frameSeqCycles >= 8192) {
+        this.frameSeqCycles -= 8192;
+        this.clockDivApu();
+      }
+      return;
+    }
     (this as any)._totalTCycles = ((this as any)._totalTCycles || 0) + cycles;
     // lfDiv toggles each 2 T-cycles (1 M-cycle)
     // cycles is typically 1 T-cycle from GameBoy per-cycle callback

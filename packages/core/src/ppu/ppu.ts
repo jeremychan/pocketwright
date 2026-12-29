@@ -73,9 +73,11 @@ export class PPU {
   // after the modelled mode 3 end (SameBoy: x=158/159 output at dots
   // 255/256 with SCX=0, mode 3 STAT ends earlier), and a palette write
   // landing in that window must be in the write history when the line is
-  // rendered. Rendering at mode3End+4 keeps STAT mode 0 timing unchanged
-  // while including those writes; sampling dots are computed in the
-  // renderer, not from render time.
+  // rendered. Pocketwright write-log dots run 1 dot after SameBoy's, so
+  // the final palette write lands at dot 256, after the tick that
+  // reaches it; rendering at mode3End+5 keeps STAT mode 0 timing
+  // unchanged while including those writes. Sampling dots are computed
+  // in the renderer, not from render time.
   private pendingRenderLy = -1;
   private pendingRenderDot = -1;
 
@@ -126,6 +128,7 @@ export class PPU {
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
+  private vblankIrqArmed = false;
   private statIrqPending = false;
   private statLine = false; // current STAT IRQ line state (level)
   private prevStatLine = false; // for edge detection if needed
@@ -680,6 +683,8 @@ export class PPU {
           } else {
             lycFlag = 0;
           }
+        } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+          lycFlag = this.lyc === 0 ? STAT_LYC_FLAG : 0;
         } else {
           if (this.oamPulseDelay > 0) {
             lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
@@ -692,7 +697,7 @@ export class PPU {
         if (!this.isLcdOn()) {
           modeBits = 0;
         } else if (this.ly >= 144) {
-          modeBits = 1;
+          modeBits = this.ly === 144 && this.cyclesInLine < 5 ? 0 : 1;
         } else {
           const physAt = (dot: number): number => {
             if (this.firstLineAfterEnable) {
@@ -714,12 +719,19 @@ export class PPU {
             }
           };
           const physical = physAt(this.cyclesInLine);
-          let useLag = false;
+          // STAT mode bits lag the internal mode by 5 dots on DMG in
+          // Pocketwright coordinates (SameBoy display.c: mode bits
+          // change to 2 at dot 4, to 3 at cycles_for_line 84, while
+          // mode_for_interrupt edges at dot 3; Pocketwright dots run
+          // 1 later). Evidence: mooneye intr_2_mode3_timing handler
+          // STAT read at the mode2->3 boundary returns mode 2 in
+          // SameBoy where unlagged bits returned mode 3.
+          let useLag = this.model !== "CGB";
           if (this.secondLineAfterEnable && physical === 3) useLag = true;
           else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) useLag = true;
           if (useLag) {
-            if (this.cyclesInLine < 4) modeBits = 0;
-            else modeBits = physAt(this.cyclesInLine - 4);
+            if (this.cyclesInLine < 5) modeBits = 0;
+            else modeBits = physAt(this.cyclesInLine - 5);
           } else {
             modeBits = physical;
           }
@@ -729,7 +741,11 @@ export class PPU {
       }
       case 0xff42: return this.scy;
       case 0xff43: return this.scx;
-      case 0xff44: return this.isLcdOn() ? this.ly : 0;
+      case 0xff44:
+        // Line 153: LY register reads 0 from dot 6 on DMG (SameBoy
+        // display.c line 153: LY=153 at dot 2, LY=0 at dot 6).
+        if (!this.isLcdOn()) return 0;
+        return this.ly === 153 && this.cyclesInLine >= 6 ? 0 : this.ly;
       case 0xff45: return this.lyc;
       case 0xff46: return this.dma;
       case 0xff47: return this.bgp;
@@ -1270,7 +1286,7 @@ export class PPU {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = mode3End + 4;
+              this.pendingRenderDot = mode3End + 5;
             }
           }
         } else if (this.secondLineAfterEnable) {
@@ -1293,7 +1309,7 @@ export class PPU {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = mode3End + 4;
+              this.pendingRenderDot = mode3End + 5;
             }
           }
         } else {
@@ -1309,7 +1325,7 @@ export class PPU {
               this.modeForIrq = 0;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = 80 + this.mode3Len + 4;
+              this.pendingRenderDot = 80 + this.mode3Len + 5;
             }
           }
         }
@@ -1331,6 +1347,9 @@ export class PPU {
         this.renderScanline(renderLy);
       }
 
+      if (this.vblankIrqArmed && this.ly === 144 && this.cyclesInLine >= 5) {
+        this.fireVBlankIrq();
+      }
       this.evaluateStatIrq();
 
       if (this.cyclesInLine >= 456) {
@@ -1699,15 +1718,18 @@ export class PPU {
     this.mode = 1 as PpuMode;
     this.statMode = 1;
     this.modeForIrq = 1;
+    // VBlank IF and the STAT mode-1 edge fire at dot 5 of line 144
+    // (SameBoy display.c vblank lines: sleep 2, LY=144 and mode-2 IF,
+    // sleep 2, LYC comparison update, sleep 1, mode bits=1 and
+    // VBlank IF). Armed here, fired from the per-dot tick.
+    this.vblankIrqArmed = true;
+    this.evaluateStatIrq();
+  }
+
+  private fireVBlankIrq(): void {
+    this.vblankIrqArmed = false;
     this.vblankIrqPending = true;
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
-    // Evaluate STAT IRQ for VBlank:
-    // - mode1 level (LY>=144) if enabled
-    // - mode2 pulse at LY=144 dot0 if enabled (vblank_stat_intr-GS expects both VBlank and STAT mode2 at same time)
-    // evaluateStatIrq already handles mode2Pulse for LY==144 && cyclesInLine==0 and mode1Level for LY>=144,
-    // so just call it once. No custom dual-IRQ logic needed — edge detection will trigger once if either source high,
-    // but if both mode1 and mode2 enabled, should it trigger once or twice? Hardware triggers once per rising edge,
-    // but if line was already high from mode2, mode1 won't re-trigger. That's correct per edge semantics.
     this.evaluateStatIrq();
   }
 
@@ -1724,6 +1746,11 @@ export class PPU {
     } else if (this.oamPulseDelay > 0) {
       // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+      // Line 153: LYC comparison value becomes 0 at dot 12 (SameBoy
+      // ly_for_comparison sequence 153 -> -1 -> 0), so LYC=0
+      // coincidence sets before line 0 begins.
+      lycCoincNow = this.lyc === 0;
     } else {
       // Normal: LYC flag updates immediately at LY increment or LYC write
       // No freeze for firstLineAfterEnable – LCD on should update immediately per stat_lyc_onoff R1-R4
@@ -1740,16 +1767,28 @@ export class PPU {
       } else if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 2 : 1)) {
-        // DMG: the OAM (mode 2) STAT interrupt edge occurs 1 dot later on
-        // line 0 than on lines 1-143 (SameBoy display.c: mode_for_interrupt
-        // is set to 2 a dot before STAT mode bits change, except on line 0
-        // where both change together). With a 4-dot CPU instruction stream
-        // this pushes LY0 interrupt dispatch one M-cycle later; mealybug
-        // m3_* handlers compensate with a 4-dot-shorter LY==0 path.
+      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 8 : 4)) {
+        // DMG mode-2 STAT edge (SameBoy display.c): mode_for_interrupt
+        // is set to 2 at the end of the previous line, but the STAT
+        // line is only evaluated after the line-start sleeps (2+1 dots,
+        // LY register updated), so the CPU-visible rising edge lands
+        // at dot 3 of lines 1-143 in SameBoy cycles_for_line, one dot
+        // before the STAT mode bits change to 2; Pocketwright's dot
+        // coordinate runs 1 later (handler writes land at SameBoy+1),
+        // so the edge is dot 4 here and mode bits lag by 5. On line 0 mode_for_interrupt is not preset and
+        // dispatch begins 4 dots later than on line 1 (SameBoy trace,
+        // m3_scy_change frame 9: LY0->LY1 dispatch ticks differ by
+        // 452, LY1->LY2 by 456; mealybug handlers compensate with a
+        // 4-dot-shorter LY==0 path and writes land at the same dot).
+        // The dot-8 line-0 edge reproduces that dispatch offset in
+        // Pocketwright's CPU phase. Trace evidence: SameBoy dispatch
+        // begins at dot 4 of line 1 (SCY write at cycles_for_line 91,
+        // 87T after dispatch); Pocketwright's former dot-1 pulse with
+        // the +4T dispatch leak landed handler writes 3 dots early.
         mode2Pulse = true;
-      } else if (this.ly === 144 && this.cyclesInLine === 1) {
-        // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
+      } else if (this.ly === 144 && this.cyclesInLine === 3) {
+        // DMG: mode2 also triggers at VBlank start (SameBoy sets IF
+        // directly 2 dots into line 144, dot 3 here) — vblank_stat_intr
         mode2Pulse = true;
       } else if (this.ly === 143 && this.cyclesInLine === 452) {
         // CGB extra: mode2 at dot 452 of last visible line? DMG also? Keep for compat
@@ -1762,17 +1801,20 @@ export class PPU {
       }
     }
 
-    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len) — no early for intr_2_0_timing
+    // Mode0 STAT level starts 5 dots after internal mode 3 end
+    // (SameBoy: mode_for_interrupt=0 at position 160, STAT line
+    // evaluated at the mode-bits change, cycles_for_line ~258 for
+    // SCX=0; mooneye intr_2_0_timing measures mode2->mode0 IRQ gap).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
-      const internalStart = 80 + this.mode3Len;
+      const internalStart = 85 + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
     }
 
     // Mode1 level: ly >=144
     let mode1Level = false;
     if (mode1Enable) {
-      if (this.ly >= 144) mode1Level = true;
+      if (this.ly > 144 || (this.ly === 144 && this.cyclesInLine >= 5)) mode1Level = true;
       // Special: ly==144 dot<8 still counts as mode1? Real HW mode1 starts at dot 0 of line 144.
       // For edge case where LY early incremented at 452, mode1 should trigger at 452 of line 143?
       // Mooneye vblank_stat_intr expects mode1 at line 144, but also mode2 at same time.

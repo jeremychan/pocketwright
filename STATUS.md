@@ -1,3 +1,47 @@
+# Pocketwright Status — 2026-12-29 dispatch/STAT recalibration 151/261 (was 147/261)
+
+## Current (2026-12-29, trace/dispatch-stat)
+- Measured shootout 147/261 -> 151/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 0/3, blargg 32/51,
+  cpp 1/4, daid 1/9, mealybug 24/24, mooneye 81/97 (77),
+  samesuite 11/68. Net +4.
+- Phase model: handler writes landed 3 dots early vs SameBoy with
+  renderer writeLatency 3 / scyDmgOffset -3 calibrated to a +4T
+  dispatch leak. After corrections handler writes land uniformly
+  SameBoy+1 (Pocketwright dot coordinate runs 1 later) and the
+  renderer shifts uniformly by -4: writeLatency -1, scyDmgOffset
+  +1, stallBase/WX geometry unchanged. Two evidence-derived
+  exceptions: SCX low-bits discard sampling (blob discard phase
+  2 dots after write visibility) and deferred render at
+  mode3End+5 (final BGP write lands after the tick reaching 256).
+- Corrections: SameBoy dispatch timeline (discarded opcode fetch,
+  no-access M-cycle, push hi/lo +12/+16, vector selected after hi
+  push, 2T+2T pending flush, handler opcode +20, no leak); STAT
+  mode-2 edge dot 4 (LY0 dot 8, LY144 pulse dot 3), mode bits lag
+  5 dots, mode-0 level starts 5 dots after mode-3 end, VBlank
+  IF/mode-1 edge LY144 dot 5, line-153 LY reads 0 from dot 6 and
+  LYC comparison 0 from dot 12; HALT queue sample phase (first run
+  sample-then-advance-4, later advance-2/sample/advance-2); APU
+  frame sequencer phased to DIV bit12 falling edge (first tick
+  5172T after reset from DIV $ABCC) and clocking during power off.
+- Flips: intr_timing, intr_1_2_timing-GS, vblank_stat_intr-GS,
+  intr_2_0_timing, intr_2_mode0_timing, intr_2_mode3_timing,
+  halt_ime0_nointr_timing (all halt tests pass).
+- Regressions vs main: hblank_ly_scx_timing-GS,
+  intr_2_mode0_timing_sprites (poll/handler phase vs early-LY and
+  sprite mode-3 length; net mooneye still +4).
+- Still failing in cluster: di_timing-GS (HALT dispatch +4 vs
+  SameBoy; VBlank dot 4 breaks halt_ime1_timing2), stat_irq_blocking,
+  lcdon_timing-GS, lcdon_write_timing-GS, intr_2_oam_ok_timing;
+  blargg instr_timing + dmg/cgb_sound 08-len_ctr_during_power
+  unchanged (APU FS phase alone does not flip them).
+- Gates: focused canonical 14/14 (hashes unchanged), protected 8/8,
+  mealybug dmg_blob 24/24, bun src 40/40, src+dist 80/80, core tsc
+  PASS (2048MB), dist rebuilt, full shootout measured 151/261.
+- Largest remaining clusters: SameSuite cycle-exact APU (~57),
+  mooneye STAT/PPU 6 + di 1 + MBC emulator-only 7 + CGB boot 2,
+  blargg sound/oam (19), MBC3 RTC (ax6 3 + cpp 2).
+
 # Pocketwright Status — 2026-12-29 mooneye timing 147/261 (was 123/261)
 
 ## Current (2026-12-29, trace/mooneye-timing)

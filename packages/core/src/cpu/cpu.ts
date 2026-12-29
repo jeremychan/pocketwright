@@ -34,6 +34,7 @@ export class CPU {
   // extra state not in original stub
   private eiDelay = 0; // 2 -> 1 -> 0 then IME enabled
   private haltBug = false;
+  private justHalted = false;
   private locked = false; // invalid opcode hard-lock
   private onCycle?: (cycles: number) => void;
   private cyclesTickedInStep = 0;
@@ -353,6 +354,7 @@ export class CPU {
     this.stopped = false;
     this.eiDelay = 0;
     this.haltBug = false;
+    this.justHalted = false;
     this.locked = false;
   }
 
@@ -523,16 +525,27 @@ export class CPU {
     return res;
   }
 
-  // Interrupt dispatch: 2 internal M-cycles, push PC hi, select
-  // vector from IE/IF, push PC lo, jump. With SP=0000 the pushed
-  // hi byte overwrites IE before selection, which can cancel the
+  // Interrupt dispatch (SameBoy sm83_cpu.c GB_cpu_run): discarded
+  // opcode fetch at PC, internal M-cycle (OAM-bug triggers on PC/SP),
+  // internal M-cycle, push PC hi, select vector from IE/IF, push PC
+  // lo, then 2T + 2T pending flush with IF cleared between them.
+  // Handler opcode is sampled exactly 20T after dispatch starts;
+  // the stack writes land at +12/+16. With SP=0000 the pushed hi
+  // byte overwrites IE before selection, which can cancel the
   // interrupt (PC=0000, IF kept) or select a different one; with
   // SP=0001 the lo byte overwrites IE after selection
   // (mooneye interrupts/ie_push).
   private dispatchInterrupt(): void {
     this.ime=false;
     this.flushPending();
-    this.tick(8);
+    // Discarded fetch: sampled now, its M-cycle is the pending 4T.
+    this.bus.read8(this.pc);
+    // Internal M-cycle: advance the fetch M-cycle, OAM-bug triggers,
+    // then a no-access M-cycle (pending grows to 8).
+    this.tick(this.pendingCycles);
+    this.triggerOamBugIfNeeded(this.pc);
+    this.triggerOamBugIfNeeded(this.sp);
+    this.pendingCycles = 8;
     this.sp = (this.sp-1)&0xffff;
     this.bus.write8(this.sp, (this.pc>>8)&0xff);
     const ie = this.rawBus.read8(0xffff)&0xff;
@@ -542,6 +555,10 @@ export class CPU {
     for (;bit<5;bit++) if (pending & (1<<bit)) break;
     this.sp = (this.sp-1)&0xffff;
     this.bus.write8(this.sp, this.pc&0xff);
+    // pending 4 -> flush 2, clear IF / set PC, flush final 2.
+    this.pendingCycles -= 2;
+    this.flushPending();
+    this.pendingCycles = 2;
     if (bit>=5) {
       this.pc = 0x0000;
     } else {
@@ -549,6 +566,7 @@ export class CPU {
       this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
       this.pc = INT_VECTORS[bit] &0xffff;
     }
+    this.flushPending();
   }
 
   // Interrupt handling returns T-cycles if interrupt serviced, else null.
@@ -577,37 +595,29 @@ export class CPU {
       return 4;
     }
 
-    // HALT handling
+    // HALT handling (SameBoy GB_cpu_run): the interrupt queue is
+    // sampled mid-M-cycle. First halt run: sample immediately, then
+    // advance 4T. Later runs: advance 2T, sample, advance 2T. Wake
+    // (IME=0 fetch or IME=1 dispatch) starts after that advance, so
+    // dispatch from HALT begins 4T after the sample point.
     if (this.halted) {
+      if (!this.justHalted) this.tick(2);
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
       const pending = (ie & iff) &0x1f;
-      if (pending!==0) {
-        // wake
-        this.halted=false;
-        this.stopped=false;
-        if (this.ime) {
-          // Service interrupt using the pending we just computed – avoid re-reading IE/IF to keep cycle count 20
-          if (pending!==0) {
-            this.dispatchInterrupt();
-            const svc = 20;
-            const remaining = svc - this.cyclesTickedInStep;
-            if (remaining>0) this.tick(remaining);
-            this.eiDelay=0;
-            return svc;
-          }
-        }
-        // IME=0 wake: one M-cycle wake latency before the next
-        // fetch (mooneye halt_ime0_nointr_timing executes the
-        // post-HALT NOP one M-cycle after IF sets).
-        this.tick(4);
-        return 4;
-      } else {
-        // remain halted, consume 4 T (1 M) and let timer/ppu advance
-        // HALT poll is internal, not 2 bus reads
-        this.tick(4);
-        return 4;
+      this.tick(this.justHalted ? 4 : 2);
+      this.justHalted = false;
+      if (pending===0) return 4;
+      // wake
+      this.halted=false;
+      this.stopped=false;
+      if (this.ime) {
+        this.dispatchInterrupt();
+        this.eiDelay=0;
+        return this.cyclesTickedInStep;
       }
+      // IME=0 wake: fetch next instruction on the following step.
+      return 4;
     }
 
     // Check for pending interrupt before fetch (if not halted)
@@ -892,6 +902,7 @@ export class CPU {
           // don't enter halted in either case
         } else {
           this.halted=true;
+          this.justHalted=true;
         }
         cycles=4; break;
       }
