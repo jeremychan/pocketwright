@@ -1447,6 +1447,14 @@ export class PPU {
         }
       }
 
+      // CGB LYC coincidence lands at dot 8 (see early-increment note;
+      // SameBoy handler writes land at dot 108 in cgb-acid-hell only
+      // with the edge here, 12 dots after the dot-452 increment).
+      if (this.model === "CGB" && this.ly < 144 && this.cyclesInLine === 8 && !this.firstLineAfterEnable) {
+        this.lycEqLy = this.ly === this.lyc;
+        this.lycEqLyFrozen = this.lycEqLy;
+      }
+
       // WY delayed copy: decrement delay, commit when 0
       if (this.wy2_delay > 0) {
         this.wy2_delay--;
@@ -1498,7 +1506,13 @@ export class PPU {
       if (this.cyclesInLine === 452 && this.ly >= 2 && this.ly < 143 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
         this.modeForIrq = 2;
         this.lyEarly = this.ly + 1;
-        this.lycEqLy = this.lyEarly === this.lyc;
+        // CGB: ly_for_comparison is -1 through the line-start sleeps
+        // and only becomes the new line after the line-start sleeps
+        // (SameBoy display.c
+        // line loop), so LYC coincidence (and its STAT edge) must not
+        // rise at the dot-452 early increment. DMG keeps the early
+        // coincidence its blob calibration was built on.
+        this.lycEqLy = this.model === "CGB" ? false : this.lyEarly === this.lyc;
         if (!this.earlyLyDone) {
           this.ly = this.lyEarly;
           this.earlyLyDone = true;
