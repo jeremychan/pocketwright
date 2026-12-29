@@ -1,0 +1,75 @@
+{
+  "commit": "834ce57",
+  "date": "2026-12-29T23:38:18.000Z",
+  "focused": {
+    "passed": 14,
+    "failed": 0,
+    "total": 14
+  },
+  "model": "DMG",
+  "note": "Shootout slice 16 (trace/ashie-acid): ashiepaws + acid CGB + INFO denominator. Upstream scoring: INFO tests (no pass/fail image) always INFO and count in the non-FAIL numerator; denominator = tests run, DocBoy DMG+CGB only so 258/261 = 255 PASS + 3 INFO. Runner headline mirrors upstream. Measured PASS 252 -> 257/261, headline 255 -> 260/261, DocBoy 258 beaten by 2, no suite dropped. Corrections: mode-2 OAM scan DMA stale-bus/conflict snapshot (strikethrough); CGB BG attr priority in sprite mixing (cgb-acid2); WY weMaster sample vs drawn line, CGB LYC coincidence dot 8, TILE_SEL glitch on all CGB (cgb-acid-hell); CGB BG palette RAM boots white, CGB DIV counter 0x1EA0, FF72-FF75, DMG logo map indices, CGB DMA conflict WRAM translation (bully DMG+GBC). Only DMG+CGB FAIL left: daid ppu_scanline_bgp DMG 581, deliberate unit-phase variant. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout --no-cache 260/261.",
+  "overall": 0.9961685823754789,
+  "overall_tests": {
+    "passed": 257,
+    "info": 3,
+    "headline": 260,
+    "pct": 99.6,
+    "total": 261,
+    "basis": "GBEmulatorShootout DMG+CGB upstream non-FAIL headline"
+  },
+  "prod_hashes": {
+    "m3_bgp_change": "26c4f6d87ad7d506",
+    "m3_bgp_change_sprites": "6b5e735656f3868e",
+    "m3_lcdc_bg_en_change": "1e916ea033e8f5b6",
+    "m3_lcdc_bg_map_change": "496ce7a79f66f3a1",
+    "m3_lcdc_tile_sel_change": "b32789013e5dda24",
+    "m3_lcdc_tile_sel_win_change": "bf2f4b3543123c2e",
+    "m3_lcdc_win_en_change_multiple": "ad722fd5153743cd",
+    "m3_lcdc_win_map_change": "1ed1d922e37c6da7",
+    "m3_obp0_change": "c8a998b8e2afb61f",
+    "m3_scx_high_5_bits": "0a4a0565c9c907de",
+    "m3_scx_low_3_bits": "2999dda018f9bd08",
+    "m3_scy_change": "abb21c4545a8e42a",
+    "m3_window_timing": "62230417d49587ac",
+    "m3_wx_4_change": "c9c2cf921e1d3849"
+  },
+  "gates": {
+    "bun_test": "80/80 PASS (40/40 src)",
+    "tsc": "core PASS 2048MB",
+    "focused": "14/14 canonical, protected 8/8",
+    "mealybug": "24/24 dmg_blob exact",
+    "shootout": "260/261 headline [PASS=257 INFO=3 FAIL=1] (was 255/261 headline, 252 PASS)"
+  },
+  "shootout": {
+    "passed": 257,
+    "total": 261,
+    "pct": 99.6,
+    "baseline_50aa2ba": 106,
+    "per_suite": {
+      "acid": "3/5 info=2",
+      "ashiepaws": "3/3",
+      "ax6": "3/3",
+      "blargg": "51/51",
+      "cpp": "3/4",
+      "daid": "7/9 info=1",
+      "mealybug": "24/24",
+      "mooneye": "97/97",
+      "samesuite": "68/68"
+    },
+    "per_suite_baseline": {
+      "acid": "1/5",
+      "ashiepaws": "0/3",
+      "ax6": "0/3",
+      "blargg": "29/51",
+      "cpp": "1/4",
+      "daid": "1/9",
+      "mealybug": "24/24",
+      "mooneye": "50/97",
+      "samesuite": "0/68"
+    },
+    "info": 3,
+    "sgb_excluded": 3,
+    "runner": "bun tools/shootout-run.ts --no-cache",
+    "headline": 260
+  }
+}

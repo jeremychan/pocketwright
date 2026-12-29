@@ -1,3 +1,61 @@
+# Pocketwright Status — 2026-12-29 ashiepaws + acid CGB 260/261 (was 252 PASS/261)
+
+## Current (2026-12-29, trace/ashie-acid)
+- Measured shootout PASS 252 -> 257/261, upstream headline
+  255 -> 260/261 (DocBoy 258 beaten by 2). Per-suite after
+  (before): acid 3/5 info=2 (1/5), ashiepaws 3/3 (0/3),
+  ax6 3/3, blargg 51/51, cpp 3/4, daid 7/9 info=1,
+  mealybug 24/24, mooneye 97/97, samesuite 68/68 (66/68;
+  its 2 SGB tests now pass under the runner's DMG fallback).
+  Net +5 PASS, no suite dropped. Only remaining DMG+CGB
+  FAIL is daid ppu_scanline_bgp DMG 581px, the deliberate
+  hardware-unit phase variant (PW = SameBoy DMG-B exact).
+- INFO/SGB scoring (upstream tools/shootout-reference):
+  test.py checkResult returns PASS/FAIL only by matching a
+  pass/fail image; the 3 tests with neither image
+  (acid/which DMG+GBC, daid/rom_and_ram) always return
+  INFO, no model-string condition. build.py/main.py score
+  numerator = count(result != FAIL), denominator = tests
+  actually run; unsupported-model/feature tests are omitted.
+  DocBoy supports DMG+CGB only, so 258/261 = 255 PASS +
+  3 INFO, 3 FAIL. SGB-capable emulators are scored /264.
+  Runner headline now mirrors this (non-FAIL/total, SGB
+  excluded), PASS/INFO/FAIL printed explicitly. Slice-start
+  PW headline was therefore 255/261, not 252/261.
+- Corrections, one commit each: (1) Runner headline.
+  (2) Mode-2 OAM scan DMA stale-bus/conflict model
+  (SameBoy add_object_from_index/oam_read): scan snapshot
+  per line, stale Y/X while DMA active + CPU running,
+  halted/stopped blocking, object-fetch tile/flags conflict
+  read; strikethrough 14 -> 0. (3) CGB BG attr priority
+  OR'd into sprite mixing, gated by raw LCDC BG_EN;
+  cgb-acid2 90 -> 0. (4) WY weMaster sample vs drawn line,
+  not early-incremented LY; acid-hell 116 -> 2.
+  (5) CGB LYC coincidence at dot 8, not dot-452 increment
+  (handler LCDC writes match SameBoy dots 108,116,...).
+  (6) TILE_SEL write glitch enabled on all CGB (was gated
+  on never-set cgbModel); acid-hell 2 -> 0.
+  (7) CGB BG palette RAM boots white. (8) CGB post-boot
+  DIV counter 0x1EA0 (DMG 0xABCC, compat unchanged) +
+  undocumented FF72-FF75 storage/read masks.
+  (9) DMG post-boot logo tile map indices at $9904/$9924
+  (DMG model only; CGB/compat map clear — samesuite and
+  daid stop_instr guard this). (10) CGB DMA conflict WRAM
+  translation for reads/writes (SameBoy GB_read/write_
+  memory): WRAM access during off-RAM-bus DMA redirects
+  within WRAM by source bit 12; main-bus access during
+  echo-sourced DMA reads FF / drops. Bully DMG+GBC both
+  "All tests OK!".
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS
+  (2048MB), dist rebuilt, full shootout --no-cache
+  measured 260/261 headline [PASS=257 INFO=3 FAIL=1].
+- Remaining path to 261/261: daid ppu_scanline_bgp DMG
+  only, deliberately not tuned (would break mealybug blob
+  calibration). SGB: cpp sgb-ext FAIL 172px is the only
+  SGB failure; a real SGB model would move the denominator
+  to 264 like SameBoy/mGBA/bgb.
+
 # Pocketwright Status — 2026-12-29 CPU/PPU phase grid 252/261 (was 248/261)
 
 ## Current (2026-12-29, trace/phase-grid)

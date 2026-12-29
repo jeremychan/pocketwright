@@ -1,19 +1,21 @@
 {
-  "commit": "73d5040",
-  "date": "2026-12-29T22:21:00.000Z",
+  "commit": "834ce57",
+  "date": "2026-12-29T23:38:18.000Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice 15 (trace/phase-grid): CPU/PPU sample-grid phase model. Measured shootout 248/261 -> 252/261 (DocBoy 258); daid 4/9 -> 7/9, mooneye 96/97 -> 97/97, others unchanged, no suite dropped. Corrections (SameBoy model + traces): CGB HALT samples interrupt queue before advancing 4T (DMG 2/sample/2); speed-switch halt countdown armed at halt entry, not consumed by STOP completion (resume 4T late); STAT mode bits lag 5 dots on CGB as DMG; STOP entry holds DIV counter 4T when IME=0 (div_cycles=-4); line-153 LYC=0 coincidence dot 16 on CGB-D+ vs 12 DMG; full SameBoy CGB/cgb-double IO conflict maps incl. PALETTE_CGB CGB-D+ pending-2/6; mode-0 STAT IRQ edge one dot after mode bits (86+mode3Len). Flips: daid speed_switch_timing ly/stat, ppu_scanline_bgp GBC, mooneye hblank_ly_scx. Remaining daid ppu_scanline_bgp DMG diff 581: Pocketwright matches SameBoy DMG-B exactly (writes dot 94/95, transition x28); the three hardware variants sit 1-2px later, a unit phase difference. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 252/261.",
-  "overall": 0.9655172413793104,
+  "note": "Shootout slice 16 (trace/ashie-acid): ashiepaws + acid CGB + INFO denominator. Upstream scoring: INFO tests (no pass/fail image) always INFO and count in the non-FAIL numerator; denominator = tests run, DocBoy DMG+CGB only so 258/261 = 255 PASS + 3 INFO. Runner headline mirrors upstream. Measured PASS 252 -> 257/261, headline 255 -> 260/261, DocBoy 258 beaten by 2, no suite dropped. Corrections: mode-2 OAM scan DMA stale-bus/conflict snapshot (strikethrough); CGB BG attr priority in sprite mixing (cgb-acid2); WY weMaster sample vs drawn line, CGB LYC coincidence dot 8, TILE_SEL glitch on all CGB (cgb-acid-hell); CGB BG palette RAM boots white, CGB DIV counter 0x1EA0, FF72-FF75, DMG logo map indices, CGB DMA conflict WRAM translation (bully DMG+GBC). Only DMG+CGB FAIL left: daid ppu_scanline_bgp DMG 581, deliberate unit-phase variant. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout --no-cache 260/261.",
+  "overall": 0.9961685823754789,
   "overall_tests": {
-    "passed": 252,
-    "pct": 96.6,
+    "passed": 257,
+    "info": 3,
+    "headline": 260,
+    "pct": 99.6,
     "total": 261,
-    "basis": "GBEmulatorShootout DMG+CGB measured"
+    "basis": "GBEmulatorShootout DMG+CGB upstream non-FAIL headline"
   },
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
@@ -36,23 +38,23 @@
     "tsc": "core PASS 2048MB",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "248/261 (was 243/261)"
+    "shootout": "260/261 headline [PASS=257 INFO=3 FAIL=1] (was 255/261 headline, 252 PASS)"
   },
   "shootout": {
-    "passed": 248,
+    "passed": 257,
     "total": 261,
-    "pct": 95.0,
+    "pct": 99.6,
     "baseline_50aa2ba": 106,
     "per_suite": {
-      "acid": "1/5",
-      "ashiepaws": "0/3",
+      "acid": "3/5 info=2",
+      "ashiepaws": "3/3",
       "ax6": "3/3",
       "blargg": "51/51",
       "cpp": "3/4",
-      "daid": "4/9",
+      "daid": "7/9 info=1",
       "mealybug": "24/24",
-      "mooneye": "96/97",
-      "samesuite": "66/68"
+      "mooneye": "97/97",
+      "samesuite": "68/68"
     },
     "per_suite_baseline": {
       "acid": "1/5",
@@ -67,6 +69,7 @@
     },
     "info": 3,
     "sgb_excluded": 3,
-    "runner": "bun tools/shootout-run.ts --jobs 3"
+    "runner": "bun tools/shootout-run.ts --no-cache",
+    "headline": 260
   }
 }
