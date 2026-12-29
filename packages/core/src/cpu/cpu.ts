@@ -1033,7 +1033,7 @@ export class CPU {
       }
       case 0xf9: { this.sp=this.getHL(); cycles=8; break; }
       case 0xfa: { const a16=this.fetch16(); this.a=this.bus.read8(a16)&0xff; cycles=16; break; }
-      case 0xfb: { this.eiDelay=2; cycles=4; break; } // EI
+      case 0xfb: { if (!this.ime && this.eiDelay===0) this.eiDelay=2; cycles=4; break; } // EI (delay not retriggered by EI slide)
       case 0xfe: { const v=this.fetch8(); this.cp8(this.a,v); cycles=8; break; }
       case 0xff: { this.push16(this.pc); this.pc=0x0038; cycles=16; break; }
       default: {
