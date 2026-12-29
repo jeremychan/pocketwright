@@ -1790,10 +1790,13 @@ export class PPU {
       }
     }
 
-    // Mode0 level: dot >= internal_mode0_start_dot (80 + mode3Len) — no early for intr_2_0_timing
+    // Mode0 STAT level starts 5 dots after internal mode 3 end
+    // (SameBoy: mode_for_interrupt=0 at position 160, STAT line
+    // evaluated at the mode-bits change, cycles_for_line ~258 for
+    // SCX=0; mooneye intr_2_0_timing measures mode2->mode0 IRQ gap).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
-      const internalStart = 80 + this.mode3Len;
+      const internalStart = 85 + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
     }
 
