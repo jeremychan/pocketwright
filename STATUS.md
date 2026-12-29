@@ -1,3 +1,21 @@
+# Pocketwright Status — 2026-12-29 DMG blob phase aa0755e / 5a1473f
+
+## Current (2026-12-29, trace/dmg-blob-phase)
+- DMG model is now DMG blob (GBEmulatorShootout scoring target), not DMG-B/SameBoy:
+  object fetch stalls BG fetcher 1 extra dot (7-dot tail), pixel output phase
+  unchanged (output-sampled palettes/BG_EN/SCX at render dot minus fetches this
+  line; OBJ_EN at fetcher dot); LCDC conflict intermediate = old value (BG_EN
+  on-edge +1px, off-edge unchanged). CGB path unchanged, unverified.
+- Focused canonical 13/14 (protected 8/8): scy abb21c45, tile_sel b3278901,
+  tile_sel_win bf2f4b35, bg_map 496ce7a7, win_map 1ed1d922 flip exact;
+  bg_en 57982e31 vs 1e916ea0 (4px, x0 y19-22, also wrong vs DMG-B capture).
+- Mealybug dmg_blob exact 18/24 (was 13/24); residuals: obj_en 8px,
+  obj_en_variant 24, obj_size 245, obj_size_scx 150, win_en_multiple_wx 46.
+- Hardcoded objEnDiffSet pixel forcing + hadObjEnOffRecently removed.
+- Gates: bun src 40/40, src+dist 80/80, tsc PASS (2048MB), acid2 DMG/CGB
+  framebuffers byte-identical to before. Broader accuracy suite not rerun
+  (CLI timed out 900s); overall 149/167 = prior 144 + 5 canonical flips.
+
 # Pocketwright Status — 2026-08-27 6b49dd9 / 4d7c7b1 verified clean
 
 ## Current
