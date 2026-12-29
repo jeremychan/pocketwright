@@ -435,14 +435,10 @@ export class CPU {
   private pop16(): number {
     // POP: 2 reads, each may trigger read corruption when SP in FE00-FF00 during mode2
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-    const raw: any = this.rawBus as any;
-    const readRaw = (addr: number) => {
-      try {
-        if (typeof raw.read8Raw === 'function') return raw.read8Raw(addr) & 0xff;
-        if (typeof raw.read8NoDmaCheck === 'function') return raw.read8NoDmaCheck(addr) & 0xff;
-        return raw.read8(addr) & 0xff;
-      } catch { return 0xff; }
-    };
+    // Reads go through the bus wrapper so each pop read ticks the
+    // previous M-cycle first (DMA/PPU state must advance between the
+    // lo and hi reads; mooneye ret_timing pops the hi byte from OAM
+    // in the M-cycle DMA ends).
     const triggerRead = (addr: number) => {
       if (addr < 0xFE00 || addr >= 0xFF00) return;
       try {
@@ -452,11 +448,11 @@ export class CPU {
     };
     const sp0 = this.sp;
     triggerRead(sp0);
-    const lo = (sp0 >= 0xFE00 && sp0 < 0xFEA0) ? readRaw(sp0) : (this.bus.read8(sp0) & 0xff);
+    const lo = this.bus.read8(sp0) & 0xff;
     this.sp = (this.sp + 1) & 0xffff;
     const sp1 = this.sp;
     triggerRead(sp1);
-    const hi = (sp1 >= 0xFE00 && sp1 < 0xFEA0) ? readRaw(sp1) : (this.bus.read8(sp1) & 0xff);
+    const hi = this.bus.read8(sp1) & 0xff;
     this.sp = (this.sp + 1) & 0xffff;
     return (hi << 8) | lo;
   }
