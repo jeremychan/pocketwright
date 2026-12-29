@@ -163,6 +163,7 @@ export class GameBoy {
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;
       const aggFast = ppuAny.aggregateFast;
+      if (this.cartridge.hasRtc) this.cartridge.tickCycles(ppuTick);
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
         this.ppu.tick(ppuTick);

@@ -105,8 +105,11 @@ export class Cartridge {
   private rtc: RtcRegs = defaultRtc();
   private rtcLatched: RtcRegs = defaultRtc();
   private rtcLatchState = 0; // 0 waiting 00, 1 got 00 waiting 01
-  private rtcRamMode = 0; // 0 ram bank, 1 rtc reg
-  private rtcRegSelect = 0; // 0x08-0x0C
+  private rtcRamMode = 0; // 0 ram bank, 1 rtc reg (select bit 3)
+  private rtcRegSelect = 0; // 0-4 = S/M/H/DL/DH (select bits 0-2)
+  hasRtc = false; // MBC3+TIMER types 0x0F/0x10 only
+  private isMbc30 = false;
+  private rtcSubCycles = 0; // emulated T-cycles toward the next RTC second
   private rtcBaseSec = 0; // sec at reset for elapsed
   private rtcClock: RtcClock | null = null;
   private rtcHaltedSnapshotSec = 0;
@@ -200,6 +203,9 @@ export class Cartridge {
     this.rtcLatchState = 0;
     this.rtcRamMode = 0;
     this.rtcRegSelect = 0;
+    this.hasRtc = this.type === 0x0f || this.type === 0x10;
+    this.isMbc30 = this.category === 'MBC3' && (rom.length > 0x200000 || this.ramSizeBytes > 0x8000);
+    this.rtcSubCycles = 0;
     this.rtcBaseSec = 0;
     if (opts?.rtcClock) this.rtcClock = opts.rtcClock;
     else this.rtcClock = null;
@@ -268,6 +274,43 @@ export class Cartridge {
     return this.rtc;
   }
 
+  /**
+   * Advance the MBC3 RTC by emulated time (normal-speed T-cycles).
+   * The RTC has its own 32.768kHz crystal: one second per 4194304
+   * T-cycles regardless of CPU speed, frozen while the halt bit is set.
+   * When a host clock is injected (sync-to-host mode) cycle ticking is
+   * disabled and tickRtc() applies wall-clock deltas instead.
+   */
+  tickCycles(tCycles: number): void {
+    if (!this.hasRtc || this.rtcClock) return;
+    if ((this.rtc.dh & 0x40) !== 0) return; // halted: sub-second frozen too
+    this.rtcSubCycles += tCycles;
+    while (this.rtcSubCycles >= 4194304) {
+      this.rtcSubCycles -= 4194304;
+      this.cascadeRtcSecond();
+    }
+  }
+
+  // SameBoy GB_rtc_set_time cascade on raw register values: each counter
+  // increments and only resets/carries when it hits exactly 60/60/24
+  // (out-of-range written values keep counting through the wrap).
+  private cascadeRtcSecond(): void {
+    const r = this.rtc;
+    r.s = (r.s + 1) & 0xff;
+    if (r.s !== 60) return;
+    r.s = 0;
+    r.m = (r.m + 1) & 0xff;
+    if (r.m !== 60) return;
+    r.m = 0;
+    r.h = (r.h + 1) & 0xff;
+    if (r.h !== 24) return;
+    r.h = 0;
+    r.dl = (r.dl + 1) & 0xff;
+    if (r.dl !== 0) return;
+    if (r.dh & 0x01) r.dh |= 0x80; // day counter overflow (sticky)
+    r.dh ^= 0x01;
+  }
+
   private latchRtc(): void {
     const live = this.getLiveRtc();
     this.rtcLatched = { ...live };
@@ -322,25 +365,24 @@ export class Cartridge {
     } else if (this.category === 'MBC3') {
       if (addr < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
       if (addr < 0x4000) {
-        const mbc30 = this.romSizeBytes > 0x200000 || this.ramBanks > 4;
-        this.romBank = v & (mbc30 ? 0xff : 0x7f); // raw; 0->1 in read mapping
+        this.romBank = v & (this.isMbc30 ? 0xff : 0x7f); // raw; 0->1 in read mapping
         return;
       }
       if (addr < 0x6000) {
-        if (v <= 0x03) { this.rtcRamMode = 0; this.ramBank = v & 0x03; }
-        else if (v >= 0x08 && v <= 0x0c) { this.rtcRamMode = 1; this.rtcRegSelect = v; }
-        // else ignore
+        // RAM bank / RTC register select: only the low nibble is decoded
+        // (bits 0-2 bank/register, bit 3 maps the RTC registers).
+        this.ramBank = v & 0x07;
+        this.rtcRegSelect = v & 0x07;
+        this.rtcRamMode = (v & 0x08) !== 0 ? 1 : 0;
         return;
       }
       if (addr < 0x8000) {
-        // latch
-        if (v === 0x00) this.rtcLatchState = 1;
-        else if (v === 0x01 && this.rtcLatchState === 1) {
-          this.latchRtc();
-          this.rtcLatchState = 0;
-        } else {
-          this.rtcLatchState = 0;
-        }
+        // Latch clock data: any write to this range copies the live
+        // registers to the latched copy (SameBoy model; cpp
+        // latch-rtc-test shows reads lagging one write-group behind
+        // regardless of the byte written, not a 00->01 sequence).
+        this.latchRtc();
+        this.rtcLatchState = v & 0x01;
         return;
       }
     } else if (this.category === 'MBC5') {
@@ -400,21 +442,27 @@ export class Cartridge {
       // 512 nibbles mirrored across the whole A000-BFFF window.
       return (this.mbc2Ram[addr & 0x1ff] & 0x0f) | 0xf0;
     }
-    if (this.category === 'MBC3' && this.rtcRamMode === 1) {
+    if (this.category === 'MBC3' && this.hasRtc && this.rtcRamMode === 1) {
+      // Latched registers, unused bits read as 0.
       const r = this.rtcLatched;
       switch (this.rtcRegSelect) {
-        case 0x08: return r.s;
-        case 0x09: return r.m;
-        case 0x0a: return r.h;
-        case 0x0b: return r.dl;
-        case 0x0c: return (r.dh & 0xc1) | 0x3e; // high bits unreadable as 1(?) Actual: bit1-5 read 1 per spec
-        default: return 0xff;
+        case 0: return r.s & 0x3f;
+        case 1: return r.m & 0x3f;
+        case 2: return r.h & 0x1f;
+        case 3: return r.dl;
+        case 4: return r.dh & 0xc1;
+        default: return 0xff; // invalid register: open bus
       }
+    }
+    if (this.category === 'MBC3' && !this.isMbc30) {
+      // Banks 4-7 do not exist on a timer cart (no chip select).
+      if (this.hasRtc && this.ramBank > 3) return 0xff;
     }
     if (this.ramSizeBytes === 0) return 0xff;
     // The RAM chip only decodes its own address lines: bank+offset is
     // masked by the physical RAM size (mirroring for small RAM).
-    const offset = (this.ramBank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
+    const bank = (this.category === 'MBC3' && !this.isMbc30) ? this.ramBank & 0x03 : this.ramBank;
+    const offset = (bank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     return this.ram[offset] ?? 0xff;
   }
 
@@ -425,37 +473,32 @@ export class Cartridge {
       this.mbc2Ram[addr & 0x1ff] = v & 0x0f;
       return;
     }
-    if (this.category === 'MBC3' && this.rtcRamMode === 1) {
+    if (this.category === 'MBC3' && this.hasRtc && this.rtcRamMode === 1) {
+      // Raw writes to the live registers only; reads return the latched
+      // copy until the next latch write. Writing seconds resets the
+      // sub-second counter.
       switch (this.rtcRegSelect) {
-        case 0x08: { // seconds 0-59
-          this.rtc.s = v % 60;
-          this.rtcLatched.s = this.rtc.s;
-          break;
-        }
-        case 0x09: { this.rtc.m = v % 60; this.rtcLatched.m = this.rtc.m; break; }
-        case 0x0a: { this.rtc.h = v % 24; this.rtcLatched.h = this.rtc.h; break; }
-        case 0x0b: { this.rtc.dl = v; this.rtcLatched.dl = v; break; }
-        case 0x0c: { // DH: bit0 day high, bit6 halt, bit7 carry
+        case 0: this.rtc.s = v; this.rtcSubCycles = 0; break;
+        case 1: this.rtc.m = v; break;
+        case 2: this.rtc.h = v; break;
+        case 3: this.rtc.dl = v; break;
+        case 4: {
           const oldHalt = (this.rtc.dh & 0x40) !== 0;
           const newHalt = (v & 0x40) !== 0;
-          if (!oldHalt && newHalt) {
-            // entering halt: snapshot time
-            if (this.rtcClock) this.rtcHaltedSnapshotSec = this.rtcClock.nowSec();
+          if (oldHalt && !newHalt && this.rtcClock) {
+            this.rtcBaseSec = this.rtcClock.nowSec();
           }
-          if (oldHalt && !newHalt) {
-            // leaving halt: adjust base so time doesn't advance? Spec: RTC stops while halted; we reset base.
-            if (this.rtcClock) this.rtcBaseSec = this.rtcClock.nowSec();
-          }
-          this.rtc.dh = v & 0xc1; // only bits 0,6,7 writable, others forced 0
-          this.rtcLatched.dh = this.rtc.dh;
+          this.rtc.dh = v;
           break;
         }
-        default: break;
+        default: break; // invalid register: ignored
       }
       return;
     }
+    if (this.category === 'MBC3' && this.hasRtc && !this.isMbc30 && this.ramBank > 3) return;
     if (this.ramSizeBytes === 0) return;
-    const offset = (this.ramBank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
+    const bank = (this.category === 'MBC3' && !this.isMbc30) ? this.ramBank & 0x03 : this.ramBank;
+    const offset = (bank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     this.ram[offset] = v;
   }
 
@@ -477,6 +520,7 @@ export class Cartridge {
       rtcRamMode: this.rtcRamMode,
       rtcRegSelect: this.rtcRegSelect,
       rtcBaseSec: this.rtcBaseSec,
+      rtcSubCycles: this.rtcSubCycles,
       ram: this.category === 'MBC2' ? Array.from(this.mbc2Ram.slice(0, 512)) : Array.from(this.ram.slice(0, this.ramSizeBytes)),
     };
   }
@@ -496,6 +540,7 @@ export class Cartridge {
     this.rtcRamMode = s.rtcRamMode ?? 0;
     this.rtcRegSelect = s.rtcRegSelect ?? 0;
     if (s.rtcBaseSec) this.rtcBaseSec = s.rtcBaseSec;
+    this.rtcSubCycles = s.rtcSubCycles ?? 0;
     if (s.ram) {
       if (this.category === 'MBC2') this.mbc2Ram.set(s.ram);
       else this.ram.set(s.ram);
