@@ -489,6 +489,21 @@ export class PPU {
     return this.oam[addr] ?? 0xff;
   }
 
+  // CPU read of the unusable area FEA0-FF00: SameBoy
+  // read_high_memory triggers read corruption for the whole
+  // FE00-FF00 range while OAM write is blocked (blargg
+  // 8-instr_effect POP/LD A,(HL+) use $FEF0), same gating as
+  // readOam. Return value stays $FF.
+  readUnusableOam(): number {
+    if (this.model !== "CGB" && this.isOamBlocked() && this.ly < 144 && this.isLcdOn() && this.cyclesInLine < 80) {
+      if ((this.secondLineAfterEnable && this.cyclesInLine >= 4) ||
+          (!this.firstLineAfterEnable && !this.secondLineAfterEnable)) {
+        this.triggerOamBugRead();
+      }
+    }
+    return 0xff;
+  }
+
   // --- OAM corruption helpers (SameBoy) ---
   private getAccessedOamRow(): number {
     if (!this.isLcdOn()) return 0xff;

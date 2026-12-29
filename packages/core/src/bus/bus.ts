@@ -116,6 +116,9 @@ export class Bus {
   read8(addr: number): number {
     const conflict = this.dmaConflictAddr(addr);
     if (conflict >= 0) return this.read8Raw(conflict);
+    // Unusable area reads trigger DMG OAM read corruption during
+    // OAM search, like OAM reads (SameBoy read_high_memory).
+    if (addr >= 0xfea0 && addr < 0xff00) return this.ppu.readUnusableOam();
     return this.read8Raw(addr);
   }
 
