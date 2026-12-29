@@ -132,17 +132,21 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let bgpDelayMode = tune.bgpDelayMode ?? 0;
   let obpDelayMode = tune.obpDelayMode ?? 0;
   let autoStallPerLy = (tune as any).autoStallPerLy ?? true;
-  // Per-LY stall compensation: faithful SameBoy cycles_for_line at mode3 start = 89 normal, 91 LY0
-  // => stallBase 9 normal, 11 LY0 to get dotBase 80+mode3Cycles = 89/91, catches writes 81-88 for SCY first tile
+  // Faithful stall: SameBoy fetcher GET_TILE_T1 at dot 89 on LY0 and LY2
+  // alike (per-dot trace, m3_scy_change frame 9) => stallBase 9 on every
+  // line, dotBase 80+mode3Cycles = 89, catches writes 81-88 for SCY first tile.
+  // The former LY0 stallBase 11 compensated for the mode-2 STAT IRQ edge
+  // being modelled a dot early on LY0; with that fixed in ppu.ts the LY0
+  // CPU write phase matches other lines and no LY0 special case remains.
   // Non-SCY preserves generic 0/4 for 8/8 focused PASS, SCY uses faithfulStallBase per a1ed6ae
-  const faithfulStallBase = ly===0?11:9;
+  const faithfulStallBase = 9;
   let stallBase = tune.stallBase ?? faithfulStallBase;
   // SCY-faithful: when SCY writes exist for this LY (or LY39->LY0 carry), use faithfulStallBase to catch writes 81-88 for first tile
   // Otherwise preserve 0/4 for 8/8 focused PASS (m3_bgp_change etc.)
   if (tune.stallBase === undefined) {
     const hasScyForLyTop = (ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===ly)) || (ly===0 && ctx.scyWrites && ctx.scyWrites.some((w:any)=>w.ly===39 && w.dot<=264));
     if (!hasScyForLyTop) {
-      stallBase = (ly === 0 ? 0 : 4);
+      stallBase = 4; // uniform: LY0 write/fetcher phase matches other lines (mode-2 IRQ edge fixed in ppu.ts)
       const isProbLyTop = (ly===1) || (((ly>>3)!==0) && ((ly&7)!==7));
       if (isProbLyTop) stallBase = 9;
     }
@@ -199,7 +203,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (hasScyForLy2) {
       stallBase = faithfulStallBase;
     } else {
-      stallBase = (ly === 0 ? 0 : 4);
+      stallBase = 4; // uniform: LY0 write/fetcher phase matches other lines (mode-2 IRQ edge fixed in ppu.ts)
     }
     // Faithful SCX high 5 bits: prob LYs high!=0 low!=7 plus LY1 need stallBase 9 when high SCX seen
     // Safe for scx_low (high=0) and bgp_change (0) because hasHighScxWriteHist false for those
@@ -753,9 +757,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0; // uniform across lines incl. LY0
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2; // uniform across lines incl. LY0
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
@@ -784,9 +788,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       outDelay = 2;
       if (tune.stallBase === undefined) stallBase = (ly===0?0:0);
       if (tune.outputDelay === undefined) outputDelay = 7;
-      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = (ly===0?4:0);
+      if (tune.bgpDmgDelay === undefined) bgpDmgDelay = 0; // uniform across lines incl. LY0
       if (tune.bgpCgbDelay === undefined) bgpCgbDelay = 2;
-      if (tune.bgpDelayMode === undefined) bgpDelayMode = (ly===0?1:2);
+      if (tune.bgpDelayMode === undefined) bgpDelayMode = 2; // uniform across lines incl. LY0
       if (tune.useDirectBgp === undefined) useDirectBgp = true;
       if (tune.bgpSampleMode === undefined) bgpSampleMode = "dot";
       if (tune.obpDelayMode === undefined) obpDelayMode = 2;
