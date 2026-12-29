@@ -627,10 +627,14 @@ export class CPU {
     }
 
     // HALT handling (SameBoy GB_cpu_run): the interrupt queue is
-    // sampled mid-M-cycle. First halt run: sample immediately, then
-    // advance 4T. Later runs: advance 2T, sample, advance 2T. Wake
-    // (IME=0 fetch or IME=1 dispatch) starts after that advance, so
-    // dispatch from HALT begins 4T after the sample point.
+    // sampled mid-M-cycle on DMG. First halt run: sample
+    // immediately, then advance 4T. Later DMG runs: advance 2T,
+    // sample, advance 2T. On CGB every halt run samples first,
+    // then advances 4T (GB_is_cgb branch), so a CGB wake is
+    // detected on the M-cycle grid at halt entry, not 2T into
+    // each halt M-cycle. Wake (IME=0 fetch or IME=1 dispatch)
+    // starts after that advance, so dispatch from HALT begins
+    // 4T after the sample point.
     if (this.halted) {
       if (this.stopped) {
         // Stop mode (SameBoy GB_cpu_run): only a low joypad line
@@ -647,11 +651,12 @@ export class CPU {
         }
         return 4;
       }
-      if (!this.justHalted) this.tick(2);
+      const sampleFirst = this.justHalted || this.model === "CGB";
+      if (!sampleFirst) this.tick(2);
       const ie = this.rawBus.read8(0xffff)&0xff;
       const iff = this.rawBus.read8(0xff0f)&0xff;
       const pending = (ie & iff) &0x1f;
-      this.tick(this.justHalted ? 4 : 2);
+      this.tick(sampleFirst ? 4 : 2);
       this.justHalted = false;
       if (pending===0) return 4;
       // wake (a pending interrupt also cancels the speed-switch halt)
