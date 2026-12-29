@@ -321,6 +321,13 @@ export class PPU {
     this.vbk = 0; this.bcps = 0; this.ocps = 0;
     this.bgPalette.fill(0);
     this.objPalette.fill(0);
+    if (this.model === "CGB" && !this.dmgCompat) {
+      // CGB boot ROM fades all BG palettes to white before handoff
+      // (Pan Docs power-up sequence); games may rely on it and only
+      // write the colours they change (bully GBC writes colour 3
+      // black and expects a white background).
+      for (let i = 0; i < 64; i += 2) { this.bgPalette[i] = 0xff; this.bgPalette[i + 1] = 0x7f; }
+    }
     if (this.dmgCompat) this.syncCompatPalettes();
     this.winLineCounter = 0xFF;
     this.wyTriggered = false;
