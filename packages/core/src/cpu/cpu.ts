@@ -523,6 +523,34 @@ export class CPU {
     return res;
   }
 
+  // Interrupt dispatch: 2 internal M-cycles, push PC hi, select
+  // vector from IE/IF, push PC lo, jump. With SP=0000 the pushed
+  // hi byte overwrites IE before selection, which can cancel the
+  // interrupt (PC=0000, IF kept) or select a different one; with
+  // SP=0001 the lo byte overwrites IE after selection
+  // (mooneye interrupts/ie_push).
+  private dispatchInterrupt(): void {
+    this.ime=false;
+    this.flushPending();
+    this.tick(8);
+    this.sp = (this.sp-1)&0xffff;
+    this.bus.write8(this.sp, (this.pc>>8)&0xff);
+    const ie = this.rawBus.read8(0xffff)&0xff;
+    const iff = this.rawBus.read8(0xff0f)&0xff;
+    const pending = (ie & iff) &0x1f;
+    let bit=0;
+    for (;bit<5;bit++) if (pending & (1<<bit)) break;
+    this.sp = (this.sp-1)&0xffff;
+    this.bus.write8(this.sp, this.pc&0xff);
+    if (bit>=5) {
+      this.pc = 0x0000;
+    } else {
+      const newIF = (iff & (~(1<<bit))) &0xff;
+      this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
+      this.pc = INT_VECTORS[bit] &0xffff;
+    }
+  }
+
   // Interrupt handling returns T-cycles if interrupt serviced, else null.
   private serviceInterrupt(): number | null {
     if (!this.ime) return null;
@@ -531,21 +559,9 @@ export class CPU {
     const iff = this.rawBus.read8(0xff0f)&0xff;
     const pending = (ie & iff) &0x1f;
     if (pending===0) return null;
-    // priority: lowest bit highest
-    let bit=0;
-    for (;bit<5;bit++) if (pending & (1<<bit)) break;
-    if (bit>=5) return null;
-    // service
-    // Clear IME, push PC, clear IF bit, jump
-    this.ime=false;
     this.halted=false;
     this.stopped=false;
-    // Push PC — 2 M-cycles already counted in 5-cycle total
-    this.push16(this.pc, 2);
-    // Clear IF bit - use rawBus to avoid extra pending tick during interrupt service (matches SameBoy flush semantics)
-    const newIF = (iff & (~(1<<bit))) &0xff;
-    this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
-    this.pc = INT_VECTORS[bit] &0xffff;
+    this.dispatchInterrupt();
     // 20 T-cycles (5 M)
     return 20;
   }
@@ -572,14 +588,8 @@ export class CPU {
         this.stopped=false;
         if (this.ime) {
           // Service interrupt using the pending we just computed – avoid re-reading IE/IF to keep cycle count 20
-          let bit=0;
-          for (;bit<5;bit++) if (pending & (1<<bit)) break;
-          if (bit<5) {
-            this.ime=false;
-            this.push16(this.pc, 2);
-            const newIF = (iff & (~(1<<bit))) &0xff;
-            this.bus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
-            this.pc = INT_VECTORS[bit] &0xffff;
+          if (pending!==0) {
+            this.dispatchInterrupt();
             const svc = 20;
             const remaining = svc - this.cyclesTickedInStep;
             if (remaining>0) this.tick(remaining);
