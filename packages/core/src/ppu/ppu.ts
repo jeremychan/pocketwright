@@ -1116,8 +1116,12 @@ export class PPU {
         const addr = (this.dmaSrc + this.dmaOffset) & 0xffff;
         let byte = 0xff;
         if (this.dmaReader) {
-          // Source >= E000: DMG reads the WRAM mirror, CGB reads FF.
-          byte = this.model === "CGB" && addr >= 0xe000 ? 0xff : this.dmaReader(addr) & 0xff;
+          // Source >= E000: DMG DMA masks address bit 13, reading the
+          // WRAM mirror (FE00 -> DE00, FF00 -> DF00); CGB reads FF.
+          // (SameBoy GB_dma_run; mooneye oam_dma/sources-GS.)
+          byte = this.model === "CGB" && addr >= 0xe000
+            ? 0xff
+            : this.dmaReader(addr >= 0xe000 ? addr & ~0x2000 : addr) & 0xff;
         }
         this.oam[this.dmaOffset] = byte;
         this.dmaOffset++;
