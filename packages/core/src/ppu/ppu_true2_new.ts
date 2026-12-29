@@ -1586,25 +1586,41 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       const objY = objects_y[n_visible_objs - 1];
       const objFlags = oam[objIdx * 4 + 3] & 0xff;
       const objTile = oam[objIdx * 4 + 2] & 0xff;
-      let tall: boolean;
-      if (isObjSizeChangeLy) {
-        tall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-      } else {
+      // OBJ_SIZE is read live when each tile-data byte's line address is
+      // computed (SameBoy get_object_line_address is called once for the
+      // low byte and again, 2 dots later, for the high byte), so a
+      // mid-fetch LCDC write mixes rows: low byte from the old height,
+      // high byte from the new. On DMG blob the object-fetch sampling
+      // phase is the DMG-B phase (render dot minus fetches this line,
+      // like output-sampled registers); the extra blob tail dot stalls
+      // the BG fetcher, not the object fetch. Evidence: obj_size blob
+      // capture shows pix2 (low bit from 8px row, high bit from 16px
+      // row) exactly when the write lands between the two samples.
+      const tallAt = (): boolean => {
+        if (isObjSizeChangeLy) {
+          const sampleDot = 80 + mode3Cycles + (isCgb ? 0 : 1 - outputShift());
+          return (getLcdcExact(sampleDot) & 0x04) !== 0;
+        }
         const sprForTall = sprites.find((s:any)=>s.idx===objIdx);
-        tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
-      }
-      let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
-      if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
-      let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
-      if (isCgb && (objFlags & 0x08)) lineAddr += 0x2000;
+        return sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+      };
+      const lineAddrFor = (tall: boolean): number => {
+        let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
+        if (objFlags & 0x40) tile_y ^= tall ? 0x0f : 0x07;
+        let addr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
+        if (isCgb && (objFlags & 0x08)) addr += 0x2000;
+        return addr;
+      };
+      const lineAddr = lineAddrFor(tallAt());
       const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
-      const high = vramRead((lineAddr + 1) & 0x1fff); mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
+      const lineAddrHigh = lineAddrFor(tallAt());
+      const high = vramRead((lineAddrHigh + 1) & 0x1fff); mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;
       const priority = isCgb ? objIdx : 0;
       oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
-      data_for_sel_glitch = vramRead((lineAddr + 1) & 0x1fff);
+      data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x1fff);
       fetched_objs++;
       n_visible_objs--;
     }
