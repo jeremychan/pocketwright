@@ -439,7 +439,10 @@ export class CPU {
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
-  private pop16(): number {
+  private pop16(internalCycles = 0): number {
+    // Taken RET cc has an internal M-cycle before the pop reads
+    // (fetch, internal, pop lo, pop hi, internal).
+    if (internalCycles > 0) { this.flushPending(); this.tick(4 * internalCycles); }
     // POP: 2 reads, each may trigger read corruption when SP in FE00-FF00 during mode2
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     // Reads go through the bus wrapper so each pop read ticks the
@@ -955,7 +958,7 @@ export class CPU {
       case 0xbf: this.cp8(this.a,this.a); cycles=4; break;
       // 0xC_
       case 0xc0: { // RET NZ
-        if (!this.getZ()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break;
+        if (!this.getZ()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break;
       }
       case 0xc1: { this.setBC(this.pop16()); cycles=12; break; }
       case 0xc2: { const a16=this.fetch16(); if (!this.getZ()) { this.pc=a16; cycles=16; } else cycles=12; break; }
@@ -964,7 +967,7 @@ export class CPU {
       case 0xc5: { this.push16(this.getBC()); cycles=16; break; }
       case 0xc6: { const v=this.fetch8(); this.a=this.add8(this.a,v); cycles=8; break; }
       case 0xc7: { this.push16(this.pc); this.pc=0x0000; cycles=16; break; }
-      case 0xc8: { if (this.getZ()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xc8: { if (this.getZ()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xc9: { this.pc=this.pop16(); cycles=16; break; }
       case 0xca: { const a16=this.fetch16(); if (this.getZ()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xcb: { // CB prefix — decode second byte
@@ -976,14 +979,14 @@ export class CPU {
       case 0xcd: { const a16=this.fetch16(); this.push16(this.pc); this.pc=a16; cycles=24; break; }
       case 0xce: { const v=this.fetch8(); this.a=this.adc8(this.a,v); cycles=8; break; }
       case 0xcf: { this.push16(this.pc); this.pc=0x0008; cycles=16; break; }
-      case 0xd0: { if (!this.getC()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xd0: { if (!this.getC()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xd1: { this.setDE(this.pop16()); cycles=12; break; }
       case 0xd2: { const a16=this.fetch16(); if (!this.getC()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xd4: { const a16=this.fetch16(); if (!this.getC()) { this.push16(this.pc); this.pc=a16; cycles=24; } else cycles=12; break; }
       case 0xd5: { this.push16(this.getDE()); cycles=16; break; }
       case 0xd6: { const v=this.fetch8(); this.a=this.sub8(this.a,v); cycles=8; break; }
       case 0xd7: { this.push16(this.pc); this.pc=0x0010; cycles=16; break; }
-      case 0xd8: { if (this.getC()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xd8: { if (this.getC()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xd9: { this.pc=this.pop16(); this.ime=true; this.eiDelay=0; cycles=16; break; } // RETI
       case 0xda: { const a16=this.fetch16(); if (this.getC()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xdc: { const a16=this.fetch16(); if (this.getC()) { this.push16(this.pc); this.pc=a16; cycles=24; } else cycles=12; break; }
