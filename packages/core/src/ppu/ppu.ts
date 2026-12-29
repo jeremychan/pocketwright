@@ -1966,10 +1966,20 @@ export class PPU {
       }
     }
 
-    // Mode0 STAT level starts 5 dots after internal mode 3 end
-    // (SameBoy: mode_for_interrupt=0 at position 160, STAT line
-    // evaluated at the mode-bits change, cycles_for_line ~258 for
-    // SCX=0; mooneye intr_2_0_timing measures mode2->mode0 IRQ gap).
+    // Mode0 STAT level starts 6 dots after internal mode 3 end
+    // (80+mode3Len), one dot after the STAT mode bits leave
+    // mode 3. SameBoy display.c: at lcd_x=160 it sets
+    // mode_for_interrupt=0 and clears the mode bits, sleeps
+    // 1 dot, then repeats and only then calls GB_STAT_update,
+    // so the CPU-visible mode-0 IRQ edge lands a dot after the
+    // mode-bits change (cycles_for_line ~258 for SCX=0).
+    // Evidence: mooneye hblank_ly_scx_timing SCX=1 delays
+    // mode 3 by 1 dot; with the edge at 85+mode3Len both
+    // SCX=0/1 edges fell in the same HALT sample M-cycle and
+    // the handler read LY=65 for both, while hardware reads
+    // 66 for SCX=1. At 86+mode3Len the SCX=1 edge crosses
+    // into the next sample and the handler shifts one
+    // M-cycle, as on hardware; intr_2_* timings unchanged.
     // It also persists into dots 0-3 of the next line: SameBoy
     // keeps mode_for_interrupt=0 until the dot-3 line-start
     // evaluation switches it to 2, so with mode-0 and mode-2 (or
@@ -1979,7 +1989,7 @@ export class PPU {
     // one-dot gap this closes).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
-      const internalStart = 85 + this.mode3Len;
+      const internalStart = 86 + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
       if (this.ly >= 1 && this.cyclesInLine < 4) mode0Level = true;
     }
