@@ -4,6 +4,12 @@ export class Timer {
   tma = 0;
   tac = 0;
   prevAndResult = 0;
+  // When wired (by Bus), the timer interrupt sets IF at the moment
+  // the overflow reload completes, mid-instruction, so a later bus
+  // access in the same instruction already sees the IF bit (as in
+  // SameBoy). Without a sink the interrupt is latched for
+  // popInterrupt() instead (unit tests).
+  irqSink: (() => void) | null = null;
   private reloadState = 0;
   private reloadCounter = 0;
   private interruptPending = false;
@@ -35,7 +41,8 @@ export class Timer {
             this.tima = this.tma & 0xff;
             this.reloadState = 2;
             this.reloadCounter = 4;
-            this.interruptPending = true;
+            if (this.irqSink) this.irqSink();
+            else this.interruptPending = true;
           } else if (this.reloadState === 2) {
             this.reloadState = 0;
             this.reloadCounter = 0;

@@ -1,3 +1,42 @@
+# Pocketwright Status — 2026-12-29 CPU pace 237/261 (was 232/261)
+
+## Current (2026-12-29, trace/cpu-pace)
+- Measured shootout 232/261 -> 237/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 3/3 (1), blargg 47/51 (44),
+  cpp 3/4, daid 3/9, mealybug 24/24, mooneye 90/97, samesuite 66/68.
+  Net +5, no suite dropped.
+- Pace verdict: CPU cycle accounting is not inflated. cpu_instrs
+  09/11 complete at frames 548/1053 in both Pocketwright and
+  SameBoy post-boot (frame-identical; 9.18s/17.63s vs runtimes
+  7/13). The runner budget was unfaithful: upstream Emulator.run
+  polls while elapsed < runtime/speed + startup_time + 5.0 wall
+  seconds (speed=1, startup_time default 1.0, DocBoy also 1 and
+  starts at boot-ROM exit like Pocketwright); ours allowed only
+  runtime+2s emulated, 4s stricter than upstream. Runtime values
+  are measured upstream after sleeping startup_time, so correct
+  completion exceeds runtime by design. Runner default --extra
+  is now startup(1)+slack(5)=6s, documented in shootout-run.ts
+  and tools/shootout/README.md. Flips cpu_instrs 09/11 and ax6
+  rtc3test-1/3 (689/1501 frames, 11.54s/25.13s vs runtimes
+  9.5/20; SameBoy RTC is wall-clock so no headless SB frame
+  comparison, PW RTC rate already measured 1.00/emulated-sec).
+- instr_timing Failed #255 traced instruction-by-instruction vs
+  SameBoy: traces identical for 166,630 instructions, then the
+  second IF read around a TIMA overflow returned $E0 vs SameBoy
+  $E4. Timer IF was deferred to runFrame's popInterrupt poll
+  after cpu.step(), hiding it from a bus access later in the
+  same instruction. Fix: timer irqSink wired in Bus (mirroring
+  serial) sets IF during tick() at the overflow-reload moment;
+  popInterrupt latching retained without a sink. instr_timing
+  passes at frame 41, matching SameBoy.
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt, full shootout measured 237/261.
+- Ranked remains (24 fails + 3 INFO): mooneye STAT/PPU 6 +
+  di_timing 1; blargg oam_bug 4; daid 5 (scanline_bgp x2, stop
+  DMG, speed_switch ly/stat); acid CGB 2 (90/116px); ashiepaws
+  3; cpp SGB 1; samesuite SGB 2.
+
 # Pocketwright Status — 2026-12-29 MBC/RTC/CGB-boot 232/261 (was 219/261)
 
 ## Current (2026-12-29, trace/mbc-rtc-boot)

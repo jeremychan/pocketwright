@@ -11,8 +11,13 @@ GBEmulatorShootout-equivalent scoring for Pocketwright.
   [--filter substr] [--jobs N] [--extra seconds] [--out results.json]`
 - Scoring mirrors upstream: poll the screen, PASS on first frame matching a
   reference PNG under grayscale per-pixel tolerance 50. Upstream polls every
-  0.1s wall up to runtime+startup+5s; we check every emulated frame up to
-  runtime+2s (default `--extra 2`). SGB tests are reported separately; the
+  0.1s wall while elapsed < runtime/speed + startup_time + 5s (speed=1,
+  startup_time default 1.0, DocBoy also 1); we check every emulated frame
+  up to runtime + 6s (default `--extra 6` = startup 1 + slack 5).
+  Runtime values are measured upstream after sleeping startup_time, so
+  correct completion can exceed runtime by several seconds (cpu_instrs
+  11: 17.63s vs runtime 13, frame-identical to SameBoy). SGB tests are
+  reported separately; the
   headline denominator is DMG+CGB (261), matching DocBoy's 258/261 (its
   runner skips SGB). Tests with no reference image are INFO, never PASS.
 - Results cache in `.cache.json` (gitignored), keyed by HEAD; any commit

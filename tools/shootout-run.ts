@@ -5,10 +5,21 @@
  * Scoring mirrors tools/shootout-reference (energeticbark/GBEmulatorShootout):
  * run each ROM on its model, poll the 160x144 screen, and PASS as soon as it
  * matches a reference PNG under util.compareImage semantics (grayscale,
- * every pixel within 50). Upstream polls every 0.1s of wall time up to
- * runtime + startup + 5s; here we check every emulated frame up to
- * runtime + --extra seconds (default 2), which is stricter on total time
- * and only more lenient for sub-0.1s transient pass screens.
+ * every pixel within 50). Upstream (emulator.py Emulator.run) polls every
+ * 0.1s of wall time while elapsed < runtime/speed + startup_time + 5.0,
+ * where startup_time defaults to 1.0s in the Emulator base class (DocBoy,
+ * the 258/261 comparator, also uses 1) and speed is 1.0 for realtime
+ * emulators. Pocketwright starts at boot-ROM exit like DocBoy, so the
+ * faithful emulated budget is runtime + 1 + 5 seconds; that is the
+ * default here (--extra overrides the startup+5 allowance for
+ * experiments). The previous default of runtime + 2s was stricter than
+ * upstream by 4s and failed tests whose correct completion time
+ * (verified frame-identical against SameBoy) exceeds runtime + 2:
+ * cpu_instrs 09 completes at 9.18s vs runtime 7, 11 at 17.63s vs 13,
+ * rtc3test-3 at 25.13s vs 20. We check every emulated frame rather
+ * than every 0.1s, which is only more lenient for sub-0.1s transient
+ * pass screens; upstream's final poll can also land up to 0.1s past
+ * the deadline, which we do not model.
  *
  * Why not the old accuracy CLI: it walks tests/roms AND the shootout
  * reference tree (duplicate ROMs), runs everything sequentially in one
@@ -35,6 +46,11 @@ import { decodePNGFile } from "../packages/core/src/harness/png-util.js";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const FPS = 4194304 / 70224; // 59.7275
+// Upstream Emulator.run budget: runtime/speed + startup_time + 5.0
+// wall seconds, speed=1, startup_time default 1.0 (DocBoy: 1).
+const UPSTREAM_STARTUP_SEC = 1.0;
+const UPSTREAM_SLACK_SEC = 5.0;
+const DEFAULT_EXTRA_SEC = UPSTREAM_STARTUP_SEC + UPSTREAM_SLACK_SEC;
 
 interface ShootoutTest {
   suite: string;
@@ -133,7 +149,7 @@ interface Args {
 }
 
 function parseArgs(argv: string[]): Args {
-  const a: Args = { jobs: 3, extra: 2, cache: true, list: false };
+  const a: Args = { jobs: 3, extra: DEFAULT_EXTRA_SEC, cache: true, list: false };
   for (let i = 0; i < argv.length; i++) {
     const v = argv[i];
     if (v === "--suite") a.suites = new Set(argv[++i].split(","));
