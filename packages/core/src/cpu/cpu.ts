@@ -420,7 +420,14 @@ export class CPU {
     this.bus.write8(addr, v&0xff);
   }
 
-  private push16(v: number): void {
+  private push16(v: number, internalCycles = 1): void {
+    // Internal M-cycle(s) before the stack writes: PUSH/RST/CALL have
+    // one (fetch, internal, write hi, write lo); interrupt dispatch
+    // has two. Without it the writes land an M-cycle early against
+    // DMA/PPU state (mooneye push_timing writes hi to OAM in the
+    // M-cycle DMA ends).
+    this.flushPending();
+    if (internalCycles > 0) this.tick(4 * internalCycles);
     // PUSH: single IDU trigger per SameBoy (SP original) — dual trigger caused extra corruption for 8-instr_effect
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     if(this.sp>=0xFE00 && this.sp<0xFF00){
@@ -531,7 +538,7 @@ export class CPU {
     this.halted=false;
     this.stopped=false;
     // Push PC — 2 M-cycles already counted in 5-cycle total
-    this.push16(this.pc);
+    this.push16(this.pc, 2);
     // Clear IF bit - use rawBus to avoid extra pending tick during interrupt service (matches SameBoy flush semantics)
     const newIF = (iff & (~(1<<bit))) &0xff;
     this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
@@ -566,7 +573,7 @@ export class CPU {
           for (;bit<5;bit++) if (pending & (1<<bit)) break;
           if (bit<5) {
             this.ime=false;
-            this.push16(this.pc);
+            this.push16(this.pc, 2);
             const newIF = (iff & (~(1<<bit))) &0xff;
             this.bus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
             this.pc = INT_VECTORS[bit] &0xffff;
