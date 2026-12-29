@@ -897,13 +897,20 @@ export class CPU {
         const iff=this.rawBus.read8(0xff0f)&0xff;
         const pending=(ie & iff)&0x1f;
         if (pending!==0) {
-          if (!this.ime) {
-            // HALT bug
+          if (this.ime || this.eiDelay>0) {
+            // IME=1 (or EI delay expiring after this instruction,
+            // SameBoy ime_toggle already applied at HALT execution)
+            // + pending: don't halt; PC backs up to the HALT so
+            // dispatch pushes the HALT address and RETI re-executes
+            // it. Without the eiDelay case, EI;HALT with a pending
+            // interrupt set the HALT bug and the handler's first
+            // fetch lost its PC increment (daid ppu_scanline_bgp
+            // jumped into VRAM).
+            this.pc = (this.pc - 1) & 0xffff;
+          } else {
+            // IME=0 + pending: HALT bug, don't halt, next op fetched twice
             this.haltBug=true;
           }
-          // IME=1 + pending: don't halt, interrupt serviced next step
-          // IME=0 + pending: HALT bug, don't halt, next op fetched twice
-          // don't enter halted in either case
         } else {
           this.halted=true;
           this.justHalted=true;
