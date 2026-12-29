@@ -683,6 +683,8 @@ export class PPU {
           } else {
             lycFlag = 0;
           }
+        } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+          lycFlag = this.lyc === 0 ? STAT_LYC_FLAG : 0;
         } else {
           if (this.oamPulseDelay > 0) {
             lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
@@ -739,7 +741,11 @@ export class PPU {
       }
       case 0xff42: return this.scy;
       case 0xff43: return this.scx;
-      case 0xff44: return this.isLcdOn() ? this.ly : 0;
+      case 0xff44:
+        // Line 153: LY register reads 0 from dot 6 on DMG (SameBoy
+        // display.c line 153: LY=153 at dot 2, LY=0 at dot 6).
+        if (!this.isLcdOn()) return 0;
+        return this.ly === 153 && this.cyclesInLine >= 6 ? 0 : this.ly;
       case 0xff45: return this.lyc;
       case 0xff46: return this.dma;
       case 0xff47: return this.bgp;
@@ -1740,6 +1746,11 @@ export class PPU {
     } else if (this.oamPulseDelay > 0) {
       // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+      // Line 153: LYC comparison value becomes 0 at dot 12 (SameBoy
+      // ly_for_comparison sequence 153 -> -1 -> 0), so LYC=0
+      // coincidence sets before line 0 begins.
+      lycCoincNow = this.lyc === 0;
     } else {
       // Normal: LYC flag updates immediately at LY increment or LYC write
       // No freeze for firstLineAfterEnable – LCD on should update immediately per stat_lyc_onoff R1-R4
