@@ -171,6 +171,20 @@ export class Bus {
     this.io[0x0f] = (cur | (1 << bit)) & 0xff;
   }
 
+  // STOP entry (SameBoy enter_stop_mode): DIV is reset, which can clock
+  // the APU frame sequencer if DIV bit 12/13 was high.
+  enterStopMode(): void {
+    this.apu.flushPending?.();
+    const oldDiv = (this.timer as any).div ?? 0;
+    this.timer.write(0xff04, 0);
+    this.apu.divWrite(oldDiv, this.key1Double);
+  }
+
+  // STOP exits immediately if a joypad line is low (SameBoy exit_by_joyp).
+  joypExit(): boolean {
+    return ((this.joypad.read() & 0x0f) !== 0x0f);
+  }
+
   // CGB speed switch handling called from CPU STOP opcode
   handleStop(): boolean {
     if (!this.key1Prep) return false;
@@ -179,9 +193,12 @@ export class Bus {
       this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
       return true;
     }
+    // Speed switch goes through stop mode entry: DIV reset first.
+    this.enterStopMode();
     this.key1Double = !this.key1Double;
     this.key1Prep = false;
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
+    this.apu.isDoubleSpeed = this.key1Double;
     return true;
   }
   isDoubleSpeed(): boolean { return this.key1Double; }
@@ -290,7 +307,7 @@ export class Bus {
         return (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e | (this.io[0x4d]&0x80?0:0);
       }
       case 0xff4f: case 0xff68: case 0xff69: case 0xff6a: case 0xff6b: return this.ppu.readReg(addr);
-      case 0xff76: case 0xff77: return this.apu.read(addr);
+      case 0xff76: case 0xff77: this.apu.flushPending?.(); return this.apu.read(addr);
       case 0xff51: case 0xff52: case 0xff53: case 0xff54: return 0xff; // write-only
       case 0xff55: {
         if (this.model!=="CGB") return 0xff;
@@ -304,7 +321,7 @@ export class Bus {
         return 0xf8 | (this.wramBank & 0x07);
       }
       default: {
-        if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
+        if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.flushPending?.(); return this.apu.read(addr); }
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
         // Unused IO registers read back FF (mooneye pop_timing pops
         // AF from FF03/FF04; F must come out F0, not 00).
@@ -318,21 +335,12 @@ export class Bus {
       case 0xff00: this.joypad.write(v); break;
       case 0xff01: case 0xff02: this.serial.write(addr, v); break;
       case 0xff04: {
-        // DIV write: if old DIV bit4 (internal bit12) was 1, triggers APU frame sequencer (SameSuite div_write_trigger)
+        // DIV write: resets DIV; a falling edge of bit 12 (13 in double
+        // speed) clocks the APU frame sequencer (GB_set_internal_div_counter).
+        this.apu.flushPending?.();
         const oldDiv = (this.timer as any).div ?? 0;
-        const oldBit12 = (oldDiv >> 12) & 1;
         this.timer.write(addr, v);
-        if (oldBit12) {
-          try {
-            const apuAny = this.apu as any;
-            apuAny.frameSeqCycles = 0;
-            if (typeof apuAny.tickFrameSequencerPublic === 'function') apuAny.tickFrameSequencerPublic();
-            else if (typeof apuAny.tickFrameSequencer === 'function') apuAny.tickFrameSequencer();
-          } catch {}
-        } else {
-          // Even if no FS trigger, DIV reset should reset APU FS cycle counter to align next tick 8192 later
-          try { (this.apu as any).frameSeqCycles = 0; } catch {}
-        }
+        this.apu.divWrite(oldDiv, this.key1Double);
         break;
       }
       case 0xff05: case 0xff06: case 0xff07: this.timer.write(addr, v); break;
@@ -424,21 +432,7 @@ export class Bus {
       }
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) {
-          if (addr === 0xff26) {
-            // APU power-on glitch: if DIV bit 4 (or 5 in double speed) high at power-on, first DIV-APU event skipped
-            try {
-              const apuAny: any = this.apu;
-              const wasEnabled = apuAny.masterEnable;
-              const willEnable = (v & 0x80) !== 0;
-              if (!wasEnabled && willEnable) {
-                const div = (this.timer as any).div ?? 0;
-                const isDouble = this.key1Double;
-                const bit = isDouble ? 13 : 12;
-                const high = (div >> bit) & 1;
-                apuAny._pendingDivBitHigh = !!high;
-              }
-            } catch {}
-          }
+          this.apu.flushPending?.();
           this.apu.write(addr, v);
           break;
         }

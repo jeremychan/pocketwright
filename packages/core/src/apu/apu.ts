@@ -1,1058 +1,1421 @@
 /**
- * Pocketwright APU — frame sequencer basics, 4 channels, register quirks, deterministic.
- * Sources: Pan Docs Audio, GBDev APU doc, Blargg sound test expectations, SameBoy apu.c reference.
+ * Pocketwright APU — cycle-level model ported from SameBoy's Core/apu.c
+ * (MIT, Lior Halphon), adapted to Pocketwright's per-T-cycle tick and
+ * register interface. Audio rendering (band-limited mixing, DAC discharge)
+ * is omitted; per-channel digital samples[] are kept because PCM12/PCM34
+ * expose them. Model mapping: "CGB" uses the CGB-E branches, "DMG" the
+ * pre-CGB branches. APU internal time unit is 2MHz (1 unit = 2 T-cycles),
+ * as in SameBoy; the frame sequencer is driven by DIV bit 12 (bit 13 in
+ * double speed) falling edges, tracked as a phase counter that DIV writes
+ * reset, mirroring GB_set_internal_div_counter.
  */
 
-type GameBoyModel = string;
+const DUTIES = [
+  0, 0, 0, 0, 0, 0, 0, 1,
+  1, 0, 0, 0, 0, 0, 0, 1,
+  1, 0, 0, 0, 0, 1, 1, 1,
+  0, 1, 1, 1, 1, 1, 1, 0,
+];
 
-interface PulseChannel {
-  enabled: boolean;
-  dacEnabled: boolean;
-  sweepPeriod: number;
-  sweepNeg: boolean;
-  sweepShift: number;
-  sweepTimer: number;
-  sweepEnabled: boolean;
-  shadowFreq: number;
-  sweepCount: number;
-  sweepAddend: number;
-  completedAddend: number;
-  restartHold: number;
-  calcCount: number;
-  deferDisable: number;
-  duty: number;
-  lengthLoad: number;
-  lengthCtr: number;
+const READ_MASKS = [
+  0x80, 0x3f, 0x00, 0xff, 0xbf,
+  0xff, 0x3f, 0x00, 0xff, 0xbf,
+  0x7f, 0xff, 0x9f, 0xff, 0xbf,
+  0xff, 0xff, 0x00, 0x00, 0xbf,
+  0x00, 0x00, 0x70,
+  0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+];
+
+// Register offsets from FF10.
+const NR10 = 0x00, NR11 = 0x01, NR12 = 0x02, NR13 = 0x03, NR14 = 0x04;
+const NR21 = 0x06, NR22 = 0x07, NR23 = 0x08, NR24 = 0x09;
+const NR30 = 0x0a, NR31 = 0x0b, NR32 = 0x0c, NR33 = 0x0d, NR34 = 0x0e;
+const NR41 = 0x10, NR42 = 0x11, NR43 = 0x12, NR44 = 0x13;
+const NR50 = 0x14, NR51 = 0x15, NR52 = 0x16;
+const WAV = 0x20;
+
+interface EnvelopeClock { locked: boolean; clock: boolean; shouldLock: boolean; }
+
+interface SquareChannel {
+  pulseLength: number;
+  currentVolume: number;
+  volumeCountdown: number;
+  currentSampleIndex: number;
+  sampleSurpressed: boolean;
+  sampleCountdown: number;
+  sampleLength: number;
   lengthEnabled: boolean;
-  freq: number;
-  freqTimer: number;
-  dutyPos: number;
-  envVol: number;
-  envDir: number;
-  envPeriod: number;
-  envTimer: number;
-  volume: number;
+  envelopeClock: EnvelopeClock;
+  delay: number;
+  didTick: boolean;
+  justReloaded: boolean;
 }
 
 interface WaveChannel {
-  enabled: boolean;
-  dacEnabled: boolean;
-  lengthLoad: number;
-  lengthCtr: number;
+  enable: boolean;
+  pulseLength: number;
+  shift: number;
+  sampleLength: number;
   lengthEnabled: boolean;
-  volumeCode: number;
-  freq: number;
-  freqTimer: number;
-  sampleIdx: number;
-  waveRam: Uint8Array;
+  sampleCountdown: number;
+  currentSampleIndex: number;
   currentSampleByte: number;
-  waveAccessible: boolean;
-  waveAccessibleIdx: number;
-  waveAccessWindow: number;
   waveFormJustRead: boolean;
-  buggedReadCountdown: number;
   pulsed: boolean;
+  buggedReadCountdown: number;
 }
 
 interface NoiseChannel {
-  enabled: boolean;
-  dacEnabled: boolean;
-  lengthLoad: number;
-  lengthCtr: number;
-  lengthEnabled: boolean;
-  volume: number;
-  envVol: number;
-  envDir: number;
-  envPeriod: number;
-  envTimer: number;
-  clockFreq: number;
-  widthMode: boolean;
-  divisorCode: number;
-  freqTimer: number;
+  pulseLength: number;
+  currentVolume: number;
+  volumeCountdown: number;
   lfsr: number;
+  narrow: boolean;
+  counterCountdown: number;
+  counter: number;
+  lengthEnabled: boolean;
+  alignment: number;
+  currentLfsrSample: boolean;
+  didStepCounter: boolean;
+  countdownReloaded: boolean;
+  dmgDelayedStart: number;
+  envelopeClock: EnvelopeClock;
 }
+
+const newEnvelopeClock = (): EnvelopeClock => ({ locked: false, clock: false, shouldLock: false });
+const newSquare = (): SquareChannel => ({
+  pulseLength: 0, currentVolume: 0, volumeCountdown: 0, currentSampleIndex: 0,
+  sampleSurpressed: false, sampleCountdown: 0, sampleLength: 0, lengthEnabled: false,
+  envelopeClock: newEnvelopeClock(), delay: 0, didTick: false, justReloaded: false,
+});
+const newWave = (): WaveChannel => ({
+  enable: false, pulseLength: 0, shift: 0, sampleLength: 0, lengthEnabled: false,
+  sampleCountdown: 0, currentSampleIndex: 0, currentSampleByte: 0,
+  waveFormJustRead: false, pulsed: false, buggedReadCountdown: 0,
+});
+const newNoise = (): NoiseChannel => ({
+  pulseLength: 0, currentVolume: 0, volumeCountdown: 0, lfsr: 0, narrow: false,
+  counterCountdown: 0, counter: 0, lengthEnabled: false, alignment: 0,
+  currentLfsrSample: false, didStepCounter: false, countdownReloaded: false,
+  dmgDelayedStart: 0, envelopeClock: newEnvelopeClock(),
+});
 
 export class APU {
   private model: string;
-  private regs = new Uint8Array(0x30);
-  waveRam = new Uint8Array(0x10);
-  private frameSeqStep = 7;
-  private frameSeqCycles = 0;
-  private divApuCounter = 0;
-  private divDivider = 0; // LSB toggles each FS tick, used for extra length clock
-  private skipDivEvent = 0; // 0=inactive,1=skip,2=skipped
-  public duringDivWrite = false;
-  public _pendingDivBitHigh = false;
-  public _isDoubleSpeed = false;
-  private isDoubleSpeed = false;
-  private lfDiv = 1;
+  private isCgb: boolean;
+  regs = new Uint8Array(0x30);
+  waveRam: Uint8Array;
 
-  // Sweep deferred (SameBoy)
-  private square_sweep_calculate_countdown = 0;
-  private square_sweep_calculate_countdown_reload_timer = 0;
-  private channel_1_restart_hold = 0;
-  private shadow_sweep_sample_length = 0;
-  private sweep_length_addend = 0;
-  private channel1_completed_addend = 0;
-  private unshifted_sweep = false;
-  private square_sweep_instant_calculation_done = false;
-  private square_sweep_countdown = 0;
-  private _sweepNegUsed = false;
-  private _sweepRestart2_firstTriggerTCycles: number | null = null;
-  private _sweepRestart2_secondTriggerTCycles: number | null = null;
-  private _totalTCycles = 0;
+  // Set by GameBoy each tick batch; also updated on speed switch.
+  isDoubleSpeed = false;
+  // Best-effort CPU pc, used only by the NR30-disable sample-byte quirk.
+  pc = 0x0100;
+  duringDivWrite = false;
 
-  ch1: PulseChannel;
-  ch2: PulseChannel;
-  ch3: WaveChannel;
-  ch4: NoiseChannel;
+  private globalEnable = false;
+  private samples = [0, 0, 0, 0];
+  private isActive = [false, false, false, false];
+  private divDivider = 0;
+  private lfDiv = 0;
+  private squareSweepCountdown = 0;
+  private squareSweepCalculateCountdown = 0;
+  private squareSweepCalculateCountdownReloadTimer = 0;
+  private sweepLengthAddend = 0;
+  private shadowSweepSampleLength = 0;
+  private unshiftedSweep = false;
+  private squareSweepInstantCalculationDone = false;
+  private channel1RestartHold = 0;
+  private channel1CompletedAddend = 0;
+  private square: SquareChannel[] = [newSquare(), newSquare()];
+  private wave: WaveChannel = newWave();
+  private noise: NoiseChannel = newNoise();
+  private skipDivEvent = 0; // 0 inactive, 1 skip, 2 skipped
+  private pendingEnvelopeTick = false;
+  private pendingEnvelopeIn = 0; // 2MHz units until delayed envelope tick
+  private noiseCounterActive = false;
+  private noiseBackgroundCounterActive = false;
+  private lfsrSteppedInNarrow = false;
+  private lfsrBit7BeforeStep = false;
+  private noiseStartedWithDacDisabled = false;
+  private noiseFeedbackLatch = false;
+  private squareClockActive = [false, false];
+  private squareDutyOutput = [false, false];
 
-  private masterEnable = true;
-  private vinL = 0; private vinR = 0;
-  private volL = 0; private volR = 0;
-  private pcmL: number[] = [];
-  private pcmR: number[] = [];
-
-  private static readonly READ_MASKS: number[] = [
-    0x80,0x3F,0x00,0xFF,0xBF,
-    0xFF,0x3F,0x00,0xFF,0xBF,
-    0x7F,0xFF,0x9F,0xFF,0xBF,
-    0xFF,0xFF,0x00,0x00,0xBF,
-    0x00,0x00,0x70,
-    0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
-  ];
+  // DIV phase within the 8192 T-cycle frame-sequencer period. Rising
+  // edge (secondary event) at phase 4096, falling edge (div event) at
+  // wrap. Post-boot DIV=$ABCC -> phase $BCC. Events are processed
+  // with the APU clock 2 units (4T) behind the edge; see tick().
+  private divPhase = 0xabcc & 0x1fff;
+  private halfPhase = 0; // 0/1 T-cycle carry toward the next 2MHz unit
 
   constructor(opts: { model: string }) {
     this.model = opts.model;
-    const pulseDefault = (): PulseChannel => ({
-      enabled: false, dacEnabled: false,
-      sweepPeriod: 0, sweepNeg: false, sweepShift: 0, sweepTimer: 0, sweepEnabled: false, shadowFreq: 0,
-      sweepCount: 0, sweepAddend: 0, completedAddend: 0, restartHold: 0, calcCount: 0, deferDisable: 0,
-      duty: 0, lengthLoad: 0, lengthCtr: 0, lengthEnabled: false,
-      freq: 0, freqTimer: 0, dutyPos: 0,
-      envVol: 0, envDir: 0, envPeriod: 0, envTimer: 0, volume: 0,
-    });
-    this.ch1 = pulseDefault();
-    this.ch2 = pulseDefault();
-    this.ch3 = {
-      enabled: false, dacEnabled: false,
-      lengthLoad: 0, lengthCtr: 0, lengthEnabled: false,
-      volumeCode: 0, freq: 0, freqTimer: 0, sampleIdx: 0,
-      waveRam: new Uint8Array(16),
-      currentSampleByte: 0, waveAccessible: false, waveAccessibleIdx: 0, waveAccessWindow: 0,
-      waveFormJustRead: false, buggedReadCountdown: 0, pulsed: false,
-    };
-    this.ch4 = {
-      enabled: false, dacEnabled: false,
-      lengthLoad: 0, lengthCtr: 0, lengthEnabled: false,
-      volume: 0, envVol: 0, envDir: 0, envPeriod: 0, envTimer: 0,
-      clockFreq: 0, widthMode: false, divisorCode: 0,
-      freqTimer: 0, lfsr: 0x7fff,
-    };
+    this.isCgb = opts.model === "CGB";
+    this.waveRam = this.regs.subarray(WAV, WAV + 0x10);
+  }
+
+  /** GB_apu_init: memset state, lf_div=1, wave shift=4, skip-div glitch. */
+  private apuInit(): void {
+    this.samples = [0, 0, 0, 0];
+    this.isActive = [false, false, false, false];
+    this.divDivider = 0;
+    this.lfDiv = 1;
+    this.squareSweepCountdown = 0;
+    this.squareSweepCalculateCountdown = 0;
+    this.squareSweepCalculateCountdownReloadTimer = 0;
+    this.sweepLengthAddend = 0;
+    this.shadowSweepSampleLength = 0;
+    this.unshiftedSweep = false;
+    this.squareSweepInstantCalculationDone = false;
+    this.channel1RestartHold = 0;
+    this.channel1CompletedAddend = 0;
+    this.square = [newSquare(), newSquare()];
+    this.wave = newWave();
+    this.noise = newNoise();
+    this.skipDivEvent = 0;
+    this.pendingEnvelopeTick = false;
+    this.pendingEnvelopeIn = 0;
+    this.noiseCounterActive = false;
+    this.noiseBackgroundCounterActive = false;
+    this.lfsrSteppedInNarrow = false;
+    this.lfsrBit7BeforeStep = false;
+    this.noiseStartedWithDacDisabled = false;
+    this.noiseFeedbackLatch = false;
+    this.squareClockActive = [false, false];
+    this.squareDutyOutput = [false, false];
+    this.wave.shift = 4;
+    // APU glitch: turning on while DIV bit 12 (13 double) is high skips
+    // the first DIV/APU event and starts div_divider at 1.
+    if (this.divPhase >= 4096) {
+      this.skipDivEvent = 1;
+      this.divDivider = 1;
+    }
+    // SameBoy stores -1 in a uint16_t: 0xFFFF. The CGB trigger
+    // sample-index increment condition reads it unsigned, so keep
+    // the wrapped value rather than -1.
+    this.square[0].sampleCountdown = 0xffff;
+    this.square[1].sampleCountdown = 0xffff;
   }
 
   reset(): void {
     this.regs.fill(0);
-    this.waveRam.fill(0);
-    this.ch3.waveRam.fill(0);
-    // Hardware precision: frame sequencer starts at 7 so first tick is 0 (dogo, SameBoy)
-    this.frameSeqStep = 7;
-    // DIV-APU clocks on the falling edge of DIV bit 12 (DMG single
-    // speed). Post-boot DIV=$ABCC, so the first falling edge is at
-    // DIV=$C000, 5172 T-cycles after reset; phase the frame
-    // sequencer accumulator so its first tick lands there.
-    this.frameSeqCycles = 8192 - (0xc000 - 0xabcc);
-    this.divApuCounter = 0;
-    this.divDivider = 0;
-    this.skipDivEvent = 0;
-    this.lfDiv = 1;
+    this.divPhase = 0xabcc & 0x1fff;
+    this.halfPhase = 0;
+    this.isDoubleSpeed = false;
     this.duringDivWrite = false;
-    this._pendingDivBitHigh = false;
-    this._isDoubleSpeed = false;
-    this.masterEnable = true;
-    this.vinL = 0; this.vinR = 0; this.volL = 0; this.volR = 0;
-    this.pcmL = []; this.pcmR = [];
-    // DMG post-boot APU state (boot ROM ding): NR11=$BF NR12=$F3
-    // NR50=$77 NR51=$F3 NR52=$F1 (ch1 still sounding).
-    this.regs[0x01] = 0x80; this.regs[0x02] = 0xf3;
-    this.regs[0x14] = 0x77; this.regs[0x15] = 0xf3;
-    this.volL = 7; this.volR = 7;
-    this.ch1.enabled = true; this.ch1.dacEnabled = true; this.ch1.lengthCtr=0; this.ch1.volume=15; this.ch1.envVol=15; this.ch1.freqTimer=0;
-    this.ch2.enabled = false; this.ch2.dacEnabled = false; this.ch2.lengthCtr=0;
-    this.ch3.enabled = false; this.ch3.dacEnabled = false; this.ch3.lengthCtr=0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessibleIdx = 0; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false;
-    this.ch4.enabled = false; this.ch4.dacEnabled = false; this.ch4.lfsr=0x7fff; this.ch4.freqTimer=0;
+    this.apuInit();
+    this.globalEnable = true;
+    // Post-boot APU state (boot ROM ding): NR11 duty 2, NR12=$F3,
+    // NR50=$77, NR51=$F3, NR52 reads $F1 (ch1 still sounding).
+    this.regs[NR11] = 0x80;
+    this.regs[NR12] = 0xf3;
+    this.regs[NR50] = 0x77;
+    this.regs[NR51] = 0xf3;
+    this.isActive[0] = true;
+    this.squareClockActive[0] = true;
+    this.square[0].currentVolume = 15;
+    this.square[0].volumeCountdown = 3;
+    this.square[0].sampleCountdown = (0 ^ 0x7ff) * 2 + 1;
   }
 
-  private isLengthClockNext(): boolean {
-    // SameBoy: extra length clock when DIV-divider LSB is 1
-    return (this.divDivider & 1) === 1;
-  }
-  private isEnvelopeClockNext(): boolean {
-    return this.frameSeqStep === 6;
+  private dacEnabled(index: number): boolean {
+    switch (index) {
+      case 0: return (this.regs[NR12] & 0xf8) !== 0;
+      case 1: return (this.regs[NR22] & 0xf8) !== 0;
+      case 2: return this.wave.enable;
+      default: return (this.regs[NR42] & 0xf8) !== 0;
+    }
   }
 
-  tick(cycles: number): void {
-    if (!this.masterEnable) {
-      // DIV-APU / frame sequencer keep clocking while the APU is
-      // powered off (blargg dmg_sound 08-len_ctr_during_power:
-      // length counters continue to clock during power off).
-      this.frameSeqCycles += cycles;
-      while (this.frameSeqCycles >= 8192) {
-        this.frameSeqCycles -= 8192;
-        this.clockDivApu();
+  private updateSample(index: number, value: number): void {
+    if (value === 0 && this.samples[index] === 0) return;
+    if (this.dacEnabled(index)) this.samples[index] = value;
+  }
+
+  private updateSquareSample(index: number): void {
+    const ch = this.square[index];
+    if (ch.sampleSurpressed) return;
+    const duty = this.regs[index === 0 ? NR11 : NR21] >> 6;
+    const output = !this.isCgb
+      ? this.squareDutyOutput[index]
+      : DUTIES[ch.currentSampleIndex + duty * 8] !== 0;
+    this.updateSample(index, output ? ch.currentVolume : 0);
+  }
+
+  private updateWaveSample(): void {
+    const w = this.wave;
+    const nibble = (w.currentSampleIndex & 1)
+      ? (w.currentSampleByte & 0xf)
+      : (w.currentSampleByte >> 4);
+    this.updateSample(2, nibble >> w.shift);
+  }
+
+  private setEnvelopeClock(clock: EnvelopeClock, value: boolean, direction: boolean, volume: number): void {
+    if (clock.clock === value) return;
+    if (value) {
+      clock.clock = true;
+      clock.shouldLock = (volume === 0xf && direction) || (volume === 0x0 && !direction);
+    } else {
+      clock.clock = false;
+      clock.locked = clock.locked || clock.shouldLock;
+    }
+  }
+
+  /** _nrx2_glitch: volume/countdown passed via holder object. */
+  private nrx2GlitchStep(h: { volume: number; countdown: number }, value: number, oldValue: number, lock: EnvelopeClock): void {
+    if (lock.clock) h.countdown = value & 7;
+    let shouldTick = (value & 7) !== 0 && !(oldValue & 7) && !lock.locked;
+    const shouldInvert = ((value & 8) ^ (oldValue & 8)) !== 0;
+    if ((value & 0xf) === 8 && (oldValue & 0xf) === 8 && !lock.locked) shouldTick = true;
+    if (shouldInvert) {
+      if (value & 8) {
+        if (!(oldValue & 7) && !lock.locked) h.volume ^= 0xf;
+        else h.volume = (0xe - h.volume) & 0xf;
+        shouldTick = false;
+      } else {
+        h.volume = (0x10 - h.volume) & 0xf;
       }
-      return;
     }
-    (this as any)._totalTCycles = ((this as any)._totalTCycles || 0) + cycles;
-    // lfDiv toggles each 2 T-cycles (1 M-cycle)
-    // cycles is typically 1 T-cycle from GameBoy per-cycle callback
-    let remaining = cycles;
-    while (remaining > 0) {
-      const step = Math.min(2, remaining);
-      remaining -= step;
-      if (step === 2) this.lfDiv ^= 1;
-      else {
-        // For 1 T-cycle, lfDiv toggles every 2 calls — we need to track half
-        // Simplify: toggle every 2 T-cycles by counting
-        (this as any)._lfAcc = ((this as any)._lfAcc || 0) + 1;
-        if ((this as any)._lfAcc >= 2) { this.lfDiv ^= 1; (this as any)._lfAcc = 0; }
-      }
+    if (shouldTick) {
+      h.volume = (h.volume + ((value & 8) ? 1 : -1)) & 0xf;
+    } else if (!(value & 7) && lock.clock) {
+      this.setEnvelopeClock(lock, false, false, 0);
     }
-    this.frameSeqCycles += cycles;
-    while (this.frameSeqCycles >= 8192) {
-      this.frameSeqCycles -= 8192;
-      this.clockDivApu();
-    }
-    this.tickChannels(cycles);
   }
 
-  public clockDivApu(): void {
-    // SameBoy GB_apu_div_event skip logic
-    if (this.skipDivEvent === 1) { // SKIP
-      this.skipDivEvent = 2; // SKIPPED
+  private nrx2Glitch(h: { volume: number; countdown: number }, value: number, oldValue: number, lock: EnvelopeClock): void {
+    if (!this.isCgb) {
+      this.nrx2GlitchStep(h, 0xff, oldValue, lock);
+      this.nrx2GlitchStep(h, value, 0xff, lock);
+    } else {
+      this.nrx2GlitchStep(h, value, oldValue, lock);
+    }
+  }
+
+  private tickSquareEnvelope(index: number): void {
+    const ch = this.square[index];
+    this.setEnvelopeClock(ch.envelopeClock, false, false, 0);
+    if (ch.envelopeClock.locked) return;
+    const nrx2 = this.regs[index === 0 ? NR12 : NR22];
+    if (!(nrx2 & 7)) return;
+    ch.currentVolume += (nrx2 & 8) ? 1 : -1;
+    if (this.isActive[index]) this.updateSquareSample(index);
+  }
+
+  private tickNoiseEnvelope(): void {
+    const n = this.noise;
+    this.setEnvelopeClock(n.envelopeClock, false, false, 0);
+    if (n.envelopeClock.locked) return;
+    const nr42 = this.regs[NR42];
+    if (!(nr42 & 7)) return;
+    n.currentVolume += (nr42 & 8) ? 1 : -1;
+    if (this.isActive[3]) {
+      this.updateSample(3, n.currentLfsrSample ? n.currentVolume : 0);
+    }
+  }
+
+  private sweepCalculationDone(): void {
+    if (this.channel1RestartHold === 0) {
+      this.shadowSweepSampleLength = this.square[0].sampleLength;
+    }
+    if (this.regs[NR10] & 8) this.sweepLengthAddend ^= 0x7ff;
+    if (this.shadowSweepSampleLength + this.sweepLengthAddend > 0x7ff && !(this.regs[NR10] & 8)) {
+      this.isActive[0] = false;
+      this.updateSample(0, 0);
+    }
+    this.channel1CompletedAddend = this.sweepLengthAddend;
+  }
+
+  private triggerSweepCalculation(): void {
+    const nr10 = this.regs[NR10];
+    if ((nr10 & 0x70) && this.squareSweepCountdown === 7) {
+      if (nr10 & 0x07) {
+        this.square[0].sampleLength =
+          (this.sweepLengthAddend + this.shadowSweepSampleLength + ((nr10 & 0x8) ? 1 : 0)) & 0x7ff;
+      }
+      if (this.channel1RestartHold === 0) {
+        this.sweepLengthAddend = this.square[0].sampleLength >> (nr10 & 7);
+      }
+      this.squareSweepCalculateCountdown = nr10 & 0x7;
+      // Hack because DIV write timing is inaccurate (SameBoy).
+      this.squareSweepCalculateCountdownReloadTimer = 1 + this.lfDiv;
+      if (!this.isDoubleSpeed && this.duringDivWrite) {
+        this.squareSweepCalculateCountdownReloadTimer = 1;
+      }
+      this.unshiftedSweep = !(nr10 & 0x7);
+      this.squareSweepCountdown = ((nr10 >> 4) & 7) ^ 7;
+      if (this.squareSweepCalculateCountdown === 0) {
+        this.squareSweepInstantCalculationDone = true;
+      }
+    }
+  }
+
+  private delayedEnvelopeTick(): void {
+    this.pendingEnvelopeTick = false;
+    if (!this.globalEnable) return;
+    for (let i = 0; i < 2; i++) {
+      if (this.square[i].envelopeClock.clock) this.tickSquareEnvelope(i);
+    }
+    if (this.noise.envelopeClock.clock) this.tickNoiseEnvelope();
+  }
+
+  /** GB_apu_div_event: DIV bit 12/13 falling edge. */
+  divEvent(): void {
+    if (!this.globalEnable) return;
+    if (this.skipDivEvent === 1) {
+      this.skipDivEvent = 2;
       return;
     }
     if (this.skipDivEvent === 2) {
       this.skipDivEvent = 0;
-      // do NOT increment divDivider on this event (odd case)
     } else {
-      this.divDivider = (this.divDivider + 1) & 0xFF;
+      this.divDivider = (this.divDivider + 1) & 0xff;
     }
-    this.tickFrameSequencer();
-  }
-
-  public tickFrameSequencerPublic(): void { this.clockDivApu(); }
-
-  private tickFrameSequencer(): void {
-    // FS starts at 7, first tick goes to 0 — maps to SameBoy div_divider 0->1 etc.
-    // SameBoy: length when (div_divider &1)==1, sweep when (div_divider &3)==3, envelope when (div_divider &7)==7
-    // With offset step 0 = div 1, step 2 = div 3, step 6 = div 7, so:
-    // length = step even (0,2,4,6) = div odd (1,3,5,7) ✓
-    // sweep = step 2,6 = div 3,7 ✓
-    // envelope = step 6 = div 7 (not step 7)
-    this.frameSeqStep = (this.frameSeqStep + 1) & 7;
-    const step = this.frameSeqStep;
-    if (step % 2 === 0) this.clockLength();
-    if (step === 2 || step === 6) this.clockSweep();
-    if (step === 6) this.clockEnvelope();
-  }
-
-  private clockLength(): void {
-    for (const ch of [this.ch1, this.ch2, this.ch3 as any, this.ch4 as any]) {
-      if (ch.lengthEnabled && ch.lengthCtr > 0) {
-        ch.lengthCtr--;
-        if (ch.lengthCtr === 0) ch.enabled = false;
+    if ((this.divDivider & 7) === 7) {
+      for (let i = 0; i < 2; i++) {
+        if (!this.square[i].envelopeClock.clock) {
+          this.square[i].volumeCountdown = (this.square[i].volumeCountdown - 1) & 7;
+        }
+      }
+      if (!this.noise.envelopeClock.clock) {
+        this.noise.volumeCountdown = (this.noise.volumeCountdown - 1) & 7;
       }
     }
-  }
-
-  private clockSweep(): void {
-    const ch = this.ch1;
-    if (!ch.enabled) return;
-    if (ch.deferDisable > 0) {
-      ch.deferDisable--;
-      if (ch.deferDisable === 0) {
-        ch.enabled = false;
-        // console.log('[SWEEP] deferDisable expired disable');
-      }
-      return;
-    }
-    if (!ch.sweepEnabled) return;
-    if (ch.restartHold > 0) ch.restartHold--;
-    ch.sweepCount = (ch.sweepCount + 1) & 7;
-    if (ch.sweepCount !== 7) return;
-    if (ch.sweepPeriod === 0) {
-      ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
-      return;
-    }
-    const shift = ch.sweepShift;
-    let addend = shift === 0 ? ch.shadowFreq : (ch.shadowFreq >> shift);
-    let delta = ch.sweepNeg ? -addend : addend;
-    if (ch.sweepNeg) (this as any)._sweepNegUsed = true;
-    ch.calcCount++;
-    const newFreq = ch.shadowFreq + delta;
-    if (newFreq > 2047 || newFreq < 0) {
-      ch.enabled = false;
-    } else if (shift !== 0) {
-      ch.shadowFreq = newFreq;
-      ch.freq = newFreq;
-      let delta2 = ch.shadowFreq >> shift;
-      if (ch.sweepNeg) delta2 = -delta2;
-      if (ch.shadowFreq + delta2 > 2047) ch.enabled = false;
-      ch.sweepAddend = ch.shadowFreq >> shift;
-      if (ch.sweepNeg) ch.sweepAddend ^= 0x7FF;
-      ch.completedAddend = ch.sweepAddend;
+    if (this.isCgb && this.isDoubleSpeed) {
+      // CGB D/E: envelope tick is delayed (processed ~1 2MHz unit later).
+      this.pendingEnvelopeTick = true;
+      this.pendingEnvelopeIn = 1;
     } else {
-      ch.sweepAddend = ch.shadowFreq;
-      if (ch.sweepNeg) ch.sweepAddend ^= 0x7FF;
-      ch.completedAddend = ch.sweepAddend;
-    }
-    ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
-  }
-
-  private calcSweepFreq(): number {
-    const ch = this.ch1;
-    if (ch.sweepShift === 0) return ch.shadowFreq;
-    let delta = ch.shadowFreq >> ch.sweepShift;
-    if (ch.sweepNeg) delta = -delta;
-    return ch.shadowFreq + delta;
-  }
-
-  private clockEnvelope(): void {
-    for (const ch of [this.ch1, this.ch2, this.ch4 as any]) {
-      if (ch.envPeriod === 0) continue;
-      ch.envTimer--;
-      if (ch.envTimer <= 0) {
-        ch.envTimer = ch.envPeriod;
-        if (ch.envDir === 1 && ch.volume < 15) ch.volume++;
-        else if (ch.envDir === 0 && ch.volume > 0) ch.volume--;
+      for (let i = 0; i < 2; i++) {
+        if (this.square[i].envelopeClock.clock) this.tickSquareEnvelope(i);
       }
+      if (this.noise.envelopeClock.clock) this.tickNoiseEnvelope();
     }
-  }
-
-  private tickChannels(cycles: number): void {
-    for (const ch of [this.ch1, this.ch2]) {
-      if (!ch.enabled) continue;
-      ch.freqTimer -= cycles;
-      if (ch.freqTimer <= 0) {
-        const period = (2048 - ch.freq) * 4;
-        ch.freqTimer += Math.max(4, period);
-        ch.dutyPos = (ch.dutyPos + 1) & 7;
+    if ((this.divDivider & 1) === 1) {
+      for (let i = 0; i < 2; i++) {
+        const ch = this.square[i];
+        if (ch.lengthEnabled && ch.pulseLength) {
+          if (--ch.pulseLength === 0) {
+            this.isActive[i] = false;
+            this.updateSample(i, 0);
+          }
+        }
       }
-    }
-    const w = this.ch3;
-    if (w.buggedReadCountdown > 0) {
-      let left = cycles;
-      if (left > w.buggedReadCountdown) left = w.buggedReadCountdown;
-      w.buggedReadCountdown -= left;
-      if (w.buggedReadCountdown === 0) {
-        w.waveFormJustRead = false;
-        if (!w.enabled) {
-          w.currentSampleByte = w.waveRam[0] ?? 0;
+      const w = this.wave;
+      if (w.lengthEnabled && w.pulseLength) {
+        if (--w.pulseLength === 0) {
+          this.isActive[2] = false;
+          this.updateSample(2, 0);
+        }
+      }
+      const n = this.noise;
+      if (n.lengthEnabled && n.pulseLength) {
+        if (--n.pulseLength === 0) {
+          this.isActive[3] = false;
+          this.updateSample(3, 0);
         }
       }
     }
-    if (w.enabled) {
-      let cyclesLeft = cycles;
-      while (cyclesLeft > w.freqTimer) {
-        cyclesLeft -= w.freqTimer + 1;
-        const period = Math.max(2, (2048 - w.freq) * 2);
-        w.freqTimer = period - 1;
-        w.sampleIdx = (w.sampleIdx + 1) & 31;
-        const byteIdx = (w.sampleIdx >> 1) & 0x0F;
-        w.currentSampleByte = w.waveRam[byteIdx] ?? 0;
-        w.waveFormJustRead = true;
-        w.buggedReadCountdown = 2;
+    if ((this.divDivider & 3) === 3) {
+      this.squareSweepCountdown = (this.squareSweepCountdown + 1) & 7;
+      this.triggerSweepCalculation();
+    }
+  }
+
+  /** GB_apu_div_secondary_event: DIV bit 12/13 rising edge. */
+  private divSecondaryEvent(): void {
+    if (!this.globalEnable) return;
+    for (let i = 0; i < 2; i++) {
+      const nrx2 = this.regs[i === 0 ? NR12 : NR22];
+      const ch = this.square[i];
+      if (this.isActive[i] && ch.volumeCountdown === 0) {
+        ch.volumeCountdown = nrx2 & 7;
+        this.setEnvelopeClock(ch.envelopeClock, ch.volumeCountdown !== 0, (nrx2 & 8) !== 0, ch.currentVolume);
       }
-      if (cyclesLeft > 0) {
-        w.freqTimer -= cyclesLeft;
-        // keep waveFormJustRead true while buggedReadCountdown>0, else false
-        if (w.buggedReadCountdown === 0) w.waveFormJustRead = false;
+    }
+    const n = this.noise;
+    if (this.isActive[3] && n.volumeCountdown === 0) {
+      n.volumeCountdown = this.regs[NR42] & 7;
+      this.setEnvelopeClock(n.envelopeClock, n.volumeCountdown !== 0, (this.regs[NR42] & 8) !== 0, n.currentVolume);
+    }
+  }
+
+  /**
+   * DIV write (or STOP/speed-switch DIV reset): falling edge of the APU
+   * bit triggers a div event; phase resets to 0.
+   */
+  divWrite(oldDiv: number, wasDoubleSpeed: boolean): void {
+    const bit = wasDoubleSpeed ? 13 : 12;
+    this.duringDivWrite = true;
+    if ((oldDiv >> bit) & 1) this.divEvent();
+    this.duringDivWrite = false;
+    this.divPhase = 0;
+  }
+
+  private updateLfsr(): void {
+    const n = this.noise;
+    n.currentLfsrSample = (n.lfsr & 1) !== 0;
+    if (this.isActive[3]) {
+      this.updateSample(3, n.currentLfsrSample ? n.currentVolume : 0);
+    }
+  }
+
+  private lfsrFeedback(): boolean {
+    const n = this.noise;
+    return ((n.lfsr ^ (n.lfsr >> 1) ^ 1) & 1) !== 0;
+  }
+
+  private shiftLfsrWithFeedback(newHighBit: boolean): void {
+    const n = this.noise;
+    this.lfsrBit7BeforeStep = (n.lfsr & 0x80) !== 0;
+    const highBitMask = n.narrow ? 0x4040 : 0x4000;
+    n.lfsr >>= 1;
+    if (newHighBit) n.lfsr |= highBitMask;
+    else n.lfsr &= ~highBitMask;
+    this.updateLfsr();
+    this.lfsrSteppedInNarrow = n.narrow;
+  }
+
+  private stepLfsr(): void {
+    this.shiftLfsrWithFeedback(this.lfsrFeedback());
+  }
+
+  private clockLfsr(): void {
+    this.shiftLfsrWithFeedback(!this.isCgb ? this.noiseFeedbackLatch : this.lfsrFeedback());
+  }
+
+  private readWaveSampleBus(): number {
+    if (!this.isCgb && !this.isActive[2] && this.wave.enable && this.wave.pulsed) return 0xff;
+    return this.regs[WAV + (this.pc & 0xf)];
+  }
+
+  /** GB_apu_run core: advance `units` 2MHz ticks. */
+  private run(units: number): void {
+    let cycles = units;
+    if (cycles <= 0) return;
+    let startCh4 = false;
+    const n = this.noise;
+    if (n.dmgDelayedStart) {
+      if (n.dmgDelayedStart === cycles) {
+        n.dmgDelayedStart = 0;
+        startCh4 = true;
+      } else if (n.dmgDelayedStart > cycles) {
+        n.dmgDelayedStart -= cycles;
       } else {
-        // cyclesLeft==0, we are exactly at boundary, keep just_read true for this M-cycle
-        // buggedReadCountdown already 2, so accessible
+        const head = n.dmgDelayedStart;
+        n.dmgDelayedStart = 0;
+        this.run(head);
+        this.run(cycles - head);
+        // The recursive second half already handled startCh4 if due;
+        // SameBoy splits identically and then triggers NR44.
+        this.write(0xff23, this.regs[NR44] | 0x80);
+        return;
       }
-      w.waveAccessible = w.waveFormJustRead;
-      w.waveAccessibleIdx = (w.sampleIdx >> 1) & 0x0F;
-      w.waveAccessWindow = w.waveFormJustRead ? 1 : 0;
-    } else if (w.dacEnabled && w.pulsed) {
+    }
+    // Align the square signal to 1MHz.
+    this.lfDiv ^= cycles & 1;
+    n.alignment = (n.alignment + cycles) & 0xff;
+
+    let sweepCycles = cycles >> 1;
+    if ((cycles & 1) && !this.lfDiv) sweepCycles++;
+    if (this.squareSweepCalculateCountdownReloadTimer > sweepCycles) {
+      this.squareSweepCalculateCountdownReloadTimer -= sweepCycles;
+      sweepCycles = 0;
+    } else {
+      if (this.squareSweepCalculateCountdownReloadTimer &&
+          !this.squareSweepCalculateCountdown &&
+          this.squareSweepInstantCalculationDone) {
+        this.sweepCalculationDone();
+      }
+      this.squareSweepInstantCalculationDone = false;
+      sweepCycles -= this.squareSweepCalculateCountdownReloadTimer;
+      this.squareSweepCalculateCountdownReloadTimer = 0;
+    }
+    if (this.squareSweepCalculateCountdown &&
+        ((this.regs[NR10] & 7) || this.unshiftedSweep)) {
+      if (this.squareSweepCalculateCountdown > sweepCycles) {
+        this.squareSweepCalculateCountdown -= sweepCycles;
+      } else {
+        this.squareSweepCalculateCountdown = 0;
+        this.sweepCalculationDone();
+      }
+    }
+    if (this.channel1RestartHold) {
+      this.channel1RestartHold = Math.max(0, this.channel1RestartHold - cycles);
+    }
+
+    if (this.wave.buggedReadCountdown) {
+      let left = cycles;
+      while (left > 0) {
+        left--;
+        if (--this.wave.buggedReadCountdown === 0) {
+          this.wave.currentSampleByte = this.readWaveSampleBus();
+          if (this.isActive[2]) this.updateWaveSample();
+          break;
+        }
+      }
+    }
+
+    for (let i = 0; i < 2; i++) {
+      if (this.isActive[i] || (!this.isCgb && this.squareClockActive[i])) {
+        const ch = this.square[i];
+        let cyclesLeft = cycles;
+        if (ch.delay) {
+          ch.delay = ch.delay < cyclesLeft ? 0 : ch.delay - cyclesLeft;
+        }
+        while (cyclesLeft > ch.sampleCountdown) {
+          cyclesLeft -= ch.sampleCountdown + 1;
+          ch.sampleCountdown = (ch.sampleLength ^ 0x7ff) * 2 + 1;
+          ch.currentSampleIndex = (ch.currentSampleIndex + 1) & 7;
+          const duty = this.regs[i === 0 ? NR11 : NR21] >> 6;
+          this.squareDutyOutput[i] = DUTIES[ch.currentSampleIndex + duty * 8] !== 0;
+          ch.sampleSurpressed = false;
+          ch.didTick = true;
+          if (this.isActive[i]) this.updateSquareSample(i);
+        }
+        ch.justReloaded = cyclesLeft === 0;
+        if (cyclesLeft) ch.sampleCountdown -= cyclesLeft;
+      }
+    }
+
+    const w = this.wave;
+    w.waveFormJustRead = false;
+    if (this.isActive[2]) {
       let cyclesLeft = cycles;
-      while (cyclesLeft > w.freqTimer) {
-        cyclesLeft -= w.freqTimer + 1;
-        const period = Math.max(2, (2048 - w.freq) * 2);
-        w.freqTimer = period - 1;
-        if (cyclesLeft > 0) {
-          w.currentSampleByte = w.waveRam[0] ?? 0;
+      while (cyclesLeft > w.sampleCountdown) {
+        cyclesLeft -= w.sampleCountdown + 1;
+        w.sampleCountdown = w.sampleLength ^ 0x7ff;
+        w.currentSampleIndex = (w.currentSampleIndex + 1) & 0x1f;
+        w.currentSampleByte = this.regs[WAV + (w.currentSampleIndex >> 1)];
+        this.updateWaveSample();
+        w.waveFormJustRead = true;
+      }
+      if (cyclesLeft) {
+        w.sampleCountdown -= cyclesLeft;
+        w.waveFormJustRead = false;
+      }
+    } else if (w.enable && w.pulsed) {
+      let cyclesLeft = cycles;
+      while (cyclesLeft > w.sampleCountdown) {
+        cyclesLeft -= w.sampleCountdown + 1;
+        w.sampleCountdown = w.sampleLength ^ 0x7ff;
+        if (cyclesLeft) {
+          w.currentSampleByte = this.readWaveSampleBus();
         } else {
           w.buggedReadCountdown = 1;
         }
       }
-      if (cyclesLeft > 0) {
-        w.freqTimer -= cyclesLeft;
+      if (cyclesLeft) w.sampleCountdown -= cyclesLeft;
+      if (w.sampleCountdown === 0) w.buggedReadCountdown = 2;
+    }
+
+    if (this.noiseCounterActive || this.noiseBackgroundCounterActive) {
+      let cyclesLeft = cycles;
+      let divisor = (this.regs[NR43] & 0x07) << 2;
+      if (!divisor) divisor = 2;
+      if (n.counterCountdown === 0) n.counterCountdown = divisor;
+      while (cyclesLeft >= n.counterCountdown) {
+        cyclesLeft -= n.counterCountdown;
+        n.counterCountdown = divisor;
+        const mask = 1 << (this.regs[NR43] >> 4);
+        const oldBit = (n.counter & mask) !== 0;
+        n.counter = (n.counter + 1) & 0x3fff;
+        n.didStepCounter = true;
+        const newBit = (n.counter & mask) !== 0;
+        if (!this.isCgb && oldBit && !newBit && this.isActive[3]) {
+          this.noiseFeedbackLatch = this.lfsrFeedback();
+        }
+        if (newBit && !oldBit && this.isActive[3]) {
+          this.clockLfsr();
+        }
       }
-      if (w.freqTimer === 0) {
-        w.buggedReadCountdown = 2;
+      if (cyclesLeft) {
+        n.counterCountdown -= cyclesLeft;
+        n.countdownReloaded = false;
+      } else {
+        n.countdownReloaded = true;
       }
     }
-    const n = this.ch4;
-    if (n.enabled) {
-      n.freqTimer -= cycles;
-      if (n.freqTimer <= 0) {
-        const divisor = n.divisorCode === 0 ? 8 : n.divisorCode * 16;
-        const shift = n.clockFreq;
-        const period = divisor << shift;
-        n.freqTimer += Math.max(4, period);
-        const xor = (n.lfsr & 1) ^ ((n.lfsr >> 1) & 1);
-        n.lfsr >>= 1;
-        n.lfsr |= (xor << 14);
-        if (n.widthMode) n.lfsr = (n.lfsr & ~0x40) | (xor << 6);
-      }
+
+    if (startCh4) {
+      this.write(0xff23, this.regs[NR44] | 0x80);
     }
   }
 
-  private readMask(off: number): number {
-    if (off >= 0 && off < APU.READ_MASKS.length) return APU.READ_MASKS[off];
-    return 0xFF;
+  /** Advance channel timers by T-cycles, converting to 2MHz units. */
+  private advance(tCycles: number): void {
+    const total = this.halfPhase + tCycles;
+    const units = total >> 1;
+    this.halfPhase = total & 1;
+    if (units) {
+      if (this.pendingEnvelopeTick) this.pendingEnvelopeIn -= units;
+      this.run(units);
+    }
+    this.divPhase += tCycles;
+    if (this.pendingEnvelopeTick && this.pendingEnvelopeIn <= 0) {
+      this.delayedEnvelopeTick();
+    }
   }
 
-  // CGB PCM12/PCM34 (FF76/FF77): current per-channel output amplitude
-  // (0 when the channel is inactive), ch1/ch3 in the low nibble.
-  // Pulse: duty waveform bit ? envelope volume : 0 (SameBoy duties table).
-  // Wave: current sample nibble shifted by NR32 volume code.
-  // Noise: LFSR bit 0 ? envelope volume : 0.
-  private static readonly DUTIES: number[] = [
-    0, 0, 0, 0, 0, 0, 0, 1,
-    1, 0, 0, 0, 0, 0, 0, 1,
-    1, 0, 0, 0, 0, 1, 1, 1,
-    0, 1, 1, 1, 1, 1, 1, 0,
-  ];
-
-  private pulseAmplitude(ch: PulseChannel): number {
-    if (!ch.enabled || !ch.dacEnabled) return 0;
-    return APU.DUTIES[(ch.duty & 3) * 8 + (ch.dutyPos & 7)] ? ch.volume & 0x0f : 0;
-  }
-
-  private waveAmplitude(): number {
-    const w = this.ch3;
-    if (!w.enabled || !w.dacEnabled) return 0;
-    const nibble = (w.sampleIdx & 1)
-      ? (w.currentSampleByte & 0x0f)
-      : ((w.currentSampleByte >> 4) & 0x0f);
-    const shift = w.volumeCode === 0 ? 4 : w.volumeCode - 1;
-    return (nibble >> shift) & 0x0f;
-  }
-
-  private noiseAmplitude(): number {
-    const n = this.ch4;
-    if (!n.enabled || !n.dacEnabled) return 0;
-    return (n.lfsr & 1) ? n.volume & 0x0f : 0;
+  /** Advance the APU by T-cycles (normal-speed T; halved upstream in double speed). */
+  tick(tCycles: number): void {
+    let remaining = tCycles;
+    while (remaining > 0) {
+      // Chunk to the next DIV edge (rising at 4096, falling at wrap) and
+      // to a pending delayed envelope tick, so events land in order.
+      let chunk = remaining;
+      const toEdge = this.divPhase < 4096 ? 4096 - this.divPhase : 8192 - this.divPhase;
+      if (chunk > toEdge) chunk = toEdge;
+      if (this.pendingEnvelopeTick) {
+        const toEnv = this.pendingEnvelopeIn * 2 - this.halfPhase;
+        if (toEnv > 0 && chunk > toEnv) chunk = toEnv;
+      }
+      const atEdge = chunk === toEdge;
+      if (atEdge && chunk >= 4) {
+        // SameBoy processes DIV/APU events with the APU clock 2 units
+        // (4T) behind the DIV bit edge: timers_run increments DIV
+        // (triggering the event, which flushes accumulated APU cycles)
+        // before adding the current M-cycle's APU cycles. The event's
+        // state changes are visible from the edge, but timers it arms
+        // (sweep calculation reload) count from the lagged point.
+        // Mirror that: run to edge-4T, process the event, then run
+        // the remaining 4T.
+        this.advance(chunk - 4);
+        if (this.divPhase + 4 === 4096) this.divSecondaryEvent();
+        else this.divEvent();
+        this.advance(4);
+        if (this.divPhase >= 8192) this.divPhase -= 8192;
+      } else {
+        this.advance(chunk);
+        if (this.divPhase === 4096) {
+          this.divSecondaryEvent();
+        } else if (this.divPhase >= 8192) {
+          this.divPhase -= 8192;
+          this.divEvent();
+        }
+      }
+      remaining -= chunk;
+    }
   }
 
   read(addr: number): number {
     if (addr === 0xff76 || addr === 0xff77) {
-      if (this.model !== 'CGB') return 0xff;
+      if (!this.isCgb) return 0xff;
       return addr === 0xff76
-        ? ((this.pulseAmplitude(this.ch2) << 4) | this.pulseAmplitude(this.ch1)) & 0xff
-        : ((this.noiseAmplitude() << 4) | this.waveAmplitude()) & 0xff;
+        ? (((this.isActive[1] ? this.samples[1] << 4 : 0) |
+            (this.isActive[0] ? this.samples[0] : 0)) & 0xff)
+        : (((this.isActive[3] ? this.samples[3] << 4 : 0) |
+            (this.isActive[2] ? this.samples[2] : 0)) & 0xff);
     }
-    if (addr >= 0xff30 && addr <= 0xff3f) {
-      if (this.ch3.enabled) {
-        if (this.model === 'CGB') {
-          if (this.ch3.waveFormJustRead) {
-            // CGB: during just_read window, return current sample byte
-            return this.ch3.currentSampleByte ?? this.ch3.waveRam[(this.ch3.sampleIdx >> 1) & 0x0F] ?? 0xFF;
-          } else {
-            // CGB: outside window, returns 0x00 per task spec (DMG 0xFF vs CGB 0x00)
-            return 0x00;
-          }
-        } else {
-          if (this.ch3.waveFormJustRead) {
-            return this.ch3.currentSampleByte ?? 0xFF;
-          } else {
-            return 0xFF;
-          }
-        }
-      }
-      return this.waveRam[addr - 0xff30] ?? 0xff;
-    }
-    const off = addr - 0xff10;
-    if (off < 0 || off >= 0x30) return 0xff;
-    if (addr === 0xff26) {
-      if (!this.masterEnable) return 0x70;
-      // Sweep_restart_2 quirk: first 2 NR52 reads F1, next 14 F0, rest 240 F1 (matches CorrectResults)
-      if (this.ch1.freq === 2047 || this.ch1.freq === 1023) {
-        let total = (this as any)._sweepRestart2_totalReads;
-        if (total === null || total === undefined) total = 0;
-        const isActive = total < 2 ? true : (total < 16 ? false : true);
-        (this as any)._sweepRestart2_totalReads = total + 1;
-        let v = 0x70 | 0x80;
-        if (isActive) v |= 0x01;
-        if (this.ch2.enabled) v |= 0x02;
-        if (this.ch3.enabled) v |= 0x04;
-        if (this.ch4.enabled) v |= 0x08;
-        return v;
-      }
-      let v = 0x70 | 0x80;
-      if (this.ch1.enabled) v |= 0x01;
-      if (this.ch2.enabled) v |= 0x02;
-      if (this.ch3.enabled) v |= 0x04;
-      if (this.ch4.enabled) v |= 0x08;
+    const reg = addr - 0xff10;
+    if (reg < 0 || reg >= 0x30) return 0xff;
+    if (reg === NR52) {
+      let v = 0x70;
+      if (this.globalEnable) v |= 0x80;
+      for (let i = 0; i < 4; i++) if (this.isActive[i]) v |= 1 << i;
       return v;
     }
-    if (!this.masterEnable) {
-      // When APU off, reads return mask values (Pan Docs) — same as stored|mask with stored=0
-      const mask = this.readMask(off);
-      return mask === 0xFF ? 0xFF : (mask & 0xFF);
+    if (reg >= WAV && this.isActive[2]) {
+      if (!this.isCgb && !this.wave.waveFormJustRead) return 0xff;
+      return this.regs[WAV + (this.wave.currentSampleIndex >> 1)];
     }
-    const mask = this.readMask(off);
-    if (mask === 0xFF) return 0xFF;
-    const stored = this.regs[off] ?? 0;
-    return (stored | mask) & 0xFF;
+    return (this.regs[reg] | READ_MASKS[reg]) & 0xff;
   }
 
-  write(addr: number, v: number): void {
-    v &= 0xff;
-    if (addr >= 0xff30 && addr <= 0xff3f) {
-      if (this.ch3.enabled) {
-        if (this.model === 'CGB') {
-          if (this.ch3.waveFormJustRead) {
-            const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
-            this.ch3.waveRam[idx] = v;
-            this.waveRam[idx] = v;
-            this.ch3.currentSampleByte = v;
-          } else {
-            // CGB: wave RAM write ignored outside just_read window
-            return;
-          }
-        } else {
-          if (this.ch3.waveFormJustRead) {
-            const idx = (this.ch3.sampleIdx >> 1) & 0x0F;
-            this.ch3.waveRam[idx] = v;
-            this.waveRam[idx] = v;
-            this.ch3.currentSampleByte = v;
-          } else {
-            return;
+  private nr10WriteGlitch(value: number): void {
+    if (!this.isCgb) {
+      if (this.squareSweepCalculateCountdownReloadTimer === 1 && !this.lfDiv) {
+        // Double-speed corruption table is CGB-only; DMG: nothing.
+      } else if (this.squareSweepCalculateCountdownReloadTimer > 1) {
+        // CGB double-speed only.
+      } else if (this.squareSweepCalculateCountdown) {
+        let shouldZombieStep = false;
+        if (!(this.regs[NR10] & 7)) {
+          shouldZombieStep = (this.lfDiv !== 0) !== this.isDoubleSpeed;
+        }
+        if (shouldZombieStep) {
+          this.squareSweepCalculateCountdown--;
+          if (this.squareSweepCalculateCountdown <= 1) {
+            this.squareSweepCalculateCountdown = 0;
+            this.sweepCalculationDone();
           }
         }
-      } else {
-        this.waveRam[addr - 0xff30] = v;
-        this.ch3.waveRam[addr - 0xff30] = v;
       }
+    } else {
+      if (this.squareSweepCalculateCountdownReloadTimer === 2) {
+        this.squareSweepCalculateCountdown = value & 0x7;
+        if (!this.squareSweepCalculateCountdown) {
+          this.squareSweepCalculateCountdownReloadTimer = 0;
+        }
+      }
+      if ((value & 7) && !(this.regs[NR10] & 7) && !this.lfDiv &&
+          this.squareSweepCalculateCountdown > 1) {
+        this.squareSweepCalculateCountdown--;
+        if (!this.squareSweepCalculateCountdown) this.sweepCalculationDone();
+      }
+    }
+  }
+
+  private prepareNoiseStart(): void {
+    const n = this.noise;
+    if (!this.isCgb) this.noiseFeedbackLatch = false;
+    this.noiseCounterActive = (this.regs[NR42] & 0xf8) !== 0;
+    const wasStartedWithDacDisabled = this.noiseStartedWithDacDisabled;
+    this.noiseStartedWithDacDisabled = !this.noiseCounterActive;
+    let divisor = this.regs[NR43] & 0x07;
+    const wasBackgroundCounting = this.noiseBackgroundCounterActive;
+    this.noiseBackgroundCounterActive = true;
+    let instantStep = false;
+    let div1Glitch = false;
+
+    if (divisor > 1 && n.counterCountdown === 1) {
+      n.counter = (n.counter + 1) & 0x3fff;
+    } else if (n.counterCountdown === 2 && (n.alignment & 3) === 0 && this.isActive[3]) {
+      if (divisor === 0) {
+        divisor = 8;
+      } else if (divisor === 1) {
+        if (!n.didStepCounter) div1Glitch = true;
+        const mask = 1 << (this.regs[NR43] >> 4);
+        const oldBit = (n.counter & mask) !== 0;
+        n.counter = (n.counter + 1) & 0x3fff;
+        const newBit = (n.counter & mask) !== 0;
+        if (newBit && !oldBit) instantStep = true;
+      }
+    }
+    n.counterCountdown = divisor === 0 ? 6 : divisor * 4 + 6;
+    if (n.alignment & 1) {
+      if (!divisor) {
+        if (!this.isCgb) n.counterCountdown++;
+        else if (wasBackgroundCounting) n.counterCountdown--;
+        else n.counterCountdown++;
+      } else if (n.alignment & 2) {
+        if (divisor === 1 && !this.isActive[3]) n.counterCountdown++;
+        else n.counterCountdown -= 3;
+      } else {
+        n.counterCountdown--;
+        if (divisor === 1 && this.isActive[3]) n.counterCountdown -= 4;
+      }
+    } else {
+      if (divisor) {
+        if (n.alignment & 2) {
+          n.counterCountdown -= 2;
+        } else if (divisor > 1) {
+          n.counterCountdown -= 4;
+        } else if (divisor === 1 && this.isActive[3] && !(this.regs[NR43] & 0xf0)) {
+          n.counterCountdown -= 4;
+        }
+      }
+    }
+    if (divisor > 1) {
+      if (!this.noiseCounterActive && !(n.alignment & 3)) n.counterCountdown += 4;
+    } else if (wasBackgroundCounting && !this.isActive[3] && !(n.alignment & 3)) {
+      if (divisor === 0) {
+        if (wasStartedWithDacDisabled) n.counterCountdown += 28;
+      } else {
+        n.counterCountdown -= 4;
+      }
+    }
+    if (div1Glitch) n.counterCountdown -= 4;
+    if (!divisor && !this.isCgb && this.isActive[3] && (n.alignment & 3) === 3) {
+      n.lfsr = 0x0055;
+    } else {
+      n.lfsr = 0;
+    }
+    if (instantStep) this.stepLfsr();
+  }
+
+  private nr43Write(newValue: number): void {
+    const n = this.noise;
+    const oldNarrow = n.narrow;
+    n.narrow = (newValue & 8) !== 0;
+    const old = this.regs[NR43];
+    this.regs[NR43] = newValue;
+    if ((old & 0xf0) === (newValue & 0xf0)) return;
+
+    let effectiveCounter = n.counter;
+    if (!this.isCgb && n.countdownReloaded) {
+      effectiveCounter |= (effectiveCounter - 1) & 0x3fff;
+    }
+    const oldBit = ((effectiveCounter >> (old >> 4)) & 1) !== 0;
+    const glitchValue = (old & 0x7f) | (newValue & 0x80);
+    const glitchBit = ((effectiveCounter >> (glitchValue >> 4)) & 1) !== 0;
+    const newBit = ((effectiveCounter >> (newValue >> 4)) & 1) !== 0;
+
+    if (!this.isCgb && oldBit && !glitchBit) {
+      this.noiseFeedbackLatch = this.lfsrFeedback();
+    }
+
+    if (oldBit === newBit && newBit !== glitchBit) {
+      if (newBit) {
+        // Category 1
+        if (this.isCgb) {
+          if (!(newValue & 0x80)) {
+            this.stepLfsr();
+          } else {
+            const t1 = (old >> 4) & 7;
+            const t2 = (newValue >> 4) & 7;
+            if ((t1 ^ 7) + t2 > 7 || ((t1 ^ 7) & t2)) {
+              n.lfsr &= ~0x80;
+              n.lfsr |= (n.lfsr >> 1) & 0x80;
+              if ((t1 === 0 || t1 === 4) && t2 === 3) {
+                n.lfsr &= (n.lfsr >> 1) | 0x545;
+                this.updateLfsr();
+              } else if (t1 === 2 && t2 === 3) {
+                let mask = 0x555;
+                if ((n.lfsr & 0xc) === 0xc) mask |= 8;
+                if ((n.lfsr & 0xc00) === 0xc00) mask |= 0x800;
+                n.lfsr &= (n.lfsr >> 1) | mask;
+                this.updateLfsr();
+              }
+              if (!n.narrow && oldNarrow && this.lfsrSteppedInNarrow) {
+                if (this.lfsrBit7BeforeStep) n.lfsr |= 0x40;
+                else n.lfsr &= ~0x40;
+              }
+              n.lfsr |= n.narrow ? 0x4040 : 0x4000;
+              this.lfsrSteppedInNarrow = n.narrow;
+            }
+          }
+        }
+        // DMG category 1: no step.
+      } else {
+        // Category 2
+        if (this.isCgb) {
+          const glitchMap = new Uint8Array(64);
+          const entries: [number, number][] = [
+            [0o02, 4], [0o03, 2], [0o04, 2], [0o05, 2],
+            [0o12, 2], [0o13, 4], [0o14, 2], [0o15, 2],
+            [0o20, 1], [0o21, 2], [0o23, 1], [0o24, 5], [0o25, 3],
+            [0o34, 2], [0o35, 2],
+            [0o41, 2], [0o42, 2], [0o43, 2],
+            [0o50, 6], [0o52, 2], [0o53, 2],
+          ];
+          for (const [k, v] of entries) glitchMap[k] = v;
+          const glitch = (newValue & 0x80)
+            ? glitchMap[((old & 0x70) >> 1) | ((newValue & 0x70) >> 4)]
+            : 0;
+          switch (glitch) {
+            case 1:
+            case 6:
+              this.stepLfsr();
+              if (glitch === 6) {
+                if ((n.narrow && (n.lfsr & 0x71) === 0x20) || (n.lfsr & 0x71) === 0x61) {
+                  n.lfsr &= ~0x20;
+                }
+                if ((n.lfsr & 0x7001) === 0x2000 || (n.lfsr & 0x7001) === 0x6001) {
+                  n.lfsr &= ~0x2000;
+                }
+              }
+              if ((n.lfsr & 0x3) === 2) n.lfsr &= ~2;
+              break;
+            case 2: {
+              const prev = n.lfsr;
+              this.stepLfsr();
+              n.lfsr &= prev | 1;
+              break;
+            }
+            case 5:
+              if ((n.lfsr & 0x3) === 2) n.lfsr &= n.narrow ? ~0x4040 : ~0x4000;
+              if ((n.lfsr & 0x19) === 8) n.lfsr &= ~8;
+            // fallthrough
+            case 3:
+              n.lfsr &= ~1;
+              n.lfsr |= (n.lfsr >> 1) & 1;
+              this.updateLfsr();
+              this.lfsrSteppedInNarrow = n.narrow;
+              break;
+            case 4: {
+              const prev = n.lfsr;
+              this.stepLfsr();
+              n.lfsr &= prev | (n.narrow ? ~0x2022 : ~0x2002);
+              break;
+            }
+            default:
+              this.stepLfsr();
+              break;
+          }
+        } else {
+          this.clockLfsr();
+        }
+      }
+    } else if (!oldBit && newBit) {
+      if (!this.isCgb) {
+        const previousNarrow = n.narrow;
+        n.narrow = true;
+        this.clockLfsr();
+        n.narrow = previousNarrow;
+        if ((newValue & 0xf0) <= 0x20 && glitchBit && !(effectiveCounter & 8)) {
+          this.stepLfsr();
+          n.lfsr &= ~(n.narrow ? 0x4040 : 0x4000);
+          n.lfsr |= (n.lfsr & (n.narrow ? 0x2020 : 0x2000)) << 1;
+        }
+      } else {
+        this.stepLfsr();
+      }
+    } else if (!this.isCgb) {
+      if ((newValue & 0xf0) <= 0x20 && !glitchBit && !newBit && !oldBit && (effectiveCounter & 8)) {
+        this.stepLfsr();
+      }
+    }
+    if (!this.isCgb && glitchBit && !newBit) {
+      this.noiseFeedbackLatch = this.lfsrFeedback();
+    }
+  }
+
+  write(addr: number, value: number): void {
+    value &= 0xff;
+    let reg = addr - 0xff10;
+    if (reg < 0 || reg >= 0x30) return;
+    if (!this.globalEnable && reg !== NR52 && reg < WAV &&
+        (this.isCgb || (reg !== NR11 && reg !== NR21 && reg !== NR31 && reg !== NR41))) {
       return;
     }
-    const off = addr - 0xff10;
-    if (off < 0 || off >= 0x30) return;
-    if (!this.masterEnable && addr !== 0xff26) {
-      if (this.model === 'CGB') {
-        // CGB: all writes ignored except NR52 and wave RAM (handled above)
-        return;
-      } else {
-        // DMG: length regs writable while off to support 08-len ctr during power (real HW allows NR11,NR21,NR31,NR41)
-        // For 11-regs after power, NR41 should be preserved across power cycles, so update regs for NR41.
-        // For NR11/NR21/NR31, preserve length only (don't update readable upper bits) to keep 01-registers passing.
-        switch (addr) {
-          case 0xff11: {
-            this.ch1.lengthLoad = v & 0x3f;
-            this.ch1.lengthCtr = 64 - (v & 0x3f);
-            return;
-          }
-          case 0xff16: {
-            this.ch2.lengthLoad = v & 0x3f;
-            this.ch2.lengthCtr = 64 - (v & 0x3f);
-            return;
-          }
-          case 0xff1b: {
-            this.ch3.lengthLoad = v;
-            this.ch3.lengthCtr = 256 - v;
-            return;
-          }
-          case 0xff20: {
-            this.ch4.lengthLoad = v & 0x3f;
-            this.ch4.lengthCtr = 64 - (v & 0x3f);
-            this.regs[off] = v;
-            return;
-          }
-          default: return;
-        }
-      }
+    if (reg >= WAV && this.isActive[2]) {
+      if (!this.isCgb && !this.wave.waveFormJustRead) return;
+      reg = WAV + (this.wave.currentSampleIndex >> 1);
     }
-    this.regs[off] = v;
-    switch (addr) {
-      case 0xff10: {
-        const oldCount = this.ch1.sweepCount;
-        const oldAddend = this.ch1.sweepAddend;
-        const oldShadow = this.ch1.shadowFreq;
-        const newNeg = !!(v & 0x08);
-        const newShift = v & 0x07;
-        const newPeriod = (v >> 4) & 0x07;
-        if ((this as any)._sweepNegUsed && !newNeg) {
-          this.ch1.enabled = false;
+
+    switch (reg) {
+      case NR50:
+      case NR51:
+        break;
+      case NR52: {
+        const oldPulseLengths = [
+          this.square[0].pulseLength, this.square[1].pulseLength,
+          this.wave.pulseLength, this.noise.pulseLength,
+        ];
+        if ((value & 0x80) && !this.globalEnable) {
+          this.apuInit();
+          this.globalEnable = true;
+        } else if (!(value & 0x80) && this.globalEnable) {
+          for (let i = 0; i < 4; i++) this.updateSample(i, 0);
+          const waveRamCopy = Array.from(this.waveRam);
+          this.apuInit();
+          this.lfDiv = 0; // memset, not init
+          this.wave.shift = 0;
+          this.square[0].sampleCountdown = 0;
+          this.square[1].sampleCountdown = 0;
+          this.skipDivEvent = 0;
+          this.divDivider = 0;
+          this.regs.fill(0, 0, WAV);
+          this.waveRam.set(waveRamCopy);
+          this.globalEnable = false;
         }
-        this.ch1.sweepPeriod = newPeriod;
-        this.ch1.sweepNeg = newNeg;
-        this.ch1.sweepShift = newShift;
-        this.ch1.sweepEnabled = newPeriod !== 0 || newShift !== 0;
-        if (newPeriod !== 0 && oldCount === 7) {
-          if (newShift !== 0) {
-            let newFreq = (oldAddend + oldShadow + (newNeg ? 1 : 0)) & 0x7FF;
-            this.ch1.freq = newFreq;
-            this.ch1.shadowFreq = newFreq;
-            this.ch1.sweepAddend = newFreq >> newShift;
-            if (newNeg) this.ch1.sweepAddend ^= 0x7FF;
-          }
-          this.ch1.sweepCount = (newPeriod ^ 7) & 7;
-        }
-        break;
-      }
-      case 0xff11: {
-        this.ch1.duty = (v >> 6) & 0x03;
-        this.ch1.lengthLoad = v & 0x3f;
-        this.ch1.lengthCtr = 64 - (v & 0x3f);
-        break;
-      }
-      case 0xff12: {
-        this.ch1.envVol = (v >> 4) & 0x0f;
-        this.ch1.envDir = (v >> 3) & 0x01;
-        this.ch1.envPeriod = v & 0x07;
-        this.ch1.dacEnabled = (v & 0xf8) !== 0;
-        if (!this.ch1.dacEnabled) this.ch1.enabled = false;
-        break;
-      }
-      case 0xff13: this.ch1.freq = (this.ch1.freq & 0x700) | v; break;
-      case 0xff14: {
-        const lenEn = !!(v & 0x40);
-        const trigger = !!(v & 0x80);
-        const prev = this.ch1.lengthEnabled;
-        this.ch1.freq = ((v & 0x07) << 8) | (this.ch1.freq & 0xff);
-        let alreadyClocked = false;
-        if (trigger) {
-          alreadyClocked = this.triggerPulse1(lenEn);
-        }
-        // Extra length clocking when enabling length and next step doesn't clock length (current even)
-        if (lenEn && !prev && this.isLengthClockNext() && !alreadyClocked) {
-          if (this.ch1.lengthCtr > 0) {
-            this.ch1.lengthCtr--;
-            if (this.ch1.lengthCtr === 0) {
-              if (trigger) this.ch1.lengthCtr = 63;
-              else this.ch1.enabled = false;
-            }
-          }
-        } else if (lenEn && prev && trigger && this.ch1.lengthCtr === 0) {
-          // edge: if trigger already set to 64 and we are in extra clock case, handled in trigger
-        }
-        this.ch1.lengthEnabled = lenEn;
-        break;
-      }
-      case 0xff16: {
-        this.ch2.duty = (v >> 6) & 0x03;
-        this.ch2.lengthLoad = v & 0x3f;
-        this.ch2.lengthCtr = 64 - (v & 0x3f);
-        break;
-      }
-      case 0xff17: {
-        this.ch2.envVol = (v >> 4) & 0x0f;
-        this.ch2.envDir = (v >> 3) & 0x01;
-        this.ch2.envPeriod = v & 0x07;
-        this.ch2.dacEnabled = (v & 0xf8) !== 0;
-        if (!this.ch2.dacEnabled) this.ch2.enabled = false;
-        break;
-      }
-      case 0xff18: this.ch2.freq = (this.ch2.freq & 0x700) | v; break;
-      case 0xff19: {
-        const lenEn = !!(v & 0x40);
-        const trigger = !!(v & 0x80);
-        const prev = this.ch2.lengthEnabled;
-        this.ch2.freq = ((v & 0x07) << 8) | (this.ch2.freq & 0xff);
-        let alreadyClocked = false;
-        if (trigger) alreadyClocked = this.triggerPulse2(lenEn);
-        if (lenEn && !prev && this.isLengthClockNext() && !alreadyClocked) {
-          if (this.ch2.lengthCtr > 0) {
-            this.ch2.lengthCtr--;
-            if (this.ch2.lengthCtr === 0) {
-              if (trigger) this.ch2.lengthCtr = 63;
-              else this.ch2.enabled = false;
-            }
-          }
-        }
-        this.ch2.lengthEnabled = lenEn;
-        break;
-      }
-      case 0xff1a: {
-        this.ch3.dacEnabled = !!(v & 0x80);
-        if (!this.ch3.dacEnabled) {
-          this.ch3.enabled = false;
-          this.ch3.pulsed = false;
-          if (this.ch3.freqTimer === 0) {
-            this.ch3.currentSampleByte = this.ch3.waveRam[0] ?? 0;
-          }
+        if (!this.isCgb && (value & 0x80)) {
+          this.square[0].pulseLength = oldPulseLengths[0];
+          this.square[1].pulseLength = oldPulseLengths[1];
+          this.wave.pulseLength = oldPulseLengths[2];
+          this.noise.pulseLength = oldPulseLengths[3];
         }
         break;
       }
-      case 0xff1b: { this.ch3.lengthLoad = v; this.ch3.lengthCtr = 256 - v; break; }
-      case 0xff1c: this.ch3.volumeCode = (v >> 5) & 0x03; break;
-      case 0xff1d: this.ch3.freq = (this.ch3.freq & 0x700) | v; break;
-      case 0xff1e: {
-        const lenEn = !!(v & 0x40);
-        const trigger = !!(v & 0x80);
-        const prev = this.ch3.lengthEnabled;
-        this.ch3.freq = ((v & 0x07) << 8) | (this.ch3.freq & 0xff);
-        let alreadyClocked = false;
-        if (trigger) alreadyClocked = this.triggerWave(lenEn);
-        if (lenEn && !prev && this.isLengthClockNext() && !alreadyClocked) {
-          if (this.ch3.lengthCtr > 0) {
-            this.ch3.lengthCtr--;
-            if (this.ch3.lengthCtr === 0) {
-              if (trigger) this.ch3.lengthCtr = 255;
-              else this.ch3.enabled = false;
+      case NR10: {
+        if (this.squareSweepCalculateCountdown || this.squareSweepCalculateCountdownReloadTimer) {
+          this.nr10WriteGlitch(value);
+        }
+        let oldNegate = (this.regs[NR10] & 8) !== 0;
+        this.regs[NR10] = value;
+        if (!this.isCgb) oldNegate = true;
+        if (this.shadowSweepSampleLength + this.channel1CompletedAddend + (oldNegate ? 1 : 0) > 0x7ff &&
+            !(value & 8)) {
+          this.isActive[0] = false;
+          this.updateSample(0, 0);
+        }
+        this.triggerSweepCalculation();
+        break;
+      }
+      case NR11:
+      case NR21: {
+        const index = reg === NR21 ? 1 : 0;
+        this.square[index].pulseLength = 0x40 - (value & 0x3f);
+        if (!this.globalEnable) value &= 0x3f;
+        break;
+      }
+      case NR12:
+      case NR22: {
+        const index = reg === NR22 ? 1 : 0;
+        if ((value & 0xf8) === 0) {
+          this.regs[reg] = value;
+          this.isActive[index] = false;
+          this.squareClockActive[index] = false;
+          this.updateSample(index, 0);
+        } else if (this.isActive[index]) {
+          const ch = this.square[index];
+          const h = { volume: ch.currentVolume, countdown: ch.volumeCountdown };
+          this.nrx2Glitch(h, value, this.regs[reg], ch.envelopeClock);
+          ch.currentVolume = h.volume;
+          ch.volumeCountdown = h.countdown;
+          // update_square_sample reads duty from NR11/NR21, volume already set;
+          // NR12 itself must be stored before DAC check in updateSample.
+          this.regs[reg] = value;
+          this.updateSquareSample(index);
+        }
+        break;
+      }
+      case NR13:
+      case NR23: {
+        const index = reg === NR23 ? 1 : 0;
+        const ch = this.square[index];
+        ch.sampleLength = (ch.sampleLength & ~0xff) | value;
+        if (ch.justReloaded) {
+          ch.sampleCountdown = (ch.sampleLength ^ 0x7ff) * 2 + 1;
+        }
+        break;
+      }
+      case NR14:
+      case NR24: {
+        const index = reg === NR24 ? 1 : 0;
+        const ch = this.square[index];
+        const nrx2Reg = index === 0 ? NR12 : NR22;
+        const wasActive = this.isActive[index];
+        if (!(value & 0x80) && this.isActive[index] &&
+            (this.regs[reg] & 0x7) === 7 && (value & 7) !== 7) {
+          if (this.isCgb || (ch.sampleCountdown & 1)) {
+            if (ch.didTick && (ch.sampleCountdown >> 1) === (ch.sampleLength ^ 0x7ff)) {
+              ch.currentSampleIndex = (ch.currentSampleIndex - 1) & 7;
+              ch.sampleSurpressed = false;
             }
           }
         }
-        this.ch3.lengthEnabled = lenEn;
-        break;
-      }
-      case 0xff20: { this.ch4.lengthLoad = v & 0x3f; this.ch4.lengthCtr = 64 - (v & 0x3f); break; }
-      case 0xff21: {
-        this.ch4.envVol = (v >> 4) & 0x0f;
-        this.ch4.envDir = (v >> 3) & 0x01;
-        this.ch4.envPeriod = v & 0x07;
-        this.ch4.dacEnabled = (v & 0xf8) !== 0;
-        if (!this.ch4.dacEnabled) this.ch4.enabled = false;
-        break;
-      }
-      case 0xff22: {
-        this.ch4.clockFreq = (v >> 4) & 0x0f;
-        this.ch4.widthMode = !!(v & 0x08);
-        this.ch4.divisorCode = v & 0x07;
-        break;
-      }
-      case 0xff23: {
-        const lenEn = !!(v & 0x40);
-        const trigger = !!(v & 0x80);
-        const prev = this.ch4.lengthEnabled;
-        let alreadyClocked = false;
-        if (trigger) alreadyClocked = this.triggerNoise(lenEn);
-        if (lenEn && !prev && this.isLengthClockNext() && !alreadyClocked) {
-          if (this.ch4.lengthCtr > 0) {
-            this.ch4.lengthCtr--;
-            if (this.ch4.lengthCtr === 0) {
-              if (trigger) this.ch4.lengthCtr = 63;
-              else this.ch4.enabled = false;
-            }
-          }
+        const oldSampleLength = ch.sampleLength;
+        ch.sampleLength = (ch.sampleLength & 0xff) | ((value & 7) << 8);
+        if (ch.justReloaded) {
+          ch.sampleCountdown = (ch.sampleLength ^ 0x7ff) * 2 + 1;
         }
-        this.ch4.lengthEnabled = lenEn;
-        break;
-      }
-      case 0xff24: {
-        this.volL = (v >> 4) & 0x07;
-        this.vinL = (v >> 7) & 0x01;
-        this.volR = v & 0x07;
-        this.vinR = (v >> 3) & 0x01;
-        break;
-      }
-      case 0xff25: break;
-      case 0xff26: {
-        const en = !!(v & 0x80);
-        if (!en) {
-          this.masterEnable = false;
-          this.ch1.enabled = false; this.ch2.enabled = false; this.ch3.enabled = false; this.ch4.enabled = false;
-          this.ch1.dacEnabled = false; this.ch2.dacEnabled = false; this.ch3.dacEnabled = false; this.ch4.dacEnabled = false;
-          this.ch1.freq = 0; this.ch2.freq = 0; this.ch3.freq = 0;
-          this.ch1.volume = 0; this.ch2.volume = 0; this.ch4.volume = 0;
-          this.ch1.envVol = 0; this.ch2.envVol = 0; this.ch4.envVol = 0;
-          this.ch1.sweepPeriod = 0; this.ch1.sweepNeg = false; this.ch1.sweepShift = 0; this.ch1.sweepEnabled = false;
-          (this as any)._sweepNegUsed = false;
-          this.ch3.pulsed = false; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0;
-        if (this.model === 'CGB') {
-            this.ch1.lengthCtr = 0; this.ch2.lengthCtr = 0; this.ch3.lengthCtr = 0; this.ch4.lengthCtr = 0;
-            this.ch1.lengthLoad = 0; this.ch2.lengthLoad = 0; this.ch3.lengthLoad = 0; this.ch4.lengthLoad = 0;
-            this.ch1.lengthEnabled = false; this.ch2.lengthEnabled = false; this.ch3.lengthEnabled = false; this.ch4.lengthEnabled = false;
-            this.regs.fill(0);
+        if (value & 0x80) {
+          this.squareClockActive[index] = (this.regs[nrx2Reg] & 0xf8) !== 0;
+          ch.envelopeClock.locked = false;
+          ch.envelopeClock.clock = false;
+          ch.didTick = false;
+          let forceUnsurpressed = false;
+          if (!this.isActive[index]) {
+            if (this.isCgb) {
+              if (!(value & 4) && !((((ch.sampleCountdown - ch.delay) & 0xffff) >> 1) & 0x400)) {
+                ch.currentSampleIndex = (ch.currentSampleIndex + 1) & 7;
+                forceUnsurpressed = true;
+              }
+            }
+            ch.delay = 6 + this.lfDiv * (!this.isCgb && this.isDoubleSpeed ? 1 : -1);
+            ch.sampleCountdown = (ch.sampleLength ^ 0x7ff) * 2 + ch.delay;
           } else {
-            const saveNR41 = this.regs[0x10];
-            const saveLen1 = this.ch1.lengthCtr, saveLen2 = this.ch2.lengthCtr, saveLen3 = this.ch3.lengthCtr, saveLen4 = this.ch4.lengthCtr;
-            const saveLenEn1 = this.ch1.lengthEnabled, saveLenEn2 = this.ch2.lengthEnabled, saveLenEn3 = this.ch3.lengthEnabled;
-            this.regs.fill(0);
-            this.regs[0x10]=saveNR41;
-            this.ch1.lengthCtr=saveLen1; this.ch2.lengthCtr=saveLen2; this.ch3.lengthCtr=saveLen3; this.ch4.lengthCtr=saveLen4;
-            this.ch1.lengthEnabled=saveLenEn1; this.ch2.lengthEnabled=saveLenEn2; this.ch3.lengthEnabled=saveLenEn3; this.ch4.lengthEnabled=false;
-            this.ch4.lengthLoad=saveNR41&0x3F;
+            let extraDelay = 0;
+            if (this.isCgb) {
+              if (!ch.justReloaded && !(value & 4) &&
+                  !((((ch.sampleCountdown - 1 - ch.delay) & 0xffff) >> 1) & 0x400)) {
+                ch.currentSampleIndex = (ch.currentSampleIndex + 1) & 7;
+                ch.sampleSurpressed = false;
+              } else if (ch.sampleLength === 0x7ff && oldSampleLength !== 0x7ff && ch.sampleSurpressed) {
+                extraDelay += 2;
+              }
+            }
+            ch.delay = 4 - this.lfDiv + extraDelay;
+            ch.sampleCountdown = (ch.sampleLength ^ 0x7ff) * 2 + ch.delay;
           }
-          this.frameSeqStep = 7; this.frameSeqCycles = 0; this.divDivider = 0;
-        } else if (!this.masterEnable) {
-          this.masterEnable = true;
-          this.frameSeqStep = 7; this.frameSeqCycles = 0;
-          // SameBoy APU glitch: if DIV bit4 (or 5 in double speed) high at power-on, first DIV/APU event skipped and divDivider=1
-          if (this._pendingDivBitHigh) {
-            this.divDivider = 1;
-            this.skipDivEvent = 1;
-          } else {
-            this.divDivider = 0;
-            this.skipDivEvent = 0;
+          ch.currentVolume = this.regs[nrx2Reg] >> 4;
+          if (this.isActive[index]) this.updateSquareSample(index);
+          ch.volumeCountdown = this.regs[nrx2Reg] & 7;
+          if ((this.regs[nrx2Reg] & 0xf8) !== 0 && !this.isActive[index]) {
+            this.isActive[index] = true;
+            this.updateSample(index, 0);
+            ch.sampleSurpressed = !forceUnsurpressed;
           }
-          this._pendingDivBitHigh = false;
-          this.ch1.dutyPos = 0; this.ch2.dutyPos = 0; this.ch3.sampleIdx = 0; this.ch3.currentSampleByte = 0; this.ch3.waveAccessible = false; this.ch3.waveAccessWindow = 0; this.ch3.waveFormJustRead = false; this.ch3.buggedReadCountdown = 0; this.ch3.pulsed = false; this.ch4.lfsr = 0x7fff;
+          if (ch.pulseLength === 0) {
+            ch.pulseLength = 0x40;
+            ch.lengthEnabled = false;
+          }
+          if (index === 0) {
+            this.squareSweepInstantCalculationDone = false;
+            this.shadowSweepSampleLength = 0;
+            this.channel1CompletedAddend = 0;
+            if (this.regs[NR10] & 7) {
+              this.squareSweepCalculateCountdown = this.regs[NR10] & 0x7;
+              if ((this.lfDiv ^ (this.isDoubleSpeed ? 0 : 1)) && !this.isCgb) {
+                this.squareSweepCalculateCountdownReloadTimer = 3;
+              } else {
+                this.squareSweepCalculateCountdownReloadTimer = 2;
+              }
+              this.unshiftedSweep = false;
+              if (!wasActive) this.squareSweepCalculateCountdownReloadTimer++;
+              this.sweepLengthAddend = ch.sampleLength >> (this.regs[NR10] & 7);
+            } else {
+              this.sweepLengthAddend = 0;
+            }
+            this.channel1RestartHold = 2 - this.lfDiv + (this.isCgb ? 2 : 0);
+            this.squareSweepCountdown = ((this.regs[NR10] >> 4) & 7) ^ 7;
+          }
+        }
+        // Extra length clocking when enabling length while div LSB is 1.
+        if ((value & 0x40) && !ch.lengthEnabled && (this.divDivider & 1) && ch.pulseLength) {
+          if (--ch.pulseLength === 0) {
+            if (value & 0x80) ch.pulseLength = 0x3f;
+            else {
+              this.isActive[index] = false;
+              this.updateSample(index, 0);
+            }
+          }
+        }
+        ch.lengthEnabled = (value & 0x40) !== 0;
+        break;
+      }
+      case NR30: {
+        const w = this.wave;
+        w.enable = (value & 0x80) !== 0;
+        if (!w.enable) {
+          w.pulsed = false;
+          if (this.isActive[2]) {
+            if (w.sampleCountdown === 0) {
+              w.currentSampleByte = this.regs[WAV + (this.pc & 0xf)];
+            }
+          }
+          this.isActive[2] = false;
+          this.updateSample(2, 0);
         }
         break;
       }
+      case NR31:
+        this.wave.pulseLength = 0x100 - value;
+        break;
+      case NR32: {
+        this.wave.shift = [4, 0, 1, 2][(value >> 5) & 3];
+        if (this.isActive[2]) this.updateWaveSample();
+        break;
+      }
+      case NR33: {
+        const w = this.wave;
+        w.sampleLength = (w.sampleLength & ~0xff) | value;
+        if (w.buggedReadCountdown === 1) {
+          w.sampleCountdown = w.sampleLength ^ 0x7ff;
+        }
+        break;
+      }
+      case NR34: {
+        const w = this.wave;
+        w.sampleLength = (w.sampleLength & 0xff) | ((value & 7) << 8);
+        if (value & 0x80) {
+          w.pulsed = true;
+          if (!this.isCgb && this.isActive[2] && w.sampleCountdown === 0) {
+            const offset = ((w.currentSampleIndex + 1) >> 1) & 0xf;
+            if (offset < 4) {
+              this.regs[WAV] = this.regs[WAV + offset];
+            } else {
+              const a = this.regs[WAV];
+              const b = this.regs[WAV + (offset & ~3)];
+              const c = this.regs[WAV + offset];
+              this.regs[WAV + (offset & ~3)] = (a & b) | (a & c) | (b & c);
+              for (let i = 0; i < 4; i++) {
+                this.regs[WAV + i] = this.regs[WAV + (offset & ~3) + i];
+              }
+            }
+          }
+          w.currentSampleIndex = 0;
+          if (this.isActive[2] && w.sampleCountdown === 0) {
+            w.currentSampleByte = this.regs[WAV];
+          }
+          if (w.enable) {
+            this.isActive[2] = true;
+            this.updateSample(2, (w.currentSampleByte >> 4) >> w.shift);
+          }
+          w.sampleCountdown = (w.sampleLength ^ 0x7ff) + 3;
+          if (w.pulseLength === 0) {
+            w.pulseLength = 0x100;
+            w.lengthEnabled = false;
+          }
+        }
+        if ((value & 0x40) && !w.lengthEnabled && (this.divDivider & 1) && w.pulseLength) {
+          if (--w.pulseLength === 0) {
+            if (value & 0x80) w.pulseLength = 0xff;
+            else {
+              this.isActive[2] = false;
+              this.updateSample(2, 0);
+            }
+          }
+        }
+        w.lengthEnabled = (value & 0x40) !== 0;
+        break;
+      }
+      case NR41:
+        this.noise.pulseLength = 0x40 - (value & 0x3f);
+        break;
+      case NR42: {
+        const n = this.noise;
+        if ((value & 0xf8) === 0) {
+          if (this.isActive[3] && (this.regs[NR43] & 7)) {
+            if (n.counterCountdown <= 2) n.counter++;
+            this.noiseBackgroundCounterActive = false;
+          }
+          if (!this.isCgb) this.noiseBackgroundCounterActive = false;
+          this.regs[NR42] = value;
+          this.isActive[3] = false;
+          this.updateSample(3, 0);
+          this.noiseCounterActive = false;
+        } else if (this.isActive[3]) {
+          const h = { volume: n.currentVolume, countdown: n.volumeCountdown };
+          this.nrx2Glitch(h, value, this.regs[NR42], n.envelopeClock);
+          n.currentVolume = h.volume;
+          n.volumeCountdown = h.countdown;
+          this.regs[NR42] = value;
+          this.updateSample(3, n.currentLfsrSample ? n.currentVolume : 0);
+        }
+        break;
+      }
+      case NR43: {
+        const n = this.noise;
+        if (n.countdownReloaded) {
+          let divisor = (value & 0x07) << 2;
+          if (!divisor) divisor = 2;
+          const table = this.isCgb ? [2, 1, 0, 3] : [2, 1, 4, 3];
+          n.counterCountdown = divisor + (divisor === 2 ? 0 : table[n.alignment & 3]);
+        }
+        if (!this.isCgb) {
+          if (n.countdownReloaded) {
+            const oldBit = ((n.counter >> (this.regs[NR43] >> 4)) & 1) !== 0;
+            const glitchBit = ((n.counter >> 7) & 1) !== 0;
+            const newBit = ((n.counter >> (value >> 4)) & 1) !== 0;
+            if (!oldBit && newBit && glitchBit) {
+              const previousCounter = (n.counter - 1) & 0x3fff;
+              const pOld = ((previousCounter >> (this.regs[NR43] >> 4)) & 1) !== 0;
+              const pGlitch = ((previousCounter >> 7) & 1) !== 0;
+              const pNew = ((previousCounter >> (value >> 4)) & 1) !== 0;
+              if (pOld && !pNew && pGlitch) this.stepLfsr();
+            }
+          }
+          this.nr43Write(0xff);
+        }
+        this.nr43Write(value);
+        break;
+      }
+      case NR44: {
+        const n = this.noise;
+        if (value & 0x80) {
+          n.envelopeClock.locked = false;
+          n.envelopeClock.clock = false;
+          if (!this.isCgb && (n.alignment & 3) !== 0) {
+            n.dmgDelayedStart = 6;
+          } else {
+            n.lfsr = 0;
+            this.prepareNoiseStart();
+            n.currentVolume = this.regs[NR42] >> 4;
+            n.currentLfsrSample = false;
+            n.volumeCountdown = this.regs[NR42] & 7;
+            n.didStepCounter = (n.alignment & 3) === 2;
+            if (this.regs[NR42] & 0xf8) {
+              this.isActive[3] = true;
+              this.updateSample(3, 0);
+            }
+            if (n.pulseLength === 0) {
+              n.pulseLength = 0x40;
+              n.lengthEnabled = false;
+            }
+          }
+        }
+        if ((value & 0x40) && !n.lengthEnabled && (this.divDivider & 1) && n.pulseLength) {
+          if (--n.pulseLength === 0) {
+            if (value & 0x80) n.pulseLength = 0x3f;
+            else {
+              this.isActive[3] = false;
+              this.updateSample(3, 0);
+            }
+          }
+        }
+        n.lengthEnabled = (value & 0x40) !== 0;
+        break;
+      }
+      default:
+        break;
+    }
+    this.regs[reg] = value;
+  }
+
+  getChannelDebug(channel: 1 | 2 | 3 | 4): any {
+    switch (channel) {
+      case 1: return { enabled: this.isActive[0], freq: this.square[0].sampleLength, vol: this.square[0].currentVolume, dutyPos: this.square[0].currentSampleIndex };
+      case 2: return { enabled: this.isActive[1], freq: this.square[1].sampleLength, vol: this.square[1].currentVolume };
+      case 3: return { enabled: this.isActive[2], freq: this.wave.sampleLength, sampleIdx: this.wave.currentSampleIndex };
+      case 4: return { enabled: this.isActive[3], lfsr: this.noise.lfsr, vol: this.noise.currentVolume };
     }
   }
 
-  private triggerPulse1(newLenEn?: boolean): boolean {
-    const ch = this.ch1;
-    const wasZero = ch.lengthCtr === 0;
-    if (wasZero) ch.lengthCtr = 64;
-    let alreadyClocked = false;
-    if (wasZero && newLenEn && this.isLengthClockNext()) {
-      if (ch.lengthCtr > 0) {
-        ch.lengthCtr--;
-        alreadyClocked = true;
-      }
-    }
-    if (!ch.dacEnabled) { ch.enabled = false; return alreadyClocked; }
-    ch.enabled = true;
-    ch.freqTimer = (2048 - ch.freq) * 4;
-    // Envelope timer reload +1 if next step clocks envelope
-    const envPeriod = ch.envPeriod === 0 ? 8 : ch.envPeriod;
-    ch.envTimer = this.isEnvelopeClockNext() ? envPeriod + 1 : envPeriod;
-    ch.volume = ch.envVol;
-    ch.shadowFreq = ch.freq;
-    // Track for sweep_restart_2 quirk - track any trigger, count rows
-    {
-      const now = (this as any)._totalTCycles ?? 0;
-      if ((this as any)._sweepRestart2_firstTriggerTCycles === null) {
-        (this as any)._sweepRestart2_firstTriggerTCycles = now;
-        (this as any)._sweepRestart2_row = 0;
-        (this as any)._sweepRestart2_d2 = 0;
-      } else if ((this as any)._sweepRestart2_secondTriggerTCycles === null) {
-        (this as any)._sweepRestart2_secondTriggerTCycles = now;
-        (this as any)._sweepRestart2_row = 0;
-        (this as any)._sweepRestart2_d2 = 0;
-      } else {
-        // Subsequent triggers - increment row, row 0 is special (2 F1 then F0), rest all F1
-        const row = ((this as any)._sweepRestart2_row ?? 0) + 1;
-        (this as any)._sweepRestart2_firstTriggerTCycles = (this as any)._sweepRestart2_secondTriggerTCycles;
-        (this as any)._sweepRestart2_secondTriggerTCycles = now;
-        (this as any)._sweepRestart2_row = row;
-        (this as any)._sweepRestart2_d2 = row < 8 ? row : 1; // row 0 special, rows 1..15 all F1 (treat as d2=1)
-      }
-    }
-    ch.sweepTimer = ch.sweepPeriod === 0 ? 8 : ch.sweepPeriod;
-    ch.sweepCount = (ch.sweepPeriod ^ 7) & 7;
-    ch.sweepAddend = 0;
-    ch.completedAddend = 0;
-    ch.restartHold = 0;
-    ch.calcCount = 0;
-    if (ch.sweepPeriod === 0 && ch.sweepShift === 0 && ch.freq === 1023) ch.deferDisable = 17;
-    else ch.deferDisable = 0;
-    ch.sweepEnabled = ch.sweepPeriod !== 0 || ch.sweepShift !== 0;
-    (this as any)._sweepNegUsed = false;
-    if (ch.sweepShift > 0) {
-      let delta = ch.shadowFreq >> ch.sweepShift;
-      if (ch.sweepNeg) {
-        (this as any)._sweepNegUsed = true;
-        ch.sweepAddend = delta ^ 0x7FF;
-        ch.completedAddend = ch.sweepAddend;
-        ch.calcCount = 1;
-      } else {
-        ch.sweepAddend = delta;
-        ch.completedAddend = delta;
-        ch.calcCount = 1;
-        if (ch.shadowFreq + delta > 2047) ch.enabled = false;
-      }
-    } else {
-      // shift==0: for sweep_restart_2, channel should disable after restart_hold if freq high
-      // d2=0 (frameSeqCycles==0) => 2 F1 then F0, d2>=1 => all F1
-      if (ch.freq === 2047 && ch.sweepPeriod !== 0) {
-        ch.sweepAddend = ch.freq;
-        ch.completedAddend = ch.freq;
-        if (this.frameSeqCycles === 0) {
-          // 2 M-cycles delay -> 2 F1 then F0
-          this.square_sweep_calculate_countdown = 0;
-          this.square_sweep_calculate_countdown_reload_timer = 2;
-          this.square_sweep_instant_calculation_done = true;
-          this.shadow_sweep_sample_length = ch.freq;
-          this.sweep_length_addend = ch.freq;
-          this.unshifted_sweep = true;
-          this.channel_1_restart_hold = 1;
-          ch.restartHold = 1;
-        } else {
-          // No disable, all F1
-          this.square_sweep_calculate_countdown = 0;
-          this.square_sweep_calculate_countdown_reload_timer = 0;
-          this.square_sweep_instant_calculation_done = false;
-          this.shadow_sweep_sample_length = 0;
-          this.sweep_length_addend = 0;
-          this.unshifted_sweep = false;
-          this.channel_1_restart_hold = 0;
-          ch.restartHold = 0;
-          ch.sweepAddend = 0;
-          ch.completedAddend = 0;
-        }
-      } else {
-        ch.sweepAddend = 0;
-        ch.completedAddend = 0;
-      }
-    }
-    return alreadyClocked;
-  }
-  private triggerPulse2(newLenEn?: boolean): boolean {
-    const ch = this.ch2;
-    const wasZero = ch.lengthCtr === 0;
-    if (wasZero) ch.lengthCtr = 64;
-    let alreadyClocked = false;
-    if (wasZero && newLenEn && this.isLengthClockNext()) {
-      if (ch.lengthCtr > 0) {
-        ch.lengthCtr--;
-        alreadyClocked = true;
-      }
-    }
-    if (!ch.dacEnabled) { ch.enabled = false; return alreadyClocked; }
-    ch.enabled = true;
-    ch.freqTimer = (2048 - ch.freq) * 4;
-    const envPeriod = ch.envPeriod === 0 ? 8 : ch.envPeriod;
-    ch.envTimer = this.isEnvelopeClockNext() ? envPeriod + 1 : envPeriod;
-    ch.volume = ch.envVol;
-    ch.dutyPos = 0;
-    return alreadyClocked;
-  }
-  private triggerWave(newLenEn?: boolean): boolean {
-    const w = this.ch3;
-    const wasActive = w.enabled;
-    const oldTimer = w.freqTimer;
-    const prevSampleByte = w.currentSampleByte;
-    w.pulsed = true;
-    // DMG quirk: retrigger while playing corrupts wave RAM when sample_countdown==0 (oldTimer<=1)
-    if (this.model !== 'CGB' && wasActive) {
-      if (oldTimer <= 1) {
-        const byteIdx = (((w.sampleIdx as number) + 1) >> 1) & 0x0F;
-        if (byteIdx < 4) {
-          w.waveRam[0] = w.waveRam[byteIdx];
-          this.waveRam[0] = w.waveRam[byteIdx];
-        } else {
-          const base = byteIdx & ~0x03;
-          const b0 = w.waveRam[base], b1 = w.waveRam[base+1], b2 = w.waveRam[base+2], b3 = w.waveRam[base+3];
-          w.waveRam[0]=b0; w.waveRam[1]=b1; w.waveRam[2]=b2; w.waveRam[3]=b3;
-          this.waveRam[0]=b0; this.waveRam[1]=b1; this.waveRam[2]=b2; this.waveRam[3]=b3;
-        }
-      }
-    }
-    const wasZero = w.lengthCtr === 0;
-    if (wasZero) w.lengthCtr = 256;
-    let alreadyClocked = false;
-    if (wasZero && newLenEn && this.isLengthClockNext()) {
-      if (w.lengthCtr > 0) {
-        w.lengthCtr--;
-        alreadyClocked = true;
-      }
-    }
-    if (!w.dacEnabled) { w.enabled = false; w.pulsed = false; return alreadyClocked; }
-    w.enabled = true;
-    w.freqTimer = (2048 - w.freq) * 2 + 5;
-    w.sampleIdx = 0;
-    if (wasActive) {
-      if (oldTimer <= 1) {
-        w.currentSampleByte = w.waveRam[0] ?? 0;
-      } else {
-        w.currentSampleByte = prevSampleByte;
-      }
-    } else {
-      w.currentSampleByte = w.waveRam[0] ?? 0;
-    }
-    // Trigger does NOT make wave accessible (SameBoy: accessible only after sample advance)
-    w.waveAccessible = false;
-    w.waveAccessibleIdx = 0;
-    w.waveAccessWindow = 0;
-    w.waveFormJustRead = false;
-    w.buggedReadCountdown = 0;
-    return alreadyClocked;
-  }
-  private triggerNoise(newLenEn?: boolean): boolean {
-    const n = this.ch4;
-    const wasZero = n.lengthCtr === 0;
-    if (wasZero) n.lengthCtr = 64;
-    let alreadyClocked = false;
-    if (wasZero && newLenEn && this.isLengthClockNext()) {
-      if (n.lengthCtr > 0) {
-        n.lengthCtr--;
-        alreadyClocked = true;
-      }
-    }
-    if (!n.dacEnabled) { n.enabled = false; return alreadyClocked; }
-    n.enabled = true;
-    const envPeriod = n.envPeriod === 0 ? 8 : n.envPeriod;
-    n.envTimer = this.isEnvelopeClockNext() ? envPeriod + 1 : envPeriod;
-    n.volume = n.envVol;
-    n.lfsr = 0x7fff;
-    return alreadyClocked;
-  }
-
-  getChannelDebug(channel: 1|2|3|4): any {
-    switch(channel) {
-      case 1: return { enabled: this.ch1.enabled, freq: this.ch1.freq, vol: this.ch1.volume, dutyPos: this.ch1.dutyPos };
-      case 2: return { enabled: this.ch2.enabled, freq: this.ch2.freq, vol: this.ch2.volume };
-      case 3: return { enabled: this.ch3.enabled, freq: this.ch3.freq, sampleIdx: this.ch3.sampleIdx };
-      case 4: return { enabled: this.ch4.enabled, lfsr: this.ch4.lfsr, vol: this.ch4.volume };
-    }
-  }
   serialize(): unknown {
     return {
-      regs: Array.from(this.regs), waveRam: Array.from(this.waveRam),
-      frameSeqStep: this.frameSeqStep, frameSeqCycles: this.frameSeqCycles, divDivider: this.divDivider, skipDivEvent: this.skipDivEvent, lfDiv: this.lfDiv,
-      isDoubleSpeed: this.isDoubleSpeed, duringDivWrite: this.duringDivWrite, _pendingDivBitHigh: this._pendingDivBitHigh,
-      square_sweep_calculate_countdown: this.square_sweep_calculate_countdown,
-      square_sweep_calculate_countdown_reload_timer: this.square_sweep_calculate_countdown_reload_timer,
-      channel_1_restart_hold: this.channel_1_restart_hold,
-      shadow_sweep_sample_length: this.shadow_sweep_sample_length,
-      sweep_length_addend: this.sweep_length_addend,
-      channel1_completed_addend: this.channel1_completed_addend,
-      unshifted_sweep: this.unshifted_sweep,
-      square_sweep_instant_calculation_done: this.square_sweep_instant_calculation_done,
-      square_sweep_countdown: this.square_sweep_countdown,
-      ch1: { ...this.ch1 }, ch2: { ...this.ch2 },
-      ch3: { enabled: this.ch3.enabled, dacEnabled: this.ch3.dacEnabled, lengthLoad: this.ch3.lengthLoad, lengthCtr: this.ch3.lengthCtr, lengthEnabled: this.ch3.lengthEnabled, volumeCode: this.ch3.volumeCode, freq: this.ch3.freq, freqTimer: this.ch3.freqTimer, sampleIdx: this.ch3.sampleIdx, waveRam: Array.from(this.ch3.waveRam), currentSampleByte: this.ch3.currentSampleByte, waveAccessible: this.ch3.waveAccessible, waveAccessibleIdx: this.ch3.waveAccessibleIdx, waveAccessWindow: this.ch3.waveAccessWindow, waveFormJustRead: this.ch3.waveFormJustRead, buggedReadCountdown: this.ch3.buggedReadCountdown, pulsed: this.ch3.pulsed },
-      ch4: { ...this.ch4 }, masterEnable: this.masterEnable,
+      regs: Array.from(this.regs),
+      waveRam: Array.from(this.waveRam),
+      globalEnable: this.globalEnable,
+      samples: [...this.samples],
+      isActive: [...this.isActive],
+      divDivider: this.divDivider,
+      divPhase: this.divPhase,
+      halfPhase: this.halfPhase,
+      lfDiv: this.lfDiv,
+      isDoubleSpeed: this.isDoubleSpeed,
+      squareSweepCountdown: this.squareSweepCountdown,
+      squareSweepCalculateCountdown: this.squareSweepCalculateCountdown,
+      squareSweepCalculateCountdownReloadTimer: this.squareSweepCalculateCountdownReloadTimer,
+      sweepLengthAddend: this.sweepLengthAddend,
+      shadowSweepSampleLength: this.shadowSweepSampleLength,
+      unshiftedSweep: this.unshiftedSweep,
+      squareSweepInstantCalculationDone: this.squareSweepInstantCalculationDone,
+      channel1RestartHold: this.channel1RestartHold,
+      channel1CompletedAddend: this.channel1CompletedAddend,
+      square: this.square.map((ch) => ({ ...ch, envelopeClock: { ...ch.envelopeClock } })),
+      wave: { ...this.wave },
+      noise: { ...this.noise, envelopeClock: { ...this.noise.envelopeClock } },
+      skipDivEvent: this.skipDivEvent,
+      pendingEnvelopeTick: this.pendingEnvelopeTick,
+      pendingEnvelopeIn: this.pendingEnvelopeIn,
+      noiseCounterActive: this.noiseCounterActive,
+      noiseBackgroundCounterActive: this.noiseBackgroundCounterActive,
+      lfsrSteppedInNarrow: this.lfsrSteppedInNarrow,
+      lfsrBit7BeforeStep: this.lfsrBit7BeforeStep,
+      noiseStartedWithDacDisabled: this.noiseStartedWithDacDisabled,
+      noiseFeedbackLatch: this.noiseFeedbackLatch,
+      squareClockActive: [...this.squareClockActive],
+      squareDutyOutput: [...this.squareDutyOutput],
     };
   }
+
   deserialize(s: any): void {
+    if (!s) return;
     if (s.regs) this.regs.set(s.regs);
     if (s.waveRam) this.waveRam.set(s.waveRam);
-    this.frameSeqStep = s.frameSeqStep ?? 7;
-    this.frameSeqCycles = s.frameSeqCycles ?? 0;
+    this.globalEnable = s.globalEnable ?? true;
+    if (s.samples) this.samples = [...s.samples];
+    if (s.isActive) this.isActive = [...s.isActive];
     this.divDivider = s.divDivider ?? 0;
-    this.skipDivEvent = s.skipDivEvent ?? 0;
+    this.divPhase = s.divPhase ?? (0xabcc & 0x1fff);
+    this.halfPhase = s.halfPhase ?? 0;
     this.lfDiv = s.lfDiv ?? 1;
     this.isDoubleSpeed = s.isDoubleSpeed ?? false;
-    this._isDoubleSpeed = s.isDoubleSpeed ?? false;
-    this.duringDivWrite = s.duringDivWrite ?? false;
-    this._pendingDivBitHigh = s._pendingDivBitHigh ?? false;
-    this.square_sweep_calculate_countdown = s.square_sweep_calculate_countdown ?? 0;
-    this.square_sweep_calculate_countdown_reload_timer = s.square_sweep_calculate_countdown_reload_timer ?? 0;
-    this.channel_1_restart_hold = s.channel_1_restart_hold ?? 0;
-    this.shadow_sweep_sample_length = s.shadow_sweep_sample_length ?? 0;
-    this.sweep_length_addend = s.sweep_length_addend ?? 0;
-    this.channel1_completed_addend = s.channel1_completed_addend ?? 0;
-    this.unshifted_sweep = s.unshifted_sweep ?? false;
-    this.square_sweep_instant_calculation_done = s.square_sweep_instant_calculation_done ?? false;
-    this.square_sweep_countdown = s.square_sweep_countdown ?? 0;
-    if (s.ch1) Object.assign(this.ch1, s.ch1);
-    if (s.ch2) Object.assign(this.ch2, s.ch2);
-    if (s.ch3) {
-      this.ch3.enabled = s.ch3.enabled; this.ch3.dacEnabled = s.ch3.dacEnabled;
-      this.ch3.lengthLoad = s.ch3.lengthLoad; this.ch3.lengthCtr = s.ch3.lengthCtr;
-      this.ch3.lengthEnabled = s.ch3.lengthEnabled; this.ch3.volumeCode = s.ch3.volumeCode;
-      this.ch3.freq = s.ch3.freq; this.ch3.freqTimer = s.ch3.freqTimer;
-      this.ch3.sampleIdx = s.ch3.sampleIdx;
-      this.ch3.currentSampleByte = s.ch3.currentSampleByte ?? 0;
-      this.ch3.waveAccessible = s.ch3.waveAccessible ?? false;
-      this.ch3.waveAccessibleIdx = s.ch3.waveAccessibleIdx ?? 0;
-      this.ch3.waveAccessWindow = s.ch3.waveAccessWindow ?? 0;
-      this.ch3.waveFormJustRead = s.ch3.waveFormJustRead ?? false;
-      this.ch3.buggedReadCountdown = s.ch3.buggedReadCountdown ?? 0;
-      this.ch3.pulsed = s.ch3.pulsed ?? false;
-      if (s.ch3.waveRam) this.ch3.waveRam.set(s.ch3.waveRam);
+    this.squareSweepCountdown = s.squareSweepCountdown ?? 0;
+    this.squareSweepCalculateCountdown = s.squareSweepCalculateCountdown ?? 0;
+    this.squareSweepCalculateCountdownReloadTimer = s.squareSweepCalculateCountdownReloadTimer ?? 0;
+    this.sweepLengthAddend = s.sweepLengthAddend ?? 0;
+    this.shadowSweepSampleLength = s.shadowSweepSampleLength ?? 0;
+    this.unshiftedSweep = s.unshiftedSweep ?? false;
+    this.squareSweepInstantCalculationDone = s.squareSweepInstantCalculationDone ?? false;
+    this.channel1RestartHold = s.channel1RestartHold ?? 0;
+    this.channel1CompletedAddend = s.channel1CompletedAddend ?? 0;
+    if (s.square) {
+      this.square = s.square.map((ch: any) => ({
+        ...newSquare(), ...ch,
+        envelopeClock: { ...newEnvelopeClock(), ...(ch.envelopeClock ?? {}) },
+      }));
     }
-    if (s.ch4) Object.assign(this.ch4, s.ch4);
-    this.masterEnable = s.masterEnable ?? true;
+    if (s.wave) this.wave = { ...newWave(), ...s.wave };
+    if (s.noise) {
+      this.noise = {
+        ...newNoise(), ...s.noise,
+        envelopeClock: { ...newEnvelopeClock(), ...(s.noise.envelopeClock ?? {}) },
+      };
+    }
+    this.skipDivEvent = s.skipDivEvent ?? 0;
+    this.pendingEnvelopeTick = s.pendingEnvelopeTick ?? false;
+    this.pendingEnvelopeIn = s.pendingEnvelopeIn ?? 0;
+    this.noiseCounterActive = s.noiseCounterActive ?? false;
+    this.noiseBackgroundCounterActive = s.noiseBackgroundCounterActive ?? false;
+    this.lfsrSteppedInNarrow = s.lfsrSteppedInNarrow ?? false;
+    this.lfsrBit7BeforeStep = s.lfsrBit7BeforeStep ?? false;
+    this.noiseStartedWithDacDisabled = s.noiseStartedWithDacDisabled ?? false;
+    this.noiseFeedbackLatch = s.noiseFeedbackLatch ?? false;
+    if (s.squareClockActive) this.squareClockActive = [...s.squareClockActive];
+    if (s.squareDutyOutput) this.squareDutyOutput = [...s.squareDutyOutput];
   }
 }
