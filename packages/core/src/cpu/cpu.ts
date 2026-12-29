@@ -152,21 +152,42 @@ export class CPU {
     this.rawBus = raw;
     const that = this;
     const isIO = (a:number)=> a>=0xFF00 && a<=0xFF7F;
-    // Full DMG conflict map per SameBoy sm83_cpu.c dmg_conflict_map
-    // Missing entries default to READ_OLD (4 T)
+    // IO write conflict maps per SameBoy sm83_cpu.c
+    // (dmg_conflict_map / cgb_conflict_map /
+    // cgb_double_conflict_map). Missing entries default to
+    // READ_OLD. The CGB maps differ from DMG beyond LCDC and
+    // the palettes: SCY/SCX are READ_OLD in CGB single speed
+    // (SCX keeps the DMG timing only in double speed), STAT has
+    // its own CGB intermediate values, LYC/WX are WRITE_CPU in
+    // single speed, and BGP/OBP are plain READ_OLD in double
+    // speed. Pocketwright previously applied the DMG map on
+    // CGB except for LCDC/palette.
     const conflictDMG:any = {
       0x0F: 'WRITE_CPU',      // IF  -> pending+1 / 3
       0x40: 'LCDC_DMG',       // LCDC glitch double write
       0x41: 'STAT_DMG',       // STAT DMG double write
       0x42: 'READ_NEW',       // SCY  -> pending-1 / 5
       0x43: 'SCX_DMG',        // SCX  -> pending-2 / 6
-      0x44: 'READ_OLD',       // LY RO but still READ_OLD timing
-      0x45: 'READ_OLD',       // LYC -> READ_OLD (DMG)
       0x47: 'PALETTE_DMG',    // BGP
       0x48: 'PALETTE_DMG',    // OBP0
       0x49: 'PALETTE_DMG',    // OBP1
-      0x4A: 'READ_OLD',       // WY
-      0x4B: 'WX_DMG',         // WX 6? actually DMG WX has STAT-like flag
+      0x4B: 'WX_DMG',         // WX
+    };
+    const conflictCGB:any = {
+      0x0F: 'WRITE_CPU',      // IF
+      0x40: 'LCDC_CGB',
+      0x41: 'STAT_CGB',
+      0x45: 'WRITE_CPU',      // LYC
+      0x47: 'PALETTE_CGB',    // BGP
+      0x48: 'PALETTE_CGB',    // OBP0
+      0x49: 'PALETTE_CGB',    // OBP1
+      0x4B: 'WRITE_CPU',      // WX
+    };
+    const conflictCGBDouble:any = {
+      0x0F: 'WRITE_CPU',      // IF
+      0x40: 'LCDC_CGB_DOUBLE',
+      0x41: 'STAT_CGB_DOUBLE',
+      0x43: 'SCX_DMG',        // SCX DMG timing in double speed
     };
     this.bus = {
       read8(addr: number): number {
@@ -179,28 +200,17 @@ export class CPU {
       write8(addr: number, v: number): void {
         // assert pending >0 in SameBoy - but opcode fetch ensures it
         const off = addr & 0x7F;
-        // Detect CGB LCDC conflict path — CPU model aware (task: verify CGB LCDC history not using DMG)
-        const isLcdc = (addr === 0xFF40);
         const isCgbModel = (that.model === "CGB" || (that.model as any).includes?.("CGB"));
         let isDouble = false;
-        if (isLcdc && isCgbModel) {
+        if (isCgbModel && isIO(addr)) {
           try {
             const b: any = raw as any;
             if (typeof b.isDoubleSpeed === 'function') isDouble = !!b.isDoubleSpeed();
             else if (b.ppu && typeof b.ppu.cgbDoubleSpeed === 'boolean') isDouble = !!b.ppu.cgbDoubleSpeed;
-            else if ((that as any).ppu && (that as any).ppu.cgbDoubleSpeed) isDouble = true;
           } catch {}
         }
-        let kind = isIO(addr)? (conflictDMG[off]||'READ_OLD') : 'READ_OLD';
-        if (isLcdc && isCgbModel) {
-          kind = isDouble ? 'LCDC_CGB_DOUBLE' : 'LCDC_CGB';
-        }
-        if (isCgbModel && kind==='PALETTE_DMG') {
-          // GB_CONFLICT_PALETTE_CGB: single write, no old|new
-          // intermediate (daid ppu_scanline_bgp GBC has no black
-          // OR columns).
-          kind = 'PALETTE_CGB';
-        }
+        const map = !isCgbModel ? conflictDMG : isDouble ? conflictCGBDouble : conflictCGB;
+        const kind = isIO(addr)? (map[off]||'READ_OLD') : 'READ_OLD';
         if (kind==='READ_NEW') {
           // GB_CONFLICT_READ_NEW : advance pending-1, write, pending=5
           if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
@@ -221,13 +231,29 @@ export class CPU {
           that.tick(1);
           that.pendingCycles = 3;
           raw.write8(addr, v & 0xff);
+        } else if (kind==='STAT_CGB' || kind==='STAT_CGB_DOUBLE') {
+          // SameBoy GB_CONFLICT_STAT_CGB[_DOUBLE]: advance pending,
+          // write an intermediate that keeps one STAT bit from the
+          // old value (LYC enable in single speed, mode-0 enable
+          // in double), advance 1, write the value, pending=3.
+          let old = 0;
+          try { old = raw.read8(addr) &0xff; } catch {}
+          that.tick(that.pendingCycles);
+          const keep = kind==='STAT_CGB' ? 0x40 : 0x08;
+          try { raw.write8(addr, ((old & keep) | (v & ~keep)) &0xff); } catch {}
+          that.tick(1);
+          that.pendingCycles = 3;
+          raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_CGB') {
-          // GB_CONFLICT_PALETTE_CGB (CGB-D+): adv pending-2 half-T,
-          // write value once, pending=6 half-T. In PW T units the
-          // write lands where the DMG new-value write lands.
-          const adv = Math.max(0, that.pendingCycles-1);
+          // GB_CONFLICT_PALETTE_CGB on CGB-D+ (Pocketwright's CGB
+          // model): advance pending-2, write the value once (no
+          // old|new intermediate), pending=6. The pre-D branch
+          // (pending-1/5) landed the write 1T later; daid
+          // ppu_scanline_bgp GBC stripes sat 1px late with it
+          // once the LYC dispatch phase was corrected.
+          const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
-          that.pendingCycles = 5;
+          that.pendingCycles = 6;
           raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_DMG') {
           // GB_CONFLICT_PALETTE_DMG : adv pending-2, read old, write old|new, adv1, write new, pending=5
