@@ -1129,7 +1129,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
         else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !checkWxJustChanged(dotBase)) {
           should_activate = true;
-          if (lcd_x > 0) lcd_x--;
+          // The lcd_x desync belongs to the WX-match late trigger.
+          // When activation was instead delayed by WIN_EN being off
+          // and this is the first dot it is back on, blob captures
+          // show no desync: the window starts at the current lcd_x
+          // (win_en_multiple_wx ly16/44).
+          const winEnPrevDot = getWinEnAt(dotForWin - 1);
+          if (winEnPrevDot && lcd_x > 0) lcd_x--;
         }
       }
       if (should_activate) {
