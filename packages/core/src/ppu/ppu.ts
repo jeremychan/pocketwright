@@ -824,23 +824,21 @@ export class PPU {
               return 0;
             }
           };
-          const physical = physAt(this.cyclesInLine);
-          // STAT mode bits lag the internal mode by 5 dots on DMG in
-          // Pocketwright coordinates (SameBoy display.c: mode bits
-          // change to 2 at dot 4, to 3 at cycles_for_line 84, while
-          // mode_for_interrupt edges at dot 3; Pocketwright dots run
-          // 1 later). Evidence: mooneye intr_2_mode3_timing handler
-          // STAT read at the mode2->3 boundary returns mode 2 in
-          // SameBoy where unlagged bits returned mode 3.
-          let useLag = this.model !== "CGB";
-          if (this.secondLineAfterEnable && physical === 3) useLag = true;
-          else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) useLag = true;
-          if (useLag) {
-            if (this.cyclesInLine < 5) modeBits = 0;
-            else modeBits = physAt(this.cyclesInLine - 5);
-          } else {
-            modeBits = physical;
-          }
+          // STAT mode bits lag the internal mode by 5 dots in
+          // Pocketwright coordinates on DMG and CGB alike
+          // (SameBoy display.c line loop is model-independent
+          // here: mode bits change to 2 at cycles_for_line 4, to
+          // 3 at 84, to 0 after the last pixel, while
+          // mode_for_interrupt edges earlier; Pocketwright dots
+          // run 1 later). Evidence: mooneye intr_2_mode3_timing
+          // handler STAT read at the mode2->3 boundary returns
+          // mode 2 in SameBoy where unlagged bits returned mode
+          // 3; daid speed_switch_timing_stat (CGB double speed)
+          // samples STAT every 10 dots and counts mode2/3/0 =
+          // 8/17/21 on hardware and SameBoy, but 8/17/20 with
+          // unlagged CGB bits at the corrected sample phase.
+          if (this.cyclesInLine < 5) modeBits = 0;
+          else modeBits = physAt(this.cyclesInLine - 5);
         }
         const high = this.stat & 0x78;
         return 0x80 | high | lycFlag | modeBits;
