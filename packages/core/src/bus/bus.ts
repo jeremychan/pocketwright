@@ -302,7 +302,9 @@ export class Bus {
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) return this.apu.read(addr);
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);
-        return this.io[addr - 0xff00] ?? 0xff;
+        // Unused IO registers read back FF (mooneye pop_timing pops
+        // AF from FF03/FF04; F must come out F0, not 00).
+        return 0xff;
       }
     }
   }
