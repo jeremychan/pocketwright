@@ -714,7 +714,13 @@ export class PPU {
             }
           };
           const physical = physAt(this.cyclesInLine);
-          let useLag = false;
+          // STAT mode bits lag the internal mode by 4 dots on DMG
+          // (SameBoy display.c: mode bits change to 2 at dot 4, to 3
+          // at cycles_for_line 84, while mode_for_interrupt edges at
+          // dot 3 / mode-3 end). Evidence: mooneye intr_2_mode3_timing
+          // handler STAT read at the mode2->3 boundary returns mode 2
+          // in SameBoy where unlagged bits returned mode 3.
+          let useLag = this.model !== "CGB";
           if (this.secondLineAfterEnable && physical === 3) useLag = true;
           else if (this.thirdLineAfterEnable && (physical === 2 || physical === 3)) useLag = true;
           if (useLag) {
@@ -1740,16 +1746,23 @@ export class PPU {
       } else if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 2 : 1)) {
-        // DMG: the OAM (mode 2) STAT interrupt edge occurs 1 dot later on
-        // line 0 than on lines 1-143 (SameBoy display.c: mode_for_interrupt
-        // is set to 2 a dot before STAT mode bits change, except on line 0
-        // where both change together). With a 4-dot CPU instruction stream
-        // this pushes LY0 interrupt dispatch one M-cycle later; mealybug
+      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 4 : 3)) {
+        // DMG mode-2 STAT edge (SameBoy display.c): mode_for_interrupt
+        // is set to 2 at the end of the previous line, but the STAT
+        // line is only evaluated after the line-start sleeps (2+1 dots,
+        // LY register updated), so the CPU-visible rising edge lands
+        // at dot 3 of lines 1-143, one dot before the STAT mode bits
+        // change to 2. On line 0 mode_for_interrupt is not preset, so
+        // the edge coincides with the mode bits at dot 4; mealybug
         // m3_* handlers compensate with a 4-dot-shorter LY==0 path.
+        // Trace evidence (m3_scy_change frame 9): SameBoy dispatch
+        // begins at dot 4 of line 1 (SCY write at cycles_for_line 91,
+        // 87T after dispatch), Pocketwright's former dot-1 pulse with
+        // the +4T dispatch leak landed handler writes 3 dots early.
         mode2Pulse = true;
-      } else if (this.ly === 144 && this.cyclesInLine === 1) {
-        // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
+      } else if (this.ly === 144 && this.cyclesInLine === 2) {
+        // DMG: mode2 also triggers at VBlank start (SameBoy sets IF
+        // directly 2 dots into line 144) — for vblank_stat_intr-GS
         mode2Pulse = true;
       } else if (this.ly === 143 && this.cyclesInLine === 452) {
         // CGB extra: mode2 at dot 452 of last visible line? DMG also? Keep for compat
