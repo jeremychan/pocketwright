@@ -131,6 +131,51 @@ function i8(v) { return (v << 24) >> 24; }
 export function renderScanlineTrueDMG2(ly, ctx) {
     const isCgb = ctx.model === "CGB";
     const fb = ctx.fb;
+    // CGB colour output: BG/OBJ palette RAM (8 palettes x 4 colours, 15-bit
+    // BGR) selected by tile-attribute / OAM palette number. Palette writes
+    // recorded during the line are sampled at the pixel's render dot via
+    // their snapshots, mirroring the DMG palette-register sampling. Raw
+    // 5-to-8-bit expansion (v<<3)|(v>>2), no colour correction.
+    const writeCgbPixel = (x, usedSpr, bgPal, sprPal, idx, dot) => {
+        const writes = usedSpr ? ctx.objPaletteWrites : ctx.bgPaletteWrites;
+        let ram = usedSpr ? ctx.objPalette : ctx.bgPalette;
+        if (writes && writes.length > 0) {
+            let found = false;
+            for (let i = writes.length - 1; i >= 0; i--) {
+                const w = writes[i];
+                if (w.ly !== ly)
+                    continue;
+                if (w.dot <= dot) {
+                    ram = w.snap;
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) {
+                const initMap = usedSpr ? ctx.initialObjPalettePerLine : ctx.initialBgPalettePerLine;
+                const init = initMap?.get?.(ly);
+                if (init)
+                    ram = init;
+                else {
+                    const first = writes.find((w) => w.ly === ly);
+                    if (first) {
+                        const recon = new Uint8Array(64);
+                        recon.set(first.snap);
+                        recon[first.idx] = first.prevVal;
+                        ram = recon;
+                    }
+                }
+            }
+        }
+        const p = (((usedSpr ? sprPal & 7 : bgPal & 7) * 4) + (idx & 3)) * 2;
+        const c = (ram?.[p] ?? 0) | ((ram?.[p + 1] ?? 0) << 8);
+        const r5 = c & 31, g5 = (c >> 5) & 31, b5 = (c >> 10) & 31;
+        const off = (ly * FB_W + x) * 4;
+        fb[off] = (r5 << 3) | (r5 >> 2);
+        fb[off + 1] = (g5 << 3) | (g5 >> 2);
+        fb[off + 2] = (b5 << 3) | (b5 >> 2);
+        fb[off + 3] = 0xff;
+    };
     const scxLineStart = ctx.scxLineStart ?? 0;
     const scyLineStart = ctx.scyLineStart ?? 0;
     const wxLineStart = ctx.wxLineStart ?? 0;
@@ -954,7 +999,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             pendingWinDisable = false;
         }
     };
-    const vramRead = (addr) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
+    const vramRead = (addr) => { const idx = addr & 0x3fff; return idx < vram.length ? vram[idx] : 0xff; };
     const updateWxGlitch = (posVal, wxVal) => {
         if (!isCgb || !cgbWxGlitchEnable) {
             cgb_wx_glitch = false;
@@ -1253,28 +1298,33 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     // debug
                     // console.log(`LY80 x${x} effDot ${effDot} bgpEff ${bgpEff.toString(16)} bgPixRaw ${bgPixRaw} finalIdx ${finalIdx} mode3 ${mode3Cycles} outDelay ${outDelay} outputDelay ${outputDelay} outputTicks ${outputTicks} bgpWrites ${JSON.stringify(ctx.bgpWrites?.filter((w:any)=>w.ly===80).slice(0,5))}`);
                 }
-                const finalPal = (finalIdx === bgIdx || sprPix === 0) ? bgpEff : (sprPal === 0 ? getObp0EffAt(effDot) : getObp1EffAt(effDot));
-                const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
-                let shade = 0;
-                switch (bits) {
-                    case 0:
-                        shade = 0xff;
-                        break;
-                    case 1:
-                        shade = 0xaa;
-                        break;
-                    case 2:
-                        shade = 0x55;
-                        break;
-                    case 3:
-                        shade = 0x00;
-                        break;
+                if (isCgb) {
+                    writeCgbPixel(x, usedSpr, it.bgPal, it.sprPal, finalIdx, effDot);
                 }
-                const off = (ly * FB_W + x) * 4;
-                fb[off] = shade;
-                fb[off + 1] = shade;
-                fb[off + 2] = shade;
-                fb[off + 3] = 0xff;
+                else {
+                    const finalPal = (finalIdx === bgIdx || sprPix === 0) ? bgpEff : (sprPal === 0 ? getObp0EffAt(effDot) : getObp1EffAt(effDot));
+                    const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
+                    let shade = 0;
+                    switch (bits) {
+                        case 0:
+                            shade = 0xff;
+                            break;
+                        case 1:
+                            shade = 0xaa;
+                            break;
+                        case 2:
+                            shade = 0x55;
+                            break;
+                        case 3:
+                            shade = 0x00;
+                            break;
+                    }
+                    const off = (ly * FB_W + x) * 4;
+                    fb[off] = shade;
+                    fb[off + 1] = shade;
+                    fb[off + 2] = shade;
+                    fb[off + 3] = 0xff;
+                }
             }
         }
         const lcdcEffForGlitch = getLcdcExact(80 + mode3Cycles);
@@ -1583,7 +1633,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let y_flip = 0;
                 if (isCgb && (current_tile_attributes & 0x40))
                     y_flip = 0x7;
-                last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff;
+                last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x3fff;
                 fetcher_state = 3 /* FS.GET_TILE_DATA_LOW_T2 */;
             }
             else if (fetcher_state === 3 /* FS.GET_TILE_DATA_LOW_T2 */) {
@@ -1636,7 +1686,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let y_flip = 0;
                 if (isCgb && (current_tile_attributes & 0x40))
                     y_flip = 0x7;
-                last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+                last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x3fff;
                 fetcher_state = 5 /* FS.GET_TILE_DATA_HIGH_T2 */;
             }
             else {
@@ -1825,7 +1875,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let y_flip = 0;
                 if (isCgb && (current_tile_attributes & 0x40))
                     y_flip = 0x7;
-                last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff;
+                last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x3fff;
                 fetcher_state = 3 /* FS.GET_TILE_DATA_LOW_T2 */;
                 return true;
             }
@@ -1876,7 +1926,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let y_flip = 0;
                 if (isCgb && (current_tile_attributes & 0x40))
                     y_flip = 0x7;
-                last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+                last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x3fff;
                 fetcher_state = 5 /* FS.GET_TILE_DATA_HIGH_T2 */;
                 return true;
             }
@@ -2157,17 +2207,17 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 return addr;
             };
             const lineAddr = lineAddrFor(tallAt());
-            const low = vramRead(lineAddr & 0x1fff);
+            const low = vramRead(lineAddr & 0x3fff);
             mode3Cycles += 2;
             const lineAddrHigh = lineAddrFor(tallAt());
-            const high = vramRead((lineAddrHigh + 1) & 0x1fff);
+            const high = vramRead((lineAddrHigh + 1) & 0x3fff);
             mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
             const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
             const bgPri = (objFlags & 0x80) !== 0;
             const flipX = (objFlags & 0x20) !== 0;
             const priority = isCgb ? objIdx : 0;
             oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
-            data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x1fff);
+            data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x3fff);
             fetched_objs++;
             fetched_obj_idx.add(objIdx);
             n_visible_objs--;
@@ -2290,7 +2340,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                                 }
                                 const colInTile = lcd_x - s.x;
                                 const col = xFlip ? 7 - colInTile : colInTile;
-                                const base = (tile * 16) & 0x1fff;
+                                const base = ((tile * 16) + (isCgb && (flags & 0x08) ? 0x2000 : 0)) & 0x3fff;
                                 const off = base + line * 2;
                                 const low = vramRead(off);
                                 const high = vramRead(off + 1);
@@ -2299,7 +2349,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                                 if (pix === 0)
                                     continue;
                                 sprPix = pix;
-                                sprPal = (flags & 0x10) ? 1 : 0;
+                                sprPal = isCgb ? (flags & 0x07) : ((flags & 0x10) ? 1 : 0);
                                 sprBgPri = (flags & 0x80) !== 0;
                                 break;
                             }
@@ -2307,7 +2357,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     }
                     if (useOutputDelay) {
                         // Push raw pixels into delay line, keep lcd_x/pos in sync at push time
-                        q.push({ x: lcd_x, bgPix: bgPixRaw & 3, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks, dot });
+                        q.push({ x: lcd_x, bgPix: bgPixRaw & 3, bgPal: bgItemForRender ? bgItemForRender.pal : 0, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks, dot });
                         pos++;
                         lcd_x++;
                     }
@@ -2407,11 +2457,16 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                                     shade = 0x55;
                             }
                         }
-                        const off = (ly * FB_W + lcd_x) * 4;
-                        fb[off] = shade;
-                        fb[off + 1] = shade;
-                        fb[off + 2] = shade;
-                        fb[off + 3] = 0xff;
+                        if (isCgb) {
+                            writeCgbPixel(lcd_x, useSpr, bgItemForRender ? bgItemForRender.pal : 0, sprPal, finalIdx, dot);
+                        }
+                        else {
+                            const off = (ly * FB_W + lcd_x) * 4;
+                            fb[off] = shade;
+                            fb[off + 1] = shade;
+                            fb[off + 2] = shade;
+                            fb[off + 3] = 0xff;
+                        }
                         pos++;
                         lcd_x++;
                     }
@@ -2500,7 +2555,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             let y_flip = 0;
             if (isCgb && (current_tile_attributes & 0x40))
                 y_flip = 0x7;
-            last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x1fff;
+            last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x3fff;
             fetcher_state = 3 /* FS.GET_TILE_DATA_LOW_T2 */;
         }
         else if (fetcher_state === 3 /* FS.GET_TILE_DATA_LOW_T2 */) {
@@ -2552,7 +2607,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             let y_flip = 0;
             if (isCgb && (current_tile_attributes & 0x40))
                 y_flip = 0x7;
-            last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+            last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x3fff;
             fetcher_state = 5 /* FS.GET_TILE_DATA_HIGH_T2 */;
         }
         else if (fetcher_state === 5 /* FS.GET_TILE_DATA_HIGH_T2 */) {
@@ -2696,28 +2751,33 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 const palVal = (finalIdx === bgIdx || sprPix === 0) ? getBgpEffAt(curOutDot) : (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot));
                 // Correct pal selection: if we used sprite, use OBP, else BGP. We need to know if sprite was used.
                 const usedSpr = (sprPix !== 0 && finalIdx === sprPix && getLcdcObjEnEffAt(curOutDot) && !(bgPri && bgIdx !== 0));
-                const finalPal = usedSpr ? (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot)) : getBgpEffAt(curOutDot);
-                const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
-                let shade = 0;
-                switch (bits) {
-                    case 0:
-                        shade = 0xff;
-                        break;
-                    case 1:
-                        shade = 0xaa;
-                        break;
-                    case 2:
-                        shade = 0x55;
-                        break;
-                    case 3:
-                        shade = 0x00;
-                        break;
+                if (isCgb) {
+                    writeCgbPixel(x, usedSpr, it.bgPal, it.sprPal, finalIdx, curOutDot);
                 }
-                const off = (ly * FB_W + x) * 4;
-                fb[off] = shade;
-                fb[off + 1] = shade;
-                fb[off + 2] = shade;
-                fb[off + 3] = 0xff;
+                else {
+                    const finalPal = usedSpr ? (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot)) : getBgpEffAt(curOutDot);
+                    const bits = (finalPal >> ((finalIdx & 3) * 2)) & 3;
+                    let shade = 0;
+                    switch (bits) {
+                        case 0:
+                            shade = 0xff;
+                            break;
+                        case 1:
+                            shade = 0xaa;
+                            break;
+                        case 2:
+                            shade = 0x55;
+                            break;
+                        case 3:
+                            shade = 0x00;
+                            break;
+                    }
+                    const off = (ly * FB_W + x) * 4;
+                    fb[off] = shade;
+                    fb[off + 1] = shade;
+                    fb[off + 2] = shade;
+                    fb[off + 3] = 0xff;
+                }
             }
         }
     }
