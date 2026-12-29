@@ -1,3 +1,41 @@
+# Pocketwright Status — 2026-12-29 mooneye timing 147/261 (was 123/261)
+
+## Current (2026-12-29, trace/mooneye-timing)
+- Measured shootout 123/261 -> 147/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 0/3, blargg 32/51 (35),
+  cpp 1/4, daid 1/9, mealybug 24/24, mooneye 77/97 (50),
+  samesuite 11/68. Net +24.
+- Mooneye acceptance timing sub-families: instruction timing 0/14 ->
+  14/14, OAM DMA 1/6 -> 6/6, boot/HWIO/serial 0/4 -> 4/4,
+  interrupt 1/7 -> 5/7 (ei_sequence, ie_push, halt_ime0,
+  halt_ime1_timing2 flipped), STAT/PPU 0/9 unchanged.
+- Corrections: echo RAM writes mirror WRAM on DMG; OAM DMA
+  bus-conflict model (main/VRAM bus, conflict read = last DMA byte,
+  1M warmup + 160M transfer + tail, restart warmup overlaps old
+  tail, DMG source >=E000 masks bit13); pop16 reads via bus wrapper;
+  internal M-cycle before push16 stack writes (2 for dispatch) and
+  before taken RET cc pop; unused IO registers read FF; SC unused
+  bits read 1; DMG post-boot IO state (P1 select 00, DIV counter
+  $ABCC, IF VBlank pending, APU boot-ding regs/ch1 sounding);
+  timed serial transfer on DIV-aligned master clock with IF;
+  EI delay not retriggered by EI slide; interrupt vector selected
+  after push hi byte (ie_push cancellation); HALT IME=0 wake
+  latency M-cycle.
+- Regressions: blargg instr_timing, dmg_sound/cgb_sound
+  08-len_ctr_during_power (35 -> 32) from post-boot DIV $ABCC
+  exposing dispatch pending-cycle leak / APU frame-sequencer phase.
+  Two evidence-backed fixes attempted and reverted for the
+  Mealybug gate: flushing pending cycles at dispatch end flips
+  intr_timing but breaks m3_scx_low_3_bits (renderer calibrated to
+  +4T dispatch); STAT mode2 pulse at dot452 breaks protected 0/8.
+  Renderer recalibration slice needed before either lands.
+- Gates: focused canonical 14/14, protected 8/8, mealybug dmg_blob
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt.
+- Largest remaining clusters: SameSuite cycle-exact APU (~57),
+  mooneye STAT/PPU timing 9 + intr/di 2 + MBC emulator-only 7 +
+  CGB boot 2, blargg sound/oam (19), MBC3 RTC (ax6 3 + cpp 2).
+
 # Pocketwright Status — 2026-12-29 shootout gap 123/261 (was 106/261)
 
 ## Current (2026-12-29, trace/shootout-gap)
