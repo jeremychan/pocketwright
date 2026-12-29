@@ -765,11 +765,24 @@ export class PPU {
       }
       case 0xff42: return this.scy;
       case 0xff43: return this.scx;
-      case 0xff44:
-        // Line 153: LY register reads 0 from dot 6 on DMG (SameBoy
-        // display.c line 153: LY=153 at dot 2, LY=0 at dot 6).
+      case 0xff44: {
+        // LY register lags the internal line counter at line start
+        // (SameBoy display.c: visible lines set LY at dot 3, vblank
+        // lines at dot 2, line 153 reads 153 from dot 2 and 0 from
+        // dot 6; Pocketwright dots run 1 later). The internal ly
+        // also increments early at dot 452 of lines 2-142, so reads
+        // in dots 452-455 still return the line being drawn.
+        // Evidence: mooneye hblank_ly_scx_timing mode-2 handler
+        // reads LY at dot 0 of the new line and SameBoy returns the
+        // previous line where Pocketwright returned the new one.
         if (!this.isLcdOn()) return 0;
-        return this.ly === 153 && this.cyclesInLine >= 6 ? 0 : this.ly;
+        const cil = this.cyclesInLine;
+        if (this.ly === 153) return cil >= 6 ? 0 : 153;
+        if (this.ly >= 144) return cil < 3 ? this.ly - 1 : this.ly;
+        if (this.ly >= 3 && cil >= 452) return this.ly - 1;
+        if (this.ly >= 1 && cil < 4) return this.ly - 1;
+        return this.ly;
+      }
       case 0xff45: return this.lyc;
       case 0xff46: return this.dma;
       case 0xff47: return this.bgp;
