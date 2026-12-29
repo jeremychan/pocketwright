@@ -81,25 +81,38 @@ export class Bus {
     return this.io[0x4f] ?? 0; // IE
   }
 
-  read8(addr: number): number {
-    // DMG OAM DMA blocks CPU from accessing most memory — only HRAM accessible
+  // OAM DMA bus conflict (SameBoy is_addr_in_dma_use): the CPU and DMA
+  // share buses — DMG has a main bus (ROM/RAM/WRAM) and a VRAM bus;
+  // CGB splits WRAM onto its own RAM bus. While DMA transfers, CPU
+  // accesses to the DMA source's bus conflict and see the byte DMA
+  // most recently read (source-1); accesses to the other bus, IO,
+  // HRAM and IE proceed normally. No conflict during the warmup
+  // M-cycles before the first byte lands (offset 0).
+  // Returns the conflicting source address, or -1 for no conflict.
+  private dmaConflictAddr(addr: number): number {
     const ppuAny = this.ppu as any;
-    if (ppuAny?.dmaActive) {
-      // Allow HRAM (FF80-FFFE) and IE (FFFF) reads, else 0xFF per Pan Docs
-      if (addr >= 0xff80 && addr < 0xffff) return this.hram[addr - 0xff80];
-      if (addr === 0xffff) return this.io[0x4f] ?? 0;
-      if (addr === 0xff0f) return this.io[0x0f] ?? 0; // IF needed for HALT wake
-      if (addr >= 0xff00 && addr < 0xff80) {
-        // IO during DMA — many regs return 0xFF, but some still readable? Pan says blocked.
-        // For mooneye oam_dma reg_read test, reading DMA register itself should return? 
-        // The DMA reg 0xFF46 holds source high byte.
-        if (addr === 0xff46) return this.io[addr - 0xff00] ?? 0xff; // may be readable?
-        if (addr >= 0xff04 && addr <= 0xff07) return this.timer.read(addr); // allow timer for interrupt?
-      }
-      // For DMA source reading via internal engine, we need bypass — callers using read8Raw will bypass.
-      // During DMA, CPU reads from blocked areas return 0xFF.
-      if (addr < 0xff80) return 0xff;
+    if (!ppuAny?.dmaActive || addr >= 0xfe00) return -1;
+    const offset = ppuAny.dmaOffset ?? 0;
+    if (offset === 0) return -1; // warmup: dest 0xFF/0x00 in SameBoy
+    const srcCur = ((ppuAny.dmaSrc ?? 0) + offset) & 0xffff;
+    if (srcCur === addr) return -1;
+    if (srcCur >= 0xe000 && (srcCur & ~0x2000) === addr) return -1;
+    const busOf = (a: number): number =>
+      a >= 0x8000 && a < 0xa000 ? 1 : this.model === "CGB" && a >= 0xc000 ? 2 : 0;
+    let conflict: boolean;
+    if (this.model === "CGB" && addr >= 0xc000) {
+      conflict = busOf(srcCur) !== 1;
+    } else if (this.model === "CGB" && srcCur >= 0xe000) {
+      conflict = busOf(addr) !== 1;
+    } else {
+      conflict = busOf(addr) === busOf(srcCur);
     }
+    return conflict ? (srcCur - 1) & 0xffff : -1;
+  }
+
+  read8(addr: number): number {
+    const conflict = this.dmaConflictAddr(addr);
+    if (conflict >= 0) return this.read8Raw(conflict);
     return this.read8Raw(addr);
   }
 
@@ -108,12 +121,21 @@ export class Bus {
 
   write8(addr: number, v: number): void {
     v &= 0xff;
-    const ppuAny = this.ppu as any;
-    if (ppuAny?.dmaActive) {
-      if (addr >= 0xff80 && addr < 0xffff) { this.hram[addr - 0xff80] = v; return; }
-      if (addr === 0xffff) { this.io[0x4f] = v; return; }
-      // CPU writes to blocked areas are ignored during DMA
-      if (addr < 0xff80) return;
+    // DMA bus conflict on writes (SameBoy GB_write_memory): the write
+    // is redirected to the DMA source address; for RAM sources the
+    // byte in flight in OAM is ANDed with the value on DMG (set on
+    // CGB) and nothing else is written.
+    const conflict = this.dmaConflictAddr(addr);
+    if (conflict >= 0) {
+      if (conflict >= 0xa000) {
+        const ppuAny = this.ppu as any;
+        const idx = (ppuAny.dmaOffset ?? 1) - 1;
+        if (ppuAny.oam && idx >= 0 && idx < 0xa0) {
+          ppuAny.oam[idx] = this.model === "CGB" ? v : ppuAny.oam[idx] & v;
+        }
+        return;
+      }
+      addr = conflict;
     }
     if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
