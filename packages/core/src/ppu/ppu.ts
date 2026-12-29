@@ -1234,8 +1234,8 @@ export class PPU {
         this.ly = (this.ly + 1) % 154;
         this.latchLineStart();
         if (oldLy === 143 && this.ly === 144) {
-          this.vblankIrqPending = true;
           if (this.irqSink) this.irqSink.requestInterrupt(0);
+          else this.vblankIrqPending = true;
         } else if (this.ly === 0 && oldLy === 153) {
           this.winLineCounter = 0xFF;
           this.wyTriggered = false;
@@ -1796,8 +1796,12 @@ export class PPU {
 
   private fireVBlankIrq(): void {
     this.vblankIrqArmed = false;
-    this.vblankIrqPending = true;
+    // With a sink, IF is set immediately; also setting the pending
+    // flag makes GameBoy.runFrame re-request after the step, which
+    // resurrects IF if dispatch already cleared it in that step
+    // (mooneye di_timing dispatched VBlank twice in round 1).
     if (this.irqSink) this.irqSink.requestInterrupt(INT_VBLANK);
+    else this.vblankIrqPending = true;
     this.evaluateStatIrq();
   }
 
@@ -1928,8 +1932,8 @@ export class PPU {
     // that enabling an already-high source does NOT re-trigger.
     // Writing STAT while line high should NOT retrigger until line goes low then high (blocking).
     if (line && !this.prevStatLine) {
-      this.statIrqPending = true;
       if (this.irqSink) this.irqSink.requestInterrupt(INT_STAT);
+      else this.statIrqPending = true;
     }
     this.prevStatLine = line;
   }
