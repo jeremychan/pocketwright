@@ -1008,7 +1008,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
 
   // Delay queue for OUTPUT_DELAY 7
-  type DelayItem = { x: number; bgPix: number; bgPal: number; sprPix: number; sprPal: number; bgPri: boolean; stamp: number; dot: number };
+  type DelayItem = { x: number; bgPix: number; bgPal: number; sprPix: number; sprPal: number; bgPri: boolean; bgAttrPri: boolean; stamp: number; dot: number };
   const q: DelayItem[] = [];
   let qHead = 0;
   let outputTicks = 0; // T-cycles since line start, same as mode3Cycles-stallBase
@@ -1077,8 +1077,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const bgPixRaw = it.bgPix & 3;
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
-        const bgPri = it.bgPri;
         const effDot = it.dot;
+        // SameBoy mixing: bg_priority = BG tile attr priority OR
+        // sprite priority bit; on CGB, LCDC BG_EN=0 clears it
+        // (sprites always on top). cgb-acid2 eyes: front sprites
+        // over priority-attr BG tiles must stay hidden. The raw
+        // LCDC bit is read via getLcdcExact because
+        // getLcdcBgEnEffAt forces BG enabled on CGB.
+        const bgPri = it.bgPri || (isCgb && it.bgAttrPri && (getLcdcExact(effDot) & 0x01) !== 0);
         let bgIdx = bgPixRaw;
         if (!getLcdcBgEnEffAt(effDot, true) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
@@ -1857,7 +1863,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
 
           if (useOutputDelay) {
             // Push raw pixels into delay line, keep lcd_x/pos in sync at push time
-            q.push({ x: lcd_x, bgPix: bgPixRaw & 3, bgPal: bgItemForRender ? bgItemForRender.pal : 0, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks, dot });
+            q.push({ x: lcd_x, bgPix: bgPixRaw & 3, bgPal: bgItemForRender ? bgItemForRender.pal : 0, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, bgAttrPri: bgItemForRender ? bgItemForRender.bgPri : false, stamp: outputTicks, dot });
             pos++; lcd_x++;
           } else {
             // Direct path (no delay) - original mixing at fetcher dot
@@ -1871,8 +1877,14 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
             let finalIdx = bgIdx;
             let useSpr = false;
             if (sprPix !== null && sprPix !== 0) {
-              if (!bgEnEff) { useSpr = true; finalIdx = sprPix; }
-              else if (sprBgPri && bgIdx !== 0) { useSpr = false; finalIdx = bgIdx; }
+              // SameBoy mixing (see delay flush): BG attr priority
+              // OR sprite priority hides the sprite behind nonzero
+              // BG; CGB BG_EN=0 clears both.
+              const bgPriority = isCgb
+                ? ((getLcdcExact(dot) & 0x01) !== 0 && (sprBgPri || (bgItemForRender ? bgItemForRender.bgPri : false)))
+                : sprBgPri;
+              if (!bgEnEff && !isCgb) { useSpr = true; finalIdx = sprPix; }
+              else if (bgPriority && bgIdx !== 0) { useSpr = false; finalIdx = bgIdx; }
               else { useSpr = true; finalIdx = sprPix; }
             }
             const bgpEff = getBgpAtSample(dot, mode3Cycles, getScxAt(dot), lcd_x);
@@ -2119,8 +2131,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         const bgPixRaw = it.bgPix & 3;
         const sprPix = it.sprPix & 3;
         const sprPal = it.sprPal & 1;
-        const bgPri = it.bgPri;
         const curOutDot = it.dot;
+        const bgPri = it.bgPri || (isCgb && it.bgAttrPri && (getLcdcExact(curOutDot) & 0x01) !== 0);
         let bgIdx = bgPixRaw;
         if (!getLcdcBgEnEffAt(curOutDot, true) && !isCgb) bgIdx = 0;
         let finalIdx = bgIdx;
