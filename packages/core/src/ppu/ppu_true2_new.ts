@@ -829,7 +829,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
   };
 
-  const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
+  const vramRead = (addr: number) => { const idx = addr & 0x3fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
     if (!isCgb || !cgbWxGlitchEnable) { cgb_wx_glitch = false; return; }
     if (!(wx_triggered && ((getLcdcExact(80 + mode3Cycles + outDelay) & 0x20) !== 0))) { cgb_wx_glitch = false; return; }
@@ -1324,7 +1324,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         else tileAddr = 0x1000 + (i8(current_tile) * 16);
         if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
         let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-        last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff;
+        last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x3fff;
         fetcher_state = FS.GET_TILE_DATA_LOW_T2;
       } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
         if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
@@ -1357,7 +1357,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         else tileAddr = 0x1000 + (i8(current_tile) * 16);
         if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
         let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-        last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+        last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x3fff;
         fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
       } else {
         return false;
@@ -1485,13 +1485,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T1) {
         updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelLowDotFor(pos, mode3Cycles)) & 0x10) !== 0;
         const ySt = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyLowDotFor())) & 0xff; })();
-        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_LOW_T2; return true;
+        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt & 7) ^ y_flip) * 2)) & 0x3fff; fetcher_state = FS.GET_TILE_DATA_LOW_T2; return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
         if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; } else { fetcher_wait = 0; if (cgb_wx_glitch) { current_tile_data[0] = current_tile_data[1]; fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } else { let use_glitched = false; if (tile_sel_glitch) { const su = { v: true }, cd = { v: false }; const g = dataForTileSelGlitch(su, cd); if (su.v) { current_tile_data[0] = g; use_glitched = true; } if (last_tileset && tile_sel_glitch) data_for_sel_glitch = vramRead(last_tile_data_addr); else if (cd.v) data_for_sel_glitch = vramRead(last_tile_data_addr & ~0x1000); } if (!use_glitched) current_tile_data[0] = vramRead(last_tile_data_addr); fetcher_state = FS.GET_TILE_DATA_HIGH_T1; } } return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T1) {
         updateWxGlitch(pos, wxEff); last_tileset = (wx_triggered && windowTileSelLatchedValid) ? windowTileSelLatched : (getLcdcExact(tileSelHighDotFor(pos, mode3Cycles)) & 0x10) !== 0;
         const ySt2 = ((): number => { if (fetcherYCacheEffective && fetcher_y_cached) return fetcher_y; if (fetcherYCacheEffective) return fetcher_y_temp; return wx_triggered ? window_y : (ly + getScyDirect(scyHighDotFor(), true)) & 0xff; })();
-        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x1fff; fetcher_state = FS.GET_TILE_DATA_HIGH_T2; return true;
+        let tileAddr = 0; if (last_tileset) tileAddr = current_tile * 16; else tileAddr = 0x1000 + (i8(current_tile) * 16); if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000; let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7; last_tile_data_addr = (tileAddr + (((ySt2 & 7) ^ y_flip) * 2) + 1) & 0x3fff; fetcher_state = FS.GET_TILE_DATA_HIGH_T2; return true;
       } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
         if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; return true; }
         fetcher_wait = 0;
@@ -1696,15 +1696,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         return addr;
       };
       const lineAddr = lineAddrFor(tallAt());
-      const low = vramRead(lineAddr & 0x1fff); mode3Cycles += 2;
+      const low = vramRead(lineAddr & 0x3fff); mode3Cycles += 2;
       const lineAddrHigh = lineAddrFor(tallAt());
-      const high = vramRead((lineAddrHigh + 1) & 0x1fff); mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
+      const high = vramRead((lineAddrHigh + 1) & 0x3fff); mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
       const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
       const bgPri = (objFlags & 0x80) !== 0;
       const flipX = (objFlags & 0x20) !== 0;
       const priority = isCgb ? objIdx : 0;
       oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
-      data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x1fff);
+      data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x3fff);
       fetched_objs++;
       fetched_obj_idx.add(objIdx);
       n_visible_objs--;
@@ -1795,7 +1795,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
               if (h === 16) { tile &= 0xfe; if (line >= 8) { tile += 1; line -= 8; } }
               const colInTile = lcd_x - s.x;
               const col = xFlip ? 7 - colInTile : colInTile;
-              const base = (tile * 16) & 0x1fff;
+              const base = ((tile * 16) + (isCgb && (flags & 0x08) ? 0x2000 : 0)) & 0x3fff;
               const off = base + line * 2;
               const low = vramRead(off);
               const high = vramRead(off + 1);
@@ -1936,7 +1936,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else tileAddr = 0x1000 + (i8(current_tile) * 16);
       if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
       let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-      last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x1fff;
+      last_tile_data_addr = (tileAddr + (((yLow & 7) ^ y_flip) * 2)) & 0x3fff;
       fetcher_state = FS.GET_TILE_DATA_LOW_T2;
     } else if (fetcher_state === FS.GET_TILE_DATA_LOW_T2) {
       if (fwLow === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
@@ -1968,7 +1968,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       else tileAddr = 0x1000 + (i8(current_tile) * 16);
       if (isCgb && (current_tile_attributes & 8)) tileAddr += 0x2000;
       let y_flip = 0; if (isCgb && (current_tile_attributes & 0x40)) y_flip = 0x7;
-      last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x1fff;
+      last_tile_data_addr = (tileAddr + (((yHigh & 7) ^ y_flip) * 2) + 1) & 0x3fff;
       fetcher_state = FS.GET_TILE_DATA_HIGH_T2;
     } else if (fetcher_state === FS.GET_TILE_DATA_HIGH_T2) {
       if (fwHigh === 1 && fetcher_wait === 0) { fetcher_wait = 1; }
