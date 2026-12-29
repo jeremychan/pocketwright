@@ -1074,7 +1074,10 @@ export class PPU {
   // warmup with no bus conflict, then one byte per M-cycle for 160
   // M-cycles, then 1 M-cycle tail before the bus is free (162 M total).
   // Restarting mid-transfer: the old transfer keeps running for
-  // 2 M-cycles, then the new transfer starts (with its own warmup).
+  // 2 M-cycles, which double as the new transfer's warmup — the new
+  // transfer still completes 162 M-cycles after the restart write
+  // (SameBoy dest=0xFF on write; mooneye oam_dma/reg_read RET pops
+  // its return address conflict-free 163 M-cycles after restart).
   startDma(src: number, bus?: { read8(a: number): number }): void {
     if (bus) this.dmaReader = (a: number) => bus.read8(a);
     const base = (src & 0xff) << 8;
@@ -1103,7 +1106,7 @@ export class PPU {
           this.dmaSrc = this.dmaPendingSrc;
           this.dmaPendingSrc = -1;
           this.dmaOffset = 0;
-          this.dmaCycles = 0;
+          this.dmaCycles = 8; // 2 M-cycles of old transfer = warmup
           continue;
         }
       }
