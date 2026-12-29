@@ -1,17 +1,17 @@
 {
-  "commit": "f06c331",
-  "date": "2026-12-29T19:30:00.000Z",
+  "commit": "c7ee262",
+  "date": "2026-12-29T22:21:00.000Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice 12 (trace/cpu-pace): CPU pace cluster. Measured shootout 232/261 -> 237/261 (DocBoy 258); ax6 1/3 -> 3/3, blargg 44/51 -> 47/51, others unchanged, no suite dropped. Pace verdict: CPU cycles not inflated (cpu_instrs 09/11 complete frames 548/1053 in both Pocketwright and SameBoy post-boot); runner budget was unfaithful (runtime+2s vs upstream runtime/speed+startup+5, startup default/DocBoy 1) and now defaults to runtime+6s documented. instr_timing #255: timer IF deferred to step boundary hid overflow from an IF read later in the same instruction ($E0 vs SameBoy $E4 after 166,630 identical instructions); timer irqSink sets IF at reload moment, passes frame 41 = SameBoy. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 237/261.",
-  "overall": 0.9080459770114943,
+  "note": "Shootout slice 14 (trace/oam-bug-daid): blargg oam_bug + daid clusters. Measured shootout 243/261 -> 248/261 (DocBoy 258); blargg 47/51 -> 51/51, daid 3/9 -> 4/9, others unchanged, no suite dropped. OAM bug: IDU triggers advance pending M-cycle first (cycle_oam_bug), extra LD(HL+-)/POP triggers removed, PUSH trigger before internal M-cycle, unusable FEA0-FF00 reads trigger read corruption. EI;HALT with pending interrupt backs PC up instead of HALT bug. STOP wakes only on joypad line and blanks/freezes PPU. Speed-switch STOP halts 0x20008 T with 6T toggle delay and 5T PPU/APU freeze (ly/stat diff 4097 -> 218/109, first line 46 vs 44 reads remains). Compat BGP/OBP palette snapshots + PALETTE_CGB (bgp DMG 581 1px phase, GBC 1728). Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 248/261.",
+  "overall": 0.9501915708812261,
   "overall_tests": {
-    "passed": 237,
-    "pct": 90.8,
+    "passed": 248,
+    "pct": 95.0,
     "total": 261,
     "basis": "GBEmulatorShootout DMG+CGB measured"
   },
@@ -36,22 +36,22 @@
     "tsc": "core PASS 2048MB",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "237/261 (was 232/261)"
+    "shootout": "248/261 (was 243/261)"
   },
   "shootout": {
-    "passed": 237,
+    "passed": 248,
     "total": 261,
-    "pct": 90.8,
+    "pct": 95.0,
     "baseline_50aa2ba": 106,
     "per_suite": {
       "acid": "1/5",
       "ashiepaws": "0/3",
       "ax6": "3/3",
-      "blargg": "47/51",
+      "blargg": "51/51",
       "cpp": "3/4",
-      "daid": "3/9",
+      "daid": "4/9",
       "mealybug": "24/24",
-      "mooneye": "90/97",
+      "mooneye": "96/97",
       "samesuite": "66/68"
     },
     "per_suite_baseline": {

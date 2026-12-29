@@ -154,6 +154,9 @@ export class GameBoy {
       // speed (DIV still increments per CPU T-cycle). The CPU ticks
       // this callback once per T-cycle, so halve with a carry rather
       // than rounding up: (1 >> 1) || 1 ran PPU/APU at double rate.
+      // Speed-switch freeze: PPU/APU hold for a few T-cycles while
+      // timers keep running (SameBoy GB_advance_cycles).
+      const frozen = (this.bus as any).consumeSpeedSwitchT?.() ? true : false;
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       (this.ppu as any).cgbDoubleSpeed = isDouble;
       let ppuTick: number;
@@ -165,6 +168,7 @@ export class GameBoy {
         ppuTick = c;
         this.doubleSpeedCarry = 0;
       }
+      if (frozen) ppuTick = 0;
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;
       const aggFast = ppuAny.aggregateFast;
@@ -173,7 +177,7 @@ export class GameBoy {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
         this.ppu.tick(ppuTick);
         // Timer always needed
-        this.timer.tick(isDouble ? c : ppuTick);
+        this.timer.tick(c); // DIV counts CPU T-cycles, incl. speed-switch freeze
         this.serial.tick(this.timer.div);
         // APU handling: cpu_instrs agg -> skip APU for max speed, else always tick APU (frame sequencer must tick even with no channel, for len ctr + dmg_sound singles correctness when fastMode used in custom runners)
         if (this.isCpuInstrsAgg) {
@@ -189,7 +193,7 @@ export class GameBoy {
       if (b.pollHdmaOnHBlank) {
         b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
       }
-      this.timer.tick(isDouble ? c : ppuTick);
+      this.timer.tick(c); // DIV counts CPU T-cycles, incl. speed-switch freeze
       this.serial.tick(this.timer.div);
       this.queueApuTick(ppuTick, isDouble);
       if (isDouble) {

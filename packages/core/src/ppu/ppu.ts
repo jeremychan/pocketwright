@@ -128,6 +128,7 @@ export class PPU {
   // STOP instruction handling (daid/stop_instr)
   private stopMode = false;
   private stopBlanked = false;
+  private stopLcdcWasOn = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
   private vblankIrqPending = false;
@@ -185,6 +186,13 @@ export class PPU {
   // STOP instruction — DMG blanks to white, CGB blanks to black unless executed in mode3 (keeps displaying)
   enterStop(isCgb: boolean, inMode3: boolean): void {
     if (this.stopMode) return;
+    this.stopLcdcWasOn = this.isLcdOn();
+    if (!this.stopLcdcWasOn) {
+      // LCD already off: nothing to blank, PPU stays frozen.
+      this.stopMode = true;
+      this.stopBlanked = false;
+      return;
+    }
     if (isCgb) {
       if (inMode3) {
         this.stopMode = true;
@@ -196,6 +204,7 @@ export class PPU {
       this.stopMode = true;
       this.stopBlanked = true;
       this.lcdc &= ~LCDC_ENABLE;
+      this.regs[0] = this.lcdc;
       this.mode = 0;
       this.stat &= ~STAT_MODE_MASK;
       return;
@@ -204,8 +213,34 @@ export class PPU {
     this.stopMode = true;
     this.stopBlanked = true;
     this.lcdc &= ~LCDC_ENABLE;
+    this.regs[0] = this.lcdc;
     this.mode = 0;
     this.stat &= ~STAT_MODE_MASK;
+  }
+
+  // Joypad line low leaves stop mode: PPU resumes. If entry blanked
+  // the display, LCDC enable is restored and the frame restarts
+  // like an LCD off->on transition (daid does not test exit; this
+  // keeps games that STOP for input rendering afterwards).
+  exitStop(): void {
+    if (!this.stopMode) return;
+    this.stopMode = false;
+    if (this.stopBlanked && this.stopLcdcWasOn) {
+      this.lcdc |= LCDC_ENABLE;
+      this.regs[0] = this.lcdc;
+      this.ly = 0;
+      this.cyclesInLine = 4;
+      this.mode = 0 as PpuMode;
+      this.statMode = 0;
+      this.modeForIrq = -1;
+      this.firstLineAfterEnable = true;
+      this.secondLineAfterEnable = false;
+      this.thirdLineAfterEnable = false;
+      this.clearMidScanlineHistory();
+      this.latchLineStart();
+    }
+    this.stopBlanked = false;
+    this.stopLcdcWasOn = false;
   }
 
   reset(): void {
@@ -325,6 +360,28 @@ export class PPU {
     fill(this.objPalette, 0, this.obp0);
     fill(this.objPalette, 1, this.obp1);
     for (let pal = 2; pal < 8; pal++) fill(this.objPalette, pal, this.obp0);
+  }
+
+  // DMG-compat BGP/OBP writes materialise into palette RAM; record
+  // a snapshot per write (like BCPD/OCPD) so the CGB colour path
+  // samples mid-scanline palette changes at the right dot instead
+  // of using whatever BGP was last synced before render.
+  private recordCompatPaletteWrites(prevBg: Uint8Array, prevObj: Uint8Array): void {
+    if (!this.isLcdOn() || this.ly >= 144) return;
+    const record = (
+      ram: Uint8Array,
+      writes: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[],
+      initial: Map<number, Uint8Array>,
+      prevSnap: Uint8Array,
+    ) => {
+      if (!initial.has(this.ly)) initial.set(this.ly, prevSnap);
+      const snap = new Uint8Array(64);
+      snap.set(ram);
+      writes.push({ dot: this.cyclesInLine, ly: this.ly, idx: 0, val: snap[0], snap, prevVal: prevSnap[0] });
+      if (writes.length > 32) writes.shift();
+    };
+    record(this.bgPalette, this.bgPaletteWrites, this.initialBgPalettePerLine, prevBg);
+    record(this.objPalette, this.objPaletteWrites, this.initialObjPalettePerLine, prevObj);
   }
 
   private clearMidScanlineHistory(): void {
@@ -487,6 +544,21 @@ export class PPU {
     }
     if (this.dmaActive && !(this.dmaCycles >= 4 && this.dmaCycles < 8)) return 0xff;
     return this.oam[addr] ?? 0xff;
+  }
+
+  // CPU read of the unusable area FEA0-FF00: SameBoy
+  // read_high_memory triggers read corruption for the whole
+  // FE00-FF00 range while OAM write is blocked (blargg
+  // 8-instr_effect POP/LD A,(HL+) use $FEF0), same gating as
+  // readOam. Return value stays $FF.
+  readUnusableOam(): number {
+    if (this.model !== "CGB" && this.isOamBlocked() && this.ly < 144 && this.isLcdOn() && this.cyclesInLine < 80) {
+      if ((this.secondLineAfterEnable && this.cyclesInLine >= 4) ||
+          (!this.firstLineAfterEnable && !this.secondLineAfterEnable)) {
+        this.triggerOamBugRead();
+      }
+    }
+    return 0xff;
   }
 
   // --- OAM corruption helpers (SameBoy) ---
@@ -1028,7 +1100,12 @@ export class PPU {
       }
       case 0xff47: {
         this.bgp = v; this.regs[7] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.bgpWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.bgpWrites.length > 32) this.bgpWrites.shift();
@@ -1037,7 +1114,12 @@ export class PPU {
       }
       case 0xff48: {
         this.obp0 = v; this.regs[8] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.obp0Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp0Writes.length > 32) this.obp0Writes.shift();
@@ -1046,7 +1128,12 @@ export class PPU {
       }
       case 0xff49: {
         this.obp1 = v; this.regs[9] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.obp1Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp1Writes.length > 32) this.obp1Writes.shift();
