@@ -1,3 +1,43 @@
+# Pocketwright Status — 2026-12-29 blargg oam_bug + daid 248/261 (was 243/261)
+
+## Current (2026-12-29, trace/oam-bug-daid)
+- Measured shootout 243/261 -> 248/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 3/3, blargg 51/51 (47),
+  cpp 3/4, daid 4/9 (3), mealybug 24/24, mooneye 96/97,
+  samesuite 66/68. Net +5, no suite dropped. All four blargg
+  oam_bug targets and daid stop_instr DMG flip; daid
+  ppu_scanline_bgp x2 and speed_switch_timing ly/stat remain,
+  much closer (below).
+- Corrections (evidence: test screens/tilemaps vs SameBoy model,
+  first divergent event per test): (1) OAM bug IDU triggers
+  (INC/DEC rr, JR, JR cc taken, LD SP,HL) advance the pending
+  M-cycle first (SameBoy cycle_oam_bug); extra triggers removed
+  from LD (HL+-),A / LD A,(HL+-) / POP, PUSH trigger moved before
+  its internal M-cycle. (2) Reads of the unusable FEA0-FF00 area
+  trigger OAM read corruption like FE00-FE9F reads. (3) EI;HALT
+  with a pending interrupt backs PC up to the HALT (IME already
+  applied) instead of setting the HALT bug, which had sent daid
+  ppu_scanline_bgp's handler into VRAM. (4) STOP wakes only on a
+  low joypad line (never IE&IF) and plain STOP freezes/blanks
+  the PPU (DMG white, CGB black unless mode 3) with exit
+  restoring LCDC. (5) Speed-switch STOP halts 0x20008 T-cycles,
+  single->double toggles after 6 T, PPU/APU freeze 5 T while
+  timers run. (6) DMG-compat BGP/OBP writes record palette-RAM
+  snapshots for dot-accurate CGB sampling; CGB palette writes
+  use PALETTE_CGB (no old|new OR intermediate).
+- Remaining daid: ppu_scanline_bgp DMG bestDiff 581 (stripes and
+  OR column 1px early vs the closest of 3 hardware variants),
+  GBC 1728 (transitions 3px early); speed_switch_timing_ly 218 /
+  stat 109 (first full line after wake measures 46 reads vs
+  hardware 44, mode3 18 vs 16; SameBoy reproduces the hardware
+  values, so a PPU phase/alignment difference remains).
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt, full shootout measured 248/261.
+- Ranked remains (13 fails + 3 INFO): mooneye hblank_ly_scx 1;
+  daid 4 (scanline_bgp x2, speed_switch ly/stat); acid CGB 2
+  (90/116px); ashiepaws 3; cpp SGB 1; samesuite SGB 2.
+
 # Pocketwright Status — 2026-12-29 Mooneye STAT/PPU 243/261 (was 237/261)
 
 ## Current (2026-12-29, trace/mooneye-stat)
