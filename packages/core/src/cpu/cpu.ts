@@ -420,7 +420,14 @@ export class CPU {
     this.bus.write8(addr, v&0xff);
   }
 
-  private push16(v: number): void {
+  private push16(v: number, internalCycles = 1): void {
+    // Internal M-cycle(s) before the stack writes: PUSH/RST/CALL have
+    // one (fetch, internal, write hi, write lo); interrupt dispatch
+    // has two. Without it the writes land an M-cycle early against
+    // DMA/PPU state (mooneye push_timing writes hi to OAM in the
+    // M-cycle DMA ends).
+    this.flushPending();
+    if (internalCycles > 0) this.tick(4 * internalCycles);
     // PUSH: single IDU trigger per SameBoy (SP original) — dual trigger caused extra corruption for 8-instr_effect
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
     if(this.sp>=0xFE00 && this.sp<0xFF00){
@@ -432,17 +439,16 @@ export class CPU {
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, (v>>8)&0xff);
     this.sp = (this.sp-1)&0xffff; this.bus.write8(this.sp, v&0xff);
   }
-  private pop16(): number {
+  private pop16(internalCycles = 0): number {
+    // Taken RET cc has an internal M-cycle before the pop reads
+    // (fetch, internal, pop lo, pop hi, internal).
+    if (internalCycles > 0) { this.flushPending(); this.tick(4 * internalCycles); }
     // POP: 2 reads, each may trigger read corruption when SP in FE00-FF00 during mode2
     const ppu = (this.rawBus as any)?.ppu ?? (this.bus as any)?.ppu;
-    const raw: any = this.rawBus as any;
-    const readRaw = (addr: number) => {
-      try {
-        if (typeof raw.read8Raw === 'function') return raw.read8Raw(addr) & 0xff;
-        if (typeof raw.read8NoDmaCheck === 'function') return raw.read8NoDmaCheck(addr) & 0xff;
-        return raw.read8(addr) & 0xff;
-      } catch { return 0xff; }
-    };
+    // Reads go through the bus wrapper so each pop read ticks the
+    // previous M-cycle first (DMA/PPU state must advance between the
+    // lo and hi reads; mooneye ret_timing pops the hi byte from OAM
+    // in the M-cycle DMA ends).
     const triggerRead = (addr: number) => {
       if (addr < 0xFE00 || addr >= 0xFF00) return;
       try {
@@ -452,11 +458,11 @@ export class CPU {
     };
     const sp0 = this.sp;
     triggerRead(sp0);
-    const lo = (sp0 >= 0xFE00 && sp0 < 0xFEA0) ? readRaw(sp0) : (this.bus.read8(sp0) & 0xff);
+    const lo = this.bus.read8(sp0) & 0xff;
     this.sp = (this.sp + 1) & 0xffff;
     const sp1 = this.sp;
     triggerRead(sp1);
-    const hi = (sp1 >= 0xFE00 && sp1 < 0xFEA0) ? readRaw(sp1) : (this.bus.read8(sp1) & 0xff);
+    const hi = this.bus.read8(sp1) & 0xff;
     this.sp = (this.sp + 1) & 0xffff;
     return (hi << 8) | lo;
   }
@@ -517,6 +523,34 @@ export class CPU {
     return res;
   }
 
+  // Interrupt dispatch: 2 internal M-cycles, push PC hi, select
+  // vector from IE/IF, push PC lo, jump. With SP=0000 the pushed
+  // hi byte overwrites IE before selection, which can cancel the
+  // interrupt (PC=0000, IF kept) or select a different one; with
+  // SP=0001 the lo byte overwrites IE after selection
+  // (mooneye interrupts/ie_push).
+  private dispatchInterrupt(): void {
+    this.ime=false;
+    this.flushPending();
+    this.tick(8);
+    this.sp = (this.sp-1)&0xffff;
+    this.bus.write8(this.sp, (this.pc>>8)&0xff);
+    const ie = this.rawBus.read8(0xffff)&0xff;
+    const iff = this.rawBus.read8(0xff0f)&0xff;
+    const pending = (ie & iff) &0x1f;
+    let bit=0;
+    for (;bit<5;bit++) if (pending & (1<<bit)) break;
+    this.sp = (this.sp-1)&0xffff;
+    this.bus.write8(this.sp, this.pc&0xff);
+    if (bit>=5) {
+      this.pc = 0x0000;
+    } else {
+      const newIF = (iff & (~(1<<bit))) &0xff;
+      this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
+      this.pc = INT_VECTORS[bit] &0xffff;
+    }
+  }
+
   // Interrupt handling returns T-cycles if interrupt serviced, else null.
   private serviceInterrupt(): number | null {
     if (!this.ime) return null;
@@ -525,21 +559,9 @@ export class CPU {
     const iff = this.rawBus.read8(0xff0f)&0xff;
     const pending = (ie & iff) &0x1f;
     if (pending===0) return null;
-    // priority: lowest bit highest
-    let bit=0;
-    for (;bit<5;bit++) if (pending & (1<<bit)) break;
-    if (bit>=5) return null;
-    // service
-    // Clear IME, push PC, clear IF bit, jump
-    this.ime=false;
     this.halted=false;
     this.stopped=false;
-    // Push PC — 2 M-cycles already counted in 5-cycle total
-    this.push16(this.pc);
-    // Clear IF bit - use rawBus to avoid extra pending tick during interrupt service (matches SameBoy flush semantics)
-    const newIF = (iff & (~(1<<bit))) &0xff;
-    this.rawBus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
-    this.pc = INT_VECTORS[bit] &0xffff;
+    this.dispatchInterrupt();
     // 20 T-cycles (5 M)
     return 20;
   }
@@ -566,14 +588,8 @@ export class CPU {
         this.stopped=false;
         if (this.ime) {
           // Service interrupt using the pending we just computed – avoid re-reading IE/IF to keep cycle count 20
-          let bit=0;
-          for (;bit<5;bit++) if (pending & (1<<bit)) break;
-          if (bit<5) {
-            this.ime=false;
-            this.push16(this.pc);
-            const newIF = (iff & (~(1<<bit))) &0xff;
-            this.bus.write8(0xff0f, (newIF | (iff & 0xe0)) &0xff);
-            this.pc = INT_VECTORS[bit] &0xffff;
+          if (pending!==0) {
+            this.dispatchInterrupt();
             const svc = 20;
             const remaining = svc - this.cyclesTickedInStep;
             if (remaining>0) this.tick(remaining);
@@ -581,8 +597,11 @@ export class CPU {
             return svc;
           }
         }
-        // IME=0 wake just continues, no servicing
-        // fall through to fetch next instruction (will take normal cycles)
+        // IME=0 wake: one M-cycle wake latency before the next
+        // fetch (mooneye halt_ime0_nointr_timing executes the
+        // post-HALT NOP one M-cycle after IF sets).
+        this.tick(4);
+        return 4;
       } else {
         // remain halted, consume 4 T (1 M) and let timer/ppu advance
         // HALT poll is internal, not 2 bus reads
@@ -952,7 +971,7 @@ export class CPU {
       case 0xbf: this.cp8(this.a,this.a); cycles=4; break;
       // 0xC_
       case 0xc0: { // RET NZ
-        if (!this.getZ()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break;
+        if (!this.getZ()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break;
       }
       case 0xc1: { this.setBC(this.pop16()); cycles=12; break; }
       case 0xc2: { const a16=this.fetch16(); if (!this.getZ()) { this.pc=a16; cycles=16; } else cycles=12; break; }
@@ -961,7 +980,7 @@ export class CPU {
       case 0xc5: { this.push16(this.getBC()); cycles=16; break; }
       case 0xc6: { const v=this.fetch8(); this.a=this.add8(this.a,v); cycles=8; break; }
       case 0xc7: { this.push16(this.pc); this.pc=0x0000; cycles=16; break; }
-      case 0xc8: { if (this.getZ()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xc8: { if (this.getZ()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xc9: { this.pc=this.pop16(); cycles=16; break; }
       case 0xca: { const a16=this.fetch16(); if (this.getZ()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xcb: { // CB prefix — decode second byte
@@ -973,14 +992,14 @@ export class CPU {
       case 0xcd: { const a16=this.fetch16(); this.push16(this.pc); this.pc=a16; cycles=24; break; }
       case 0xce: { const v=this.fetch8(); this.a=this.adc8(this.a,v); cycles=8; break; }
       case 0xcf: { this.push16(this.pc); this.pc=0x0008; cycles=16; break; }
-      case 0xd0: { if (!this.getC()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xd0: { if (!this.getC()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xd1: { this.setDE(this.pop16()); cycles=12; break; }
       case 0xd2: { const a16=this.fetch16(); if (!this.getC()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xd4: { const a16=this.fetch16(); if (!this.getC()) { this.push16(this.pc); this.pc=a16; cycles=24; } else cycles=12; break; }
       case 0xd5: { this.push16(this.getDE()); cycles=16; break; }
       case 0xd6: { const v=this.fetch8(); this.a=this.sub8(this.a,v); cycles=8; break; }
       case 0xd7: { this.push16(this.pc); this.pc=0x0010; cycles=16; break; }
-      case 0xd8: { if (this.getC()) { this.pc=this.pop16(); cycles=20; } else cycles=8; break; }
+      case 0xd8: { if (this.getC()) { this.pc=this.pop16(1); cycles=20; } else cycles=8; break; }
       case 0xd9: { this.pc=this.pop16(); this.ime=true; this.eiDelay=0; cycles=16; break; } // RETI
       case 0xda: { const a16=this.fetch16(); if (this.getC()) { this.pc=a16; cycles=16; } else cycles=12; break; }
       case 0xdc: { const a16=this.fetch16(); if (this.getC()) { this.push16(this.pc); this.pc=a16; cycles=24; } else cycles=12; break; }
@@ -1027,7 +1046,7 @@ export class CPU {
       }
       case 0xf9: { this.sp=this.getHL(); cycles=8; break; }
       case 0xfa: { const a16=this.fetch16(); this.a=this.bus.read8(a16)&0xff; cycles=16; break; }
-      case 0xfb: { this.eiDelay=2; cycles=4; break; } // EI
+      case 0xfb: { if (!this.ime && this.eiDelay===0) this.eiDelay=2; cycles=4; break; } // EI (delay not retriggered by EI slide)
       case 0xfe: { const v=this.fetch8(); this.cp8(this.a,v); cycles=8; break; }
       case 0xff: { this.push16(this.pc); this.pc=0x0038; cycles=16; break; }
       default: {

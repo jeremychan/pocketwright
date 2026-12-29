@@ -1,5 +1,5 @@
 export class Timer {
-  div = 0x0008;
+  div = 0xabcc; // DMG post-boot DIV counter
   tima = 0;
   tma = 0;
   tac = 0;
@@ -15,7 +15,7 @@ export class Timer {
   }
 
   reset(): void {
-    this.div = 0x0008;
+    this.div = 0xabcc; // DMG post-boot DIV counter
     this.tima = 0; this.tma = 0; this.tac = 0;
     this.prevAndResult = 0;
     this.reloadState = 0; this.reloadCounter = 0;

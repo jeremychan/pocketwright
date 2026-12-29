@@ -1,17 +1,17 @@
 {
-  "commit": "36b475d",
-  "date": "2026-12-29T18:30:00.000Z",
+  "commit": "3e2e267",
+  "date": "2026-12-29T19:30:00.000Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice: durable GBEmulatorShootout-equivalent runner (tools/shootout-run.ts, manifest tools/shootout/tests.json) measured 106/261 at 50aa2ba -> 123/261 after CGB palette-RAM colour output, renderer VRAM bank bit (attributes were read from tile map), and PCM12/PCM34 registers. Per-suite after: acid 1/5 (2 INFO), ashiepaws 0/3, ax6 0/3, blargg 35/51, cpp 1/4, daid 1/9 (1 INFO), mealybug 24/24, mooneye 50/97, samesuite 11/68. Denominator DMG+CGB=261 (3 SGB excluded, as DocBoy 258/261). Scoring: first frame matching reference PNG under grayscale tol 50, up to runtime+2s emulated (upstream polls 0.1s wall to runtime+startup+5s). Focused canonical 14/14, protected 8/8, mealybug dmg_blob 24/24 unchanged. Old 150/167 aggregate superseded by measured shootout score; not comparable.",
-  "overall": 0.471,
+  "note": "Shootout slice 8 (trace/mooneye-timing): Mooneye acceptance timing cluster. Measured shootout 123/261 -> 147/261; mooneye 50/97 -> 77/97, blargg 35/51 -> 32/51 (instr_timing + dmg/cgb_sound 08-len_ctr_during_power regressed by post-boot DIV counter $ABCC exposing interrupt-dispatch pending-cycle leak / APU FS phase; net +24). Corrections: echo RAM writes mirror WRAM; OAM DMA bus-conflict + progressive timing, restart warmup overlap, DMG source>=E000 bit13 mask; pop16 via bus wrapper; internal M-cycle before push16 and taken RET cc; unused IO reads FF; SC unused bits; DMG post-boot IO state (P1=$CF, DIV=$ABCC, IF=$E1, APU ding regs); timed serial on DIV-aligned master clock; EI delay not retriggered; interrupt vector selected after push hi byte; HALT IME=0 wake latency. Mooneye acceptance remains: STAT/PPU 9, intr_timing, di_timing. Focused 14/14, protected 8/8, mealybug 24/24 unchanged. Previous note: Shootout slice: durable GBEmulatorShootout-equivalent runner (tools/shootout-run.ts, manifest tools/shootout/tests.json) measured 106/261 at 50aa2ba -> 123/261 after CGB palette-RAM colour output, renderer VRAM bank bit (attributes were read from tile map), and PCM12/PCM34 registers. Per-suite after: acid 1/5 (2 INFO), ashiepaws 0/3, ax6 0/3, blargg 35/51, cpp 1/4, daid 1/9 (1 INFO), mealybug 24/24, mooneye 50/97, samesuite 11/68. Denominator DMG+CGB=261 (3 SGB excluded, as DocBoy 258/261). Scoring: first frame matching reference PNG under grayscale tol 50, up to runtime+2s emulated (upstream polls 0.1s wall to runtime+startup+5s). Focused canonical 14/14, protected 8/8, mealybug dmg_blob 24/24 unchanged. Old 150/167 aggregate superseded by measured shootout score; not comparable.",
+  "overall": 0.563,
   "overall_tests": {
-    "passed": 123,
-    "pct": 47.1,
+    "passed": 147,
+    "pct": 56.3,
     "total": 261,
     "basis": "GBEmulatorShootout DMG+CGB measured"
   },
@@ -36,22 +36,22 @@
     "tsc": "core PASS 2048MB (root tsc pre-existing error in untouched tools/ppu_accuracy.ts)",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "123/261 (was 106/261 at 50aa2ba)"
+    "shootout": "147/261 (was 123/261 at d2d7db8)"
   },
   "shootout": {
-    "passed": 123,
+    "passed": 147,
     "total": 261,
-    "pct": 47.1,
+    "pct": 56.3,
     "baseline_50aa2ba": 106,
     "per_suite": {
       "acid": "1/5",
       "ashiepaws": "0/3",
       "ax6": "0/3",
-      "blargg": "35/51",
+      "blargg": "32/51",
       "cpp": "1/4",
       "daid": "1/9",
       "mealybug": "24/24",
-      "mooneye": "50/97",
+      "mooneye": "77/97",
       "samesuite": "11/68"
     },
     "per_suite_baseline": {

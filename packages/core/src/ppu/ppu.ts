@@ -133,8 +133,11 @@ export class PPU {
   // DMA state
   private dmaActive = false;
   private dmaSrc = 0;
-  private dmaOffset = 0;
-  private dmaCycles = 0; // T-cycles remaining
+  private dmaOffset = 0; // bytes transferred so far (next OAM index)
+  private dmaCycles = 0; // T-cycles elapsed in current transfer (incl. warmup)
+  private dmaReader: ((a: number) => number) | null = null;
+  private dmaPendingSrc = -1; // restart queued while old transfer finishes 2 M-cycles
+  private dmaPendingDelay = 0;
 
   // irq sink optional
   private irqSink?: PpuIrqSink;
@@ -288,7 +291,7 @@ export class PPU {
     this.vblankIrqPending = false;
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
-    this.dmaActive = false; this.dmaOffset = 0; this.dmaCycles = 0;
+    this.dmaActive = false; this.dmaOffset = 0; this.dmaCycles = 0; this.dmaPendingSrc = -1; this.dmaPendingDelay = 0;
     this.regs[0] = this.lcdc;
     // after reset with LCD on, mode should be 2 at line 0 start
     if (this.isLcdOn()) {
@@ -435,7 +438,7 @@ export class PPU {
 
   readOam(addr: number): number {
     if (addr < 0 || addr >= 0xa0) return 0xff;
-    if (this.dmaActive) return 0xff;
+    if (this.dmaActive && !(this.dmaCycles >= 4 && this.dmaCycles < 8)) return 0xff;
     // OAM inaccessible during mode 2/3 returns 0xFF but mode 2 also triggers corruption
     if (this.isOamBlocked() && this.ly < 144 && this.isLcdOn()) {
       // If currently in OAM scan, trigger bug (DMG only)
@@ -449,7 +452,7 @@ export class PPU {
       }
       return 0xff;
     }
-    if (this.dmaActive) return 0xff;
+    if (this.dmaActive && !(this.dmaCycles >= 4 && this.dmaCycles < 8)) return 0xff;
     return this.oam[addr] ?? 0xff;
   }
 
@@ -1066,29 +1069,75 @@ export class PPU {
     }
   }
 
-  // Called by Bus when DMA triggered
+  // Called by Bus when DMA triggered (write to FF46).
+  // Hardware timing (SameBoy GB_dma_run / mooneye oam_dma_*): 1 M-cycle
+  // warmup with no bus conflict, then one byte per M-cycle for 160
+  // M-cycles, then 1 M-cycle tail before the bus is free (162 M total).
+  // Restarting mid-transfer: the old transfer keeps running for
+  // 2 M-cycles, which double as the new transfer's warmup — the new
+  // transfer still completes 162 M-cycles after the restart write
+  // (SameBoy dest=0xFF on write; mooneye oam_dma/reg_read RET pops
+  // its return address conflict-free 163 M-cycles after restart).
   startDma(src: number, bus?: { read8(a: number): number }): void {
-    // src = high byte <<8
-    this.dmaSrc = (src & 0xff) << 8;
+    if (bus) this.dmaReader = (a: number) => bus.read8(a);
+    const base = (src & 0xff) << 8;
+    if (this.dmaActive && this.dmaOffset < 160) {
+      this.dmaPendingSrc = base;
+      this.dmaPendingDelay = 8; // old transfer continues 2 M-cycles
+      return;
+    }
+    this.dmaSrc = base;
     this.dmaActive = true;
     this.dmaOffset = 0;
-    this.dmaCycles = 160 * 4; // 160 M-cycles = 640 T-cycles, but CPU also stalls; for PPU we just copy over time
-    if (!bus) return;
-    // For headless simplicity copy immediately but still set active flag for blocking period
-    for (let i = 0; i < 0xa0; i++) {
-      const byte = bus.read8(this.dmaSrc + i);
-      this.oam[i] = byte & 0xff;
+    this.dmaCycles = 0;
+    this.dmaPendingSrc = -1;
+    this.dmaPendingDelay = 0;
+  }
+
+  private advanceDma(cycles: number): void {
+    let remaining = cycles;
+    while (remaining > 0 && this.dmaActive) {
+      const step = Math.min(remaining, 4 - (this.dmaCycles % 4));
+      remaining -= step;
+      this.dmaCycles += step;
+      if (this.dmaPendingSrc >= 0) {
+        this.dmaPendingDelay -= step;
+        if (this.dmaPendingDelay <= 0) {
+          this.dmaSrc = this.dmaPendingSrc;
+          this.dmaPendingSrc = -1;
+          this.dmaOffset = 0;
+          this.dmaCycles = 8; // 2 M-cycles of old transfer = warmup
+          continue;
+        }
+      }
+      // Byte k (0-based) lands at the end of M-cycle k+2 (after warmup).
+      const landed = Math.min(160, Math.max(0, Math.floor(this.dmaCycles / 4) - 1));
+      while (this.dmaOffset < landed) {
+        const addr = (this.dmaSrc + this.dmaOffset) & 0xffff;
+        let byte = 0xff;
+        if (this.dmaReader) {
+          // Source >= E000: DMG DMA masks address bit 13, reading the
+          // WRAM mirror (FE00 -> DE00, FF00 -> DF00); CGB reads FF.
+          // (SameBoy GB_dma_run; mooneye oam_dma/sources-GS.)
+          byte = this.model === "CGB" && addr >= 0xe000
+            ? 0xff
+            : this.dmaReader(addr >= 0xe000 ? addr & ~0x2000 : addr) & 0xff;
+        }
+        this.oam[this.dmaOffset] = byte;
+        this.dmaOffset++;
+      }
+      if (this.dmaCycles >= 162 * 4) {
+        this.dmaActive = false;
+        this.dmaOffset = 0;
+        this.dmaCycles = 0;
+      }
     }
   }
 
   // ----------------- core tick -----------------
   tick(cycles: number): void {
     if (this.stopMode) {
-      if (this.dmaActive) {
-        this.dmaCycles -= cycles;
-        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
-      }
+      this.advanceDma(cycles);
       return;
     }
     // FastMode for aggregates — minimal PPU, just LY/VBlank timing, no rendering, no STAT
@@ -1097,11 +1146,7 @@ export class PPU {
     // which broke VBlank — fixed to do cheap LY.
     if ((this as any).fastMode || (this as any).aggregateFast) {
       if (!this.isLcdOn()) {
-        if (this.dmaActive) {
-          this.dmaCycles -= cycles;
-          if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-          else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
-        }
+        this.advanceDma(cycles);
         // When LCD off, keep LY=0 like HW, but still allow fast path to continue
         return;
       }
@@ -1136,19 +1181,11 @@ export class PPU {
         }
         try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
       }
-      if (this.dmaActive) {
-        this.dmaCycles -= cycles;
-        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
-      }
+      this.advanceDma(cycles);
       return;
     }
     if (!this.isLcdOn()) {
-      if (this.dmaActive) {
-        this.dmaCycles -= cycles;
-        if (this.dmaCycles <= 0) { this.dmaActive = false; this.dmaOffset = 0; }
-        else this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
-      }
+      this.advanceDma(cycles);
       // LCD off — freeze LY for Mooneye stat_lyc_onoff and stat_irq_blocking
       return;
     }
@@ -1548,15 +1585,7 @@ export class PPU {
       remaining--;
     }
 
-    if (this.dmaActive) {
-      this.dmaCycles -= cycles;
-      if (this.dmaCycles <= 0) {
-        this.dmaActive = false;
-        this.dmaOffset = 0;
-      } else {
-        this.dmaOffset = Math.min(160, Math.max(0, Math.floor((640 - this.dmaCycles)/4)));
-      }
-    }
+    this.advanceDma(cycles);
   }
 
   private processLineModes(_dots: number): void {
