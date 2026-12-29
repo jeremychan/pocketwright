@@ -1,5 +1,5 @@
 {
-  "commit": "dd7ecf4",
+  "commit": "f06c331",
   "date": "2026-12-29T19:30:00.000Z",
   "focused": {
     "passed": 14,
@@ -7,11 +7,11 @@
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice 11 (trace/mbc-rtc-boot): MBC/RTC/CGB-boot cheap wins. Measured shootout 219/261 -> 232/261 (DocBoy 258); mooneye 81/97 -> 90/97 (emulator-only MBC 21/28 -> 28/28, CGB boot_div/boot_regs flip), ax6 0/3 -> 1/3, cpp 1/4 -> 3/4, daid 2/9 -> 3/9, others unchanged. Corrections: SameBoy MBC bank mapping (raw regs, low-bit zero-remap, ROM-size mask at read, MBC1M wiring), RAM size/mirroring (MBC2 nibbles mirror A000-BFFF), SameBoy MBC3 RTC with emulated-cycle ticking + any-write latch + invalid-bank FF, CGB DMG-compat boot regs/DIV $2678/grayscale palette mapping. ax6 rtc3test-1/3 and blargg cpu_instrs 09/11 pass with extra time only (pace).",
-  "overall": 0.8888888888888888,
+  "note": "Shootout slice 12 (trace/cpu-pace): CPU pace cluster. Measured shootout 232/261 -> 237/261 (DocBoy 258); ax6 1/3 -> 3/3, blargg 44/51 -> 47/51, others unchanged, no suite dropped. Pace verdict: CPU cycles not inflated (cpu_instrs 09/11 complete frames 548/1053 in both Pocketwright and SameBoy post-boot); runner budget was unfaithful (runtime+2s vs upstream runtime/speed+startup+5, startup default/DocBoy 1) and now defaults to runtime+6s documented. instr_timing #255: timer IF deferred to step boundary hid overflow from an IF read later in the same instruction ($E0 vs SameBoy $E4 after 166,630 identical instructions); timer irqSink sets IF at reload moment, passes frame 41 = SameBoy. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout measured 237/261.",
+  "overall": 0.9080459770114943,
   "overall_tests": {
-    "passed": 232,
-    "pct": 88.9,
+    "passed": 237,
+    "pct": 90.8,
     "total": 261,
     "basis": "GBEmulatorShootout DMG+CGB measured"
   },
@@ -36,18 +36,18 @@
     "tsc": "core PASS 2048MB",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "232/261 (was 219/261)"
+    "shootout": "237/261 (was 232/261)"
   },
   "shootout": {
-    "passed": 232,
+    "passed": 237,
     "total": 261,
-    "pct": 88.9,
+    "pct": 90.8,
     "baseline_50aa2ba": 106,
     "per_suite": {
       "acid": "1/5",
       "ashiepaws": "0/3",
-      "ax6": "1/3",
-      "blargg": "44/51",
+      "ax6": "3/3",
+      "blargg": "47/51",
       "cpp": "3/4",
       "daid": "3/9",
       "mealybug": "24/24",
