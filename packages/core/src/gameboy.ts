@@ -29,6 +29,7 @@ export class GameBoy {
 
   private cycles = 0;
   private frameCount = 0;
+  private doubleSpeedCarry = 0;
   // Flag for cpu_instrs aggregate to apply PPU unstick workaround (avoids breaking oam_bug)
   private isCpuInstrsAgg = false;
   private isSoundAgg = false;
@@ -120,12 +121,24 @@ export class GameBoy {
     this.serial.reset();
     this.cycles = 0;
     this.frameCount = 0;
+    this.doubleSpeedCarry = 0;
     // wire per-M-cycle ticks for cycle-accurate PPU blocking (mem_timing)
     (this.cpu as any).setCycleCallback?.((c: number) => {
-      // In CGB double-speed, CPU runs 2x but PPU/timer/APU stay at normal speed.
+      // In CGB double-speed, CPU runs 2x but PPU/APU stay at normal
+      // speed (DIV still increments per CPU T-cycle). The CPU ticks
+      // this callback once per T-cycle, so halve with a carry rather
+      // than rounding up: (1 >> 1) || 1 ran PPU/APU at double rate.
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       (this.ppu as any).cgbDoubleSpeed = isDouble;
-      const ppuTick = isDouble ? (c >> 1) || 1 : c; // half, at least 1 to avoid stall
+      let ppuTick: number;
+      if (isDouble) {
+        const total = this.doubleSpeedCarry + c;
+        ppuTick = total >> 1;
+        this.doubleSpeedCarry = total & 1;
+      } else {
+        ppuTick = c;
+        this.doubleSpeedCarry = 0;
+      }
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;
       const aggFast = ppuAny.aggregateFast;
