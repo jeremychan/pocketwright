@@ -362,6 +362,28 @@ export class PPU {
     for (let pal = 2; pal < 8; pal++) fill(this.objPalette, pal, this.obp0);
   }
 
+  // DMG-compat BGP/OBP writes materialise into palette RAM; record
+  // a snapshot per write (like BCPD/OCPD) so the CGB colour path
+  // samples mid-scanline palette changes at the right dot instead
+  // of using whatever BGP was last synced before render.
+  private recordCompatPaletteWrites(prevBg: Uint8Array, prevObj: Uint8Array): void {
+    if (!this.isLcdOn() || this.ly >= 144) return;
+    const record = (
+      ram: Uint8Array,
+      writes: { dot: number; ly: number; idx: number; val: number; snap: Uint8Array; prevVal: number }[],
+      initial: Map<number, Uint8Array>,
+      prevSnap: Uint8Array,
+    ) => {
+      if (!initial.has(this.ly)) initial.set(this.ly, prevSnap);
+      const snap = new Uint8Array(64);
+      snap.set(ram);
+      writes.push({ dot: this.cyclesInLine, ly: this.ly, idx: 0, val: snap[0], snap, prevVal: prevSnap[0] });
+      if (writes.length > 32) writes.shift();
+    };
+    record(this.bgPalette, this.bgPaletteWrites, this.initialBgPalettePerLine, prevBg);
+    record(this.objPalette, this.objPaletteWrites, this.initialObjPalettePerLine, prevObj);
+  }
+
   private clearMidScanlineHistory(): void {
     this.scxWrites = [];
     this.scyWrites = [];
@@ -1078,7 +1100,12 @@ export class PPU {
       }
       case 0xff47: {
         this.bgp = v; this.regs[7] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.bgpWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.bgpWrites.length > 32) this.bgpWrites.shift();
@@ -1087,7 +1114,12 @@ export class PPU {
       }
       case 0xff48: {
         this.obp0 = v; this.regs[8] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.obp0Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp0Writes.length > 32) this.obp0Writes.shift();
@@ -1096,7 +1128,12 @@ export class PPU {
       }
       case 0xff49: {
         this.obp1 = v; this.regs[9] = v;
-        if (this.dmgCompat) this.syncCompatPalettes();
+        if (this.dmgCompat) {
+          const prevBg = new Uint8Array(64); prevBg.set(this.bgPalette);
+          const prevObj = new Uint8Array(64); prevObj.set(this.objPalette);
+          this.syncCompatPalettes();
+          this.recordCompatPaletteWrites(prevBg, prevObj);
+        }
         if (this.isLcdOn() && this.ly < 144) {
           this.obp1Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp1Writes.length > 32) this.obp1Writes.shift();

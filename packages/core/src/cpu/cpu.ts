@@ -188,6 +188,12 @@ export class CPU {
         if (isLcdc && isCgbModel) {
           kind = isDouble ? 'LCDC_CGB_DOUBLE' : 'LCDC_CGB';
         }
+        if (isCgbModel && kind==='PALETTE_DMG') {
+          // GB_CONFLICT_PALETTE_CGB: single write, no old|new
+          // intermediate (daid ppu_scanline_bgp GBC has no black
+          // OR columns).
+          kind = 'PALETTE_CGB';
+        }
         if (kind==='READ_NEW') {
           // GB_CONFLICT_READ_NEW : advance pending-1, write, pending=5
           if (that.pendingCycles>1) that.tick(that.pendingCycles-1);
@@ -207,6 +213,14 @@ export class CPU {
           try { raw.write8(addr, 0xFF); } catch {}
           that.tick(1);
           that.pendingCycles = 3;
+          raw.write8(addr, v & 0xff);
+        } else if (kind==='PALETTE_CGB') {
+          // GB_CONFLICT_PALETTE_CGB (CGB-D+): adv pending-2 half-T,
+          // write value once, pending=6 half-T. In PW T units the
+          // write lands where the DMG new-value write lands.
+          const adv = Math.max(0, that.pendingCycles-1);
+          if (adv) that.tick(adv);
+          that.pendingCycles = 5;
           raw.write8(addr, v & 0xff);
         } else if (kind==='PALETTE_DMG') {
           // GB_CONFLICT_PALETTE_DMG : adv pending-2, read old, write old|new, adv1, write new, pending=5
