@@ -935,8 +935,8 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   while (lcd_x < 160) {
     if (++safety > 16000) break;
     const dotBase = 80 + mode3Cycles;
-    const dot = dotBase + outDelay; // fetcher dot
-    const outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
+    let dot = dotBase + outDelay; // fetcher dot
+    let outputDot = 80 + mode3Cycles + outDelay; // same as dot, but used for effective regs at output stage
 
     // SCX high 5 bits mid-scanline handling - SameBoy samples SCX>>3 at GET_TILE_T1 without 2-dot early
     // Use direct SCX (getScxDirect) not getScxExact per task. No FIFO flush, just update fetcher_x (SameBoy faithful)
@@ -1625,6 +1625,12 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       n_visible_objs--;
     }
     during_object_fetch = false;
+    // Object fetch stalls advance mode3Cycles within this iteration; the
+    // pixel rendered below (and the fetcher step after it) happens at the
+    // post-stall dot, not the iteration-start dot (SameBoy: stall dots
+    // 104-109, pixel x=7 at dot 110 in m3_obp0_change LY114).
+    dot = 80 + mode3Cycles + outDelay;
+    outputDot = dot;
 
     let pendingX0 = false;
     const objEnForPending = getLcdcObjEnEffAt(80 + mode3Cycles + outDelay);
