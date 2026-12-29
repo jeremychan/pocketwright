@@ -255,7 +255,11 @@ export class CPU {
               }
             }
           } catch {}
-          const intermediate = (oldForGlitch | (v & 0x01)) &0xff;
+          // DMG blob: the conflict intermediate is the old value; BG_EN
+          // is not applied immediately (DMG-B applies it: old|(new&BG_EN)).
+          // Evidence: m3_lcdc_bg_en_change dmg_blob ON edges land one
+          // pixel later than DMG-B, OFF edges at the same pixel.
+          const intermediate = oldForGlitch &0xff;
           try { raw.write8(addr, intermediate); } catch {}
           that.tick(1);
           that.pendingCycles = 5;
