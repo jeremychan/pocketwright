@@ -1,23 +1,23 @@
 {
-  "commit": "aa0755e",
-  "date": "2026-12-29T17:30:00.000Z",
+  "commit": "36ea108",
+  "date": "2026-12-29T18:30:00.000Z",
   "focused": {
-    "passed": 13,
-    "failed": 1,
+    "passed": 14,
+    "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "DMG blob sprite-fetch phase: 7-dot object-fetch tail, output phase unshifted (output-sampled palettes/BG_EN/SCX at render dot minus fetches this line, OBJ_EN at fetcher dot), LCDC conflict intermediate = old value (BG_EN on-edge +1px). Focused canonical 13/14: scy/tile_sel/tile_sel_win/bg_map/win_map flip exact, bg_en 232->4px (57982e31 vs 1e916ea0), obj_en 16->8px. Mealybug dmg_blob exact 18/24 (was 13/24); residuals obj_en_variant 24, obj_size 245, obj_size_scx 150, win_en_multiple_wx 46. Acid2 DMG/CGB framebuffers unchanged. Overall 149/167 = prior 144 + 5 canonical flips; broader suite not rerun (accuracy CLI timed out at 900s, acid runner stub). CGB unverified, path unchanged.",
-  "overall": 0.892,
+  "note": "Mealybug residuals slice: OBJ_SIZE sampled per tile-data byte at DMG-B object-fetch phase (low/high row mixing) and direct sprite path no longer redraws fetched objects (obj_size 245->0, obj_size_scx 150->0); wx_triggered clears inside GET_TILE_T1 sampled end-of-dot, no lcd_x desync when late trigger follows WIN_EN re-enable, DMG window pixel-insertion glitch when WIN_EN off at WX match (win_en_multiple_wx 46->0); aborted object fetch counts toward output phase and is not direct-redrawn (obj_en 8->0, obj_en_variant 24->0); BG_EN sampled at actual render dot for x=0 only (bg_en 4->0). Focused canonical 14/14, mealybug dmg_blob exact 24/24 (was 18/24), total blob diff 477->0. dmg-acid2 now exact vs expected png (was 24px), cgb-acid2 framebuffer unchanged. Overall 150/167 = prior 149 + bg_en canonical flip; broader suite not rerun. CGB unverified.",
+  "overall": 0.898,
   "overall_tests": {
-    "passed": 149,
-    "pct": 89.2,
+    "passed": 150,
+    "pct": 89.8,
     "total": 167
   },
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
     "m3_bgp_change_sprites": "6b5e735656f3868e",
-    "m3_lcdc_bg_en_change": "57982e310097d7b1",
+    "m3_lcdc_bg_en_change": "1e916ea033e8f5b6",
     "m3_lcdc_bg_map_change": "496ce7a79f66f3a1",
     "m3_lcdc_tile_sel_change": "b32789013e5dda24",
     "m3_lcdc_tile_sel_win_change": "bf2f4b3543123c2e",
@@ -33,6 +33,7 @@
   "gates": {
     "bun_test": "80/80 PASS (40/40 src)",
     "tsc": "PASS 2048MB",
-    "focused": "13/14 canonical, protected 8/8"
+    "focused": "14/14 canonical, protected 8/8",
+    "mealybug": "24/24 dmg_blob exact"
   }
 }
