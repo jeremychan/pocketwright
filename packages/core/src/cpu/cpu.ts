@@ -341,14 +341,23 @@ export class CPU {
   }
 
 
-  reset(): void {
+  reset(dmgCompat = false): void {
     this.pc = 0x0100;
     this.sp = 0xfffe;
-    this.a = this.model === "CGB" ? 0x11 : 0x01;
-    this.f = 0xb0;
-    this.b = 0x00; this.c = 0x13;
-    this.d = 0x00; this.e = 0xd8;
-    this.h = 0x01; this.l = 0x4d;
+    if (dmgCompat) {
+      // CGB boot ROM exit state for a DMG cartridge (DMG compatibility
+      // mode): AF=1180 BC=0000 DE=0008 HL=007C (mooneye boot_regs-cgb).
+      this.a = 0x11; this.f = 0x80;
+      this.b = 0x00; this.c = 0x00;
+      this.d = 0x00; this.e = 0x08;
+      this.h = 0x00; this.l = 0x7c;
+    } else {
+      this.a = this.model === "CGB" ? 0x11 : 0x01;
+      this.f = 0xb0;
+      this.b = 0x00; this.c = 0x13;
+      this.d = 0x00; this.e = 0xd8;
+      this.h = 0x01; this.l = 0x4d;
+    }
     this.ime = false;
     this.halted = false;
     this.stopped = false;
