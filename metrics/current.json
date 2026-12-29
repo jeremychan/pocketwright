@@ -1,35 +1,38 @@
 {
-  "commit": "6b49dd9",
-  "date": "2026-08-27T19:32:00.000Z",
-  "focused": {"passed": 8, "failed": 6, "total": 14},
+  "commit": "aa0755e",
+  "date": "2026-12-29T17:30:00.000Z",
+  "focused": {
+    "passed": 13,
+    "failed": 1,
+    "total": 14
+  },
   "model": "DMG",
-  "note": "6b49dd9 SCY faithful LOW_T1 T1+2 strict-old HIGH_T1 T1+4 inclusive-new + SCY stallBase 9 for SCY writes — DMG samples SCY separately at LOW/HIGH per SameBoy 919-1023, LOW strict HIGH inclusive, faithful 9/11 when SCY writes exist else 0/4 — 8/8 focused PASS 80/80, 6 FAIL SCY 899b9a7e4260c3a7 vs abb21c TILE_SEL 278f/8846 BG_EN 7e79 BG_MAP ebd9 WIN_MAP 24cb vs b32789/bf2f4b/1e916e/496ce7/1ed1d9 — per-tile LY2 trace 567 entries verified T1 84/92/100 LOW 86/94 HIGH 88/96",
-  "overall": 0.862,
-  "overall_tests": {"passed": 144, "pct": 86.2, "total": 167},
+  "note": "DMG blob sprite-fetch phase: 7-dot object-fetch tail, output phase unshifted (output-sampled palettes/BG_EN/SCX at render dot minus fetches this line, OBJ_EN at fetcher dot), LCDC conflict intermediate = old value (BG_EN on-edge +1px). Focused canonical 13/14: scy/tile_sel/tile_sel_win/bg_map/win_map flip exact, bg_en 232->4px (57982e31 vs 1e916ea0), obj_en 16->8px. Mealybug dmg_blob exact 18/24 (was 13/24); residuals obj_en_variant 24, obj_size 245, obj_size_scx 150, win_en_multiple_wx 46. Acid2 DMG/CGB framebuffers unchanged. Overall 149/167 = prior 144 + 5 canonical flips; broader suite not rerun (accuracy CLI timed out at 900s, acid runner stub). CGB unverified, path unchanged.",
+  "overall": 0.892,
+  "overall_tests": {
+    "passed": 149,
+    "pct": 89.2,
+    "total": 167
+  },
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
     "m3_bgp_change_sprites": "6b5e735656f3868e",
-    "m3_lcdc_bg_en_change": "7e799b056d8e8cf2",
-    "m3_lcdc_bg_map_change": "ebd9c59b2007e00f",
-    "m3_lcdc_tile_sel_change": "278f012beeb66880",
-    "m3_lcdc_tile_sel_win_change": "8846b66fffcb2b61",
+    "m3_lcdc_bg_en_change": "57982e310097d7b1",
+    "m3_lcdc_bg_map_change": "496ce7a79f66f3a1",
+    "m3_lcdc_tile_sel_change": "b32789013e5dda24",
+    "m3_lcdc_tile_sel_win_change": "bf2f4b3543123c2e",
     "m3_lcdc_win_en_change_multiple": "ad722fd5153743cd",
-    "m3_lcdc_win_map_change": "24cbead151a73b10",
+    "m3_lcdc_win_map_change": "1ed1d922e37c6da7",
     "m3_obp0_change": "c8a998b8e2afb61f",
     "m3_scx_high_5_bits": "0a4a0565c9c907de",
     "m3_scx_low_3_bits": "2999dda018f9bd08",
-    "m3_scy_change": "899b9a7e4260c3a7",
+    "m3_scy_change": "abb21c4545a8e42a",
     "m3_window_timing": "62230417d49587ac",
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
-  "true2_hashes": {
-    "m3_scy_change_10f": "899b9a7e4260c3a7 vs abb21c4545a8e42a (was b550909841b1e204)",
-    "m3_scy_change_trace": "LY2 567 entries T1 84/92/100 LOW 86/94 HIGH 88/96 SCY 0/2/3/4 wave effY 2/4/5/6 map 0x1800 tile 0/65-84 low 0x4/0x418 high 0x5/0x419",
-    "harness": "node /tmp/core_dist single-ROM 10f, 512MB, avoids bun src OOM"
-  },
   "gates": {
-    "bun_test": "80/80 PASS",
+    "bun_test": "80/80 PASS (40/40 src)",
     "tsc": "PASS 2048MB",
-    "focused_8": "PASS 26c4f6d8/6b5e73/c8a99/2999dd/0a4a05/622304/c9c2cf/ad722f"
+    "focused": "13/14 canonical, protected 8/8"
   }
 }

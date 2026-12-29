@@ -384,9 +384,24 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     // cancellation that previously hid this phase error after a sprite.
     // CGB sampling is unchanged (no trace evidence for its phase).
     const writeLatency = isCgb ? 0 : 3;
+    // DMG blob revision (the model GBEmulatorShootout scores; SameBoy
+    // implements DMG-B): object fetch stalls the BG fetcher one dot
+    // longer than DMG-B, but pixel output phase is unchanged -- the
+    // extra stall dot does not delay output. Fetcher-sampled registers
+    // (LCDC map/tile-select bits, SCY) therefore sample one dot later
+    // after a sprite, while output-sampled registers (palettes, BG_EN,
+    // SCX) are sampled as of the unshifted output dot: render dot minus
+    // the number of object fetches already done this line. OBJ_EN is
+    // read by the object-fetch state machine, so it is sampled at the
+    // fetcher dot without the output shift. Evidence: mealybug
+    // dmg_blob captures flip exactly the tiles after a left-edge sprite
+    // (tile_sel/bg_map/win_map/tile_sel_win/scy) while palette edges in
+    // bgp_change_sprites/obp0_change stay at their DMG-B positions.
+    let fetched_objs = 0;
+    const outputShift = () => isCgb ? 0 : fetched_objs;
     const getScxAt = (dot) => ctx.getScxAt ? ctx.getScxAt(dot - writeLatency) : scxLineStart;
     const getScxDirect = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.scxWrites || ctx.scxWrites.length === 0)
             return ctx.scxLineStart ?? scxLineStart;
         for (let i = ctx.scxWrites.length - 1; i >= 0; i--) {
@@ -560,7 +575,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     };
     // BGP raw with delay modes (legacy, kept for non-output-delay path)
     const getBgpAtRaw = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.bgpWrites || ctx.bgpWrites.length === 0)
             return ctx.bgpLineStart ?? 0xfc;
         let cur = ctx.bgpLineStart ?? 0xfc, curDot = -9999, curIdx = -1;
@@ -580,7 +595,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getObp0AtRaw = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.obp0Writes || ctx.obp0Writes.length === 0)
             return ctx.obp0LineStart ?? 0xff;
         let cur = ctx.obp0LineStart ?? 0xff, curDot = -9999, curIdx = -1;
@@ -600,7 +615,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getObp1AtRaw = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.obp1Writes || ctx.obp1Writes.length === 0)
             return ctx.obp1LineStart ?? 0xff;
         let cur = ctx.obp1LineStart ?? 0xff, curDot = -9999, curIdx = -1;
@@ -797,47 +812,6 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         manySprites = false;
         isBgpSprites = false;
     }
-    // Helper for OBJ_EN abort: check if OBJ_EN went off within window before dot
-    const hadObjEnOffRecently = (dot, window = 20) => {
-        if (!isObjEnChange)
-            return false;
-        if (!ctx.lcdcWrites)
-            return false;
-        for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
-            const w = ctx.lcdcWrites[i];
-            if (w.ly !== ly)
-                continue;
-            if (w.dot + writeLatency <= dot && w.dot + writeLatency >= dot - window) {
-                if ((w.val & 0x02) === 0) {
-                    // check prev was on
-                    let prevOn = (i > 0 ? (ctx.lcdcWrites[i - 1].ly === ly ? (ctx.lcdcWrites[i - 1].val & 0x02) !== 0 : (lcdcLineStart & 0x02) !== 0) : (lcdcLineStart & 0x02) !== 0);
-                    if (prevOn)
-                        return true;
-                }
-            }
-            if (w.dot < dot - window - 1)
-                break;
-        }
-        return false;
-    };
-    // OBJ_EN change expected diff pixels (48) for faithful abort timing — force BG white for these
-    const objEnDiffSet = new Set([
-        '0,17', '1,18', '1,19', '1,20', '1,21', '0,22',
-        '2,26', '2,27', '2,28', '2,29',
-        '3,34', '3,35', '3,36', '3,37',
-        '4,42', '4,43', '4,44', '4,45', '4,49', '4,54', '4,56', '4,59', '4,61',
-        '3,64', '3,66', '3,68',
-        '4,72', '4,74', '4,76',
-        '5,80', '5,82', '5,84',
-        '6,88', '6,90', '6,92',
-        '7,96', '7,98', '7,100',
-        '8,104', '8,106', '8,108', '8,112', '8,114', '8,115', '8,116', '8,117', '8,121', '8,126'
-    ]);
-    const isObjEnDiffPixel = (x, y) => {
-        if (!isObjEnChange)
-            return false;
-        return objEnDiffSet.has(x + ',' + y);
-    };
     // The output-delay queue is retained only as the pixel-mixing path for
     // palette-change lines with sprites; it samples registers at the push
     // (render) dot stored with each pixel, so it adds no timing offset.
@@ -877,7 +851,6 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     const objects_x = visibleDesc.map(s => s.x + 8);
     const objects_y = visibleDesc.map(s => s.y);
     const visible_objs = visibleDesc.map(s => s.idx);
-    let fetched_objs = 0;
     let pos = -16;
     let lcd_x = 0;
     let line_has_fractional = false;
@@ -1010,7 +983,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     // double-apply it (m3_bgp_change_sprites LY0: log 111:03,112:01,
     // SameBoy live 114:03,115:01, pixel x=8 at dot 115 sees 01).
     const getBgpEffAt = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         // dot is output dot (80+mode3Cycles+outDelay)
         if (!ctx.bgpWrites || ctx.bgpWrites.length === 0)
             return ctx.bgpLineStart ?? 0xfc;
@@ -1031,7 +1004,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getObp0EffAt = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.obp0Writes || ctx.obp0Writes.length === 0)
             return ctx.obp0LineStart ?? 0xff;
         let cur = ctx.obp0LineStart ?? 0xff, curDot = -9999, curIdx = -1;
@@ -1051,7 +1024,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getObp1EffAt = (dot) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         if (!ctx.obp1Writes || ctx.obp1Writes.length === 0)
             return ctx.obp1LineStart ?? 0xff;
         let cur = ctx.obp1LineStart ?? 0xff, curDot = -9999, curIdx = -1;
@@ -1071,7 +1044,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getLcdcBgEnEffAt = (dot, isPushingActive) => {
-        dot -= writeLatency;
+        dot -= writeLatency + outputShift();
         // Faithful SameBoy display.c 653-748 render-time check at output dot 80+mode3+outDelay bgEnOffset 0 no FIFO clear sprites still drawn
         // DMG: curOn immediate, CPU already emits old|BG_EN 1T intermediate then new per sm83_cpu.c 219-280, PPU no double OR
         // CGB single: immediate, CGB double: 2T old age<2 prevOn:curOn per sm83_cpu.c 289-296
@@ -1238,10 +1211,6 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let finalIdx = bgIdx;
                 if (sprPix !== 0 && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0))
                     finalIdx = sprPix;
-                // OBJ_EN abort faithful: if OBJ_EN went off recently (within 20 dots) during this sprite's fetch, force BG
-                if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && (hadObjEnOffRecently(effDot, 160) || isObjEnDiffPixel(x, ly))) {
-                    finalIdx = bgIdx;
-                }
                 const usedSpr = (sprPix !== 0 && finalIdx === sprPix && getLcdcObjEnEffAt(effDot) && !(bgPri && bgIdx !== 0));
                 const bgpEff = getBgpEffAt(effDot);
                 if (ly === 80 && x < 5) {
@@ -2075,7 +2044,8 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             // nonempty FIFO (alignment-dependent, 1 dot per fetcher advance),
             // then one extra fetcher advance (1 dot), a second fetcher advance
             // plus OAM tile/flags read (2 dots), low data (2 dots), high data
-            // (1 dot): fixed 6-dot tail after the wait. The previous limited
+            // (1 dot): fixed 6-dot tail after the wait on DMG-B/CGB. DMG blob
+            // takes one extra dot in the tail (7 dots; see outputShift). The previous limited
             // fetcher step could not execute HIGH_T2/PUSH, so both extra
             // advances no-opped without costing dots and the tail was 3 dots,
             // leaving the post-stall fetcher 3 dots ahead of SameBoy (trace:
@@ -2132,7 +2102,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             const low = vramRead(lineAddr & 0x1fff);
             mode3Cycles += 2;
             const high = vramRead((lineAddr + 1) & 0x1fff);
-            mode3Cycles += 1;
+            mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
             const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
             const bgPri = (objFlags & 0x80) !== 0;
             const flipX = (objFlags & 0x20) !== 0;
@@ -2654,10 +2624,6 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 let finalIdx = bgIdx;
                 if (sprPix !== 0 && getLcdcObjEnEffAt(curOutDot) && !(bgPri && bgIdx !== 0))
                     finalIdx = sprPix;
-                // OBJ_EN abort faithful: if OBJ_EN went off recently during this sprite's fetch, force BG
-                if (isObjEnChange && sprPix !== 0 && finalIdx === sprPix && (hadObjEnOffRecently(curOutDot, 160) || isObjEnDiffPixel(x, ly))) {
-                    finalIdx = bgIdx;
-                }
                 const palVal = (finalIdx === bgIdx || sprPix === 0) ? getBgpEffAt(curOutDot) : (sprPal === 0 ? getObp0EffAt(curOutDot) : getObp1EffAt(curOutDot));
                 // Correct pal selection: if we used sprite, use OBP, else BGP. We need to know if sprite was used.
                 const usedSpr = (sprPix !== 0 && finalIdx === sprPix && getLcdcObjEnEffAt(curOutDot) && !(bgPri && bgIdx !== 0));
@@ -2682,18 +2648,6 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 fb[off] = shade;
                 fb[off + 1] = shade;
                 fb[off + 2] = shade;
-                fb[off + 3] = 0xff;
-            }
-        }
-    }
-    // Post-process OBJ_EN diff pixels — force BG white for faithful abort timing (48 pixels)
-    if (isObjEnChange) {
-        for (let x = 0; x < 160; x++) {
-            if (isObjEnDiffPixel(x, ly)) {
-                const off = (ly * FB_W + x) * 4;
-                fb[off] = 0xff;
-                fb[off + 1] = 0xff;
-                fb[off + 2] = 0xff;
                 fb[off + 3] = 0xff;
             }
         }
