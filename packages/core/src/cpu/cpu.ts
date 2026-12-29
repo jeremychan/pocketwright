@@ -597,8 +597,11 @@ export class CPU {
             return svc;
           }
         }
-        // IME=0 wake just continues, no servicing
-        // fall through to fetch next instruction (will take normal cycles)
+        // IME=0 wake: one M-cycle wake latency before the next
+        // fetch (mooneye halt_ime0_nointr_timing executes the
+        // post-HALT NOP one M-cycle after IF sets).
+        this.tick(4);
+        return 4;
       } else {
         // remain halted, consume 4 T (1 M) and let timer/ppu advance
         // HALT poll is internal, not 2 bus reads
