@@ -16,9 +16,23 @@ GBEmulatorShootout-equivalent scoring for Pocketwright.
   up to runtime + 6s (default `--extra 6` = startup 1 + slack 5).
   Runtime values are measured upstream after sleeping startup_time, so
   correct completion can exceed runtime by several seconds (cpu_instrs
-  11: 17.63s vs runtime 13, frame-identical to SameBoy). SGB tests are
-  reported separately; the
-  headline denominator is DMG+CGB (261), matching DocBoy's 258/261 (its
-  runner skips SGB). Tests with no reference image are INFO, never PASS.
+  11: 17.63s vs runtime 13, frame-identical to SameBoy).
+- Headline scoring mirrors upstream `build.py`/`main.py` exactly:
+  numerator = count(result != FAIL), denominator = tests the emulator
+  actually ran. The 3 INFO tests (acid/which DMG+GBC, daid/rom_and_ram)
+  have no pass *or* fail reference image upstream, so `test.py`
+  checkResult always returns None and the default result is INFO for
+  every emulator: INFO counts in the numerator, never as PASS, and no
+  model-string or other pass condition exists. Denominator differs per
+  emulator: tests whose model/feature an emulator cannot run are not
+  recorded at all (`emulator.py` run returns None; feature skips in
+  `main.py`). DocBoy (`emulators/docboy.py`: DMG/CGB only, PCM feature)
+  is therefore scored /261 and its 258 = 255 PASS + 3 INFO with only
+  3 FAIL. SGB-capable emulators (SameBoy, mGBA, bgb) are scored /264.
+  Pocketwright has no SGB model, so SGB tests are excluded from its
+  headline denominator (261) exactly as for DocBoy; they are still run
+  and reported per-suite. The runner prints the upstream headline plus
+  an explicit PASS/INFO/FAIL breakdown. Beating DocBoy's 258 needs
+  non-FAIL >= 259, i.e. PASS >= 256 with the 3 INFO included.
 - Results cache in `.cache.json` (gitignored), keyed by HEAD; any commit
   invalidates it. `--no-cache` forces a rerun.

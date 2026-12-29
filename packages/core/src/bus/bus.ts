@@ -7,6 +7,7 @@ export class Bus {
   private apu: any;
   private joypad: any;
   private model: string;
+  dmgCompat = false; // CGB model running a DMG cartridge (set by GameBoy)
   private vram = new Uint8Array(0x4000); // legacy mirror, unused; real VRAM in PPU
   private wram = new Uint8Array(0x8000); // 32KB CGB (8x4K)
   private hram = new Uint8Array(0x7f);
@@ -119,9 +120,31 @@ export class Bus {
     return conflict ? (srcCur - 1) & 0xffff : -1;
   }
 
+  // SameBoy GB_read_memory/GB_write_memory conflict translation on
+  // CGB: a main-bus access while DMA sources from echo RAM reads
+  // FF / is dropped, and a WRAM access while DMA sources off the
+  // RAM bus is redirected within WRAM by the source's bit 12
+  // (bully "DMA blocks POP from RAM": PUSH/POP through WRAM during
+  // a ROM-sourced DMA must still land in WRAM).
+  private dmaConflictCgb(addr: number): number {
+    if (this.model !== "CGB") return -1;
+    const ppuAny = this.ppu as any;
+    const srcCur = ((ppuAny.dmaSrc ?? 0) + (ppuAny.dmaOffset ?? 0)) & 0xffff;
+    if (addr < 0xc000 && !(addr >= 0x8000 && addr < 0xa000) && srcCur >= 0xe000) return -2;
+    if (addr >= 0xc000 && (srcCur < 0xc000 || srcCur >= 0xe000)) {
+      return ((srcCur - 1) & 0x1000) | (addr & 0xfff) | 0xc000;
+    }
+    return -1;
+  }
+
   read8(addr: number): number {
     const conflict = this.dmaConflictAddr(addr);
-    if (conflict >= 0) return this.read8Raw(conflict);
+    if (conflict >= 0) {
+      const translated = this.dmaConflictCgb(addr);
+      if (translated === -2) return 0xff;
+      if (translated >= 0) return this.read8Raw(translated);
+      return this.read8Raw(conflict);
+    }
     // Unusable area reads trigger DMG OAM read corruption during
     // OAM search, like OAM reads (SameBoy read_high_memory).
     if (addr >= 0xfea0 && addr < 0xff00) return this.ppu.readUnusableOam();
@@ -139,15 +162,20 @@ export class Bus {
     // CGB) and nothing else is written.
     const conflict = this.dmaConflictAddr(addr);
     if (conflict >= 0) {
-      if (conflict >= 0xa000) {
+      const translated = this.dmaConflictCgb(addr);
+      if (translated === -2) return;
+      if (translated >= 0) {
+        addr = translated;
+      } else if (conflict >= 0xa000) {
         const ppuAny = this.ppu as any;
         const idx = (ppuAny.dmaOffset ?? 1) - 1;
         if (ppuAny.oam && idx >= 0 && idx < 0xa0) {
           ppuAny.oam[idx] = this.model === "CGB" ? v : ppuAny.oam[idx] & v;
         }
         return;
+      } else {
+        addr = conflict;
       }
-      addr = conflict;
     }
     if (addr < 0x8000) { this.cartridge.writeRom(addr, v); return; }
     if (addr < 0xa000) { this.ppu.writeVram(addr - 0x8000, v); return; }
@@ -370,6 +398,15 @@ export class Bus {
         if (this.model!=="CGB") return 0xff;
         return 0xf8 | (this.wramBank & 0x07);
       }
+      // Undocumented CGB registers (SameBoy memory.c): FF72/FF73 are
+      // plain storage on CGB, FF74 only in CGB mode, FF75 storage
+      // with bits 0-3 and 7 reading as 1. All read FF on DMG.
+      case 0xff72: case 0xff73:
+        return this.model === "CGB" ? this.io[addr - 0xff00] : 0xff;
+      case 0xff74:
+        return this.model === "CGB" && !this.dmgCompat ? this.io[0x74] : 0xff;
+      case 0xff75:
+        return this.model === "CGB" ? this.io[0x75] | 0x8f : 0xff;
       default: {
         if (addr >= 0xff10 && addr <= 0xff3f) { this.apu.flushPending?.(); return this.apu.read(addr); }
         if (addr >= 0xff40 && addr <= 0xff4b) return this.ppu.readReg(addr);

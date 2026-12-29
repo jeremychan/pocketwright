@@ -293,8 +293,23 @@ async function main() {
   }
   const dmgCgb = results.filter((r) => r.model !== "SGB");
   const dmgCgbPass = dmgCgb.filter((r) => r.result === "PASS").length;
+  const dmgCgbInfo = dmgCgb.filter((r) => r.result === "INFO").length;
+  const dmgCgbFail = dmgCgb.filter((r) => r.result === "FAIL").length;
   console.log(`  TOTAL selected: ${pass}/${total}`);
-  console.log(`  DMG+CGB (shootout denominator, SGB excluded like DocBoy): ${dmgCgbPass}/${dmgCgb.length}`);
+  // Upstream headline (build.py/main.py): passed = count(result != FAIL),
+  // denominator = tests the emulator actually ran. INFO tests (no pass or
+  // fail reference image: acid/which x2, daid/rom_and_ram) therefore count
+  // in the numerator for every emulator; they can never PASS or FAIL
+  // (test.py checkResult/getDefaultResult). DocBoy's 258/261 is thus
+  // 255 PASS + 3 INFO + 3 FAIL over DMG+CGB (its startProcess returns
+  // None for SGB, so the 3 SGB tests are not in its denominator;
+  // SGB-capable emulators are scored /264). Pocketwright has no SGB
+  // model, so SGB is excluded here exactly as for DocBoy. Report the
+  // upstream headline plus the explicit PASS/INFO/FAIL breakdown.
+  console.log(
+    `  DMG+CGB upstream headline (non-FAIL/total, SGB excluded like DocBoy): ${dmgCgbPass + dmgCgbInfo}/${dmgCgb.length}` +
+      `  [PASS=${dmgCgbPass} INFO=${dmgCgbInfo} FAIL=${dmgCgbFail}]`,
+  );
   if (a.out) {
     fs.writeFileSync(
       path.resolve(a.out),

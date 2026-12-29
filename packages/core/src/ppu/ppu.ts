@@ -145,6 +145,26 @@ export class PPU {
   private dmaReader: ((a: number) => number) | null = null;
   private dmaPendingSrc = -1; // restart queued while old transfer finishes 2 M-cycles
   private dmaPendingDelay = 0;
+  // Mode-2 OAM scan (SameBoy add_object_from_index): the scan reads
+  // Y/X through a bus that is NOT refreshed while OAM DMA is active
+  // and the CPU is running, so every index reuses the last-read Y/X
+  // (ashiepaws strikethrough: DMA over mode 2/3 of LY68 leaves ten
+  // sprites at the stale X from the previous line's last index).
+  // While halted/stopped the bus is refreshed through the DMA OAM
+  // conflict read, but pre-CGB-E models add no objects at all.
+  // The scan is simulated per dot in tick() and snapshotted for the
+  // deferred renderer and mode3Len; object fetch overwrites the Y
+  // bus with the tile byte (renderer writes it back).
+  private mode2YBus = 0;
+  private mode2XBus = 0;
+  private cpuHalted = false; // set by GameBoy tick wiring
+  private scanSprites: { idx: number; x: number; y: number; tall: boolean }[] | null = null;
+  private scanLy = -1;
+  private scanSerial = -1;
+  private lineSerial = 0;
+  private absDots = 0;
+  private lineStartAbs = 0;
+  private dmaLog: { startAbs: number }[] = [];
 
   // irq sink optional
   private irqSink?: PpuIrqSink;
@@ -290,6 +310,18 @@ export class PPU {
       for (let i=0;i<POST_BOOT_VRAM.length && i<this.vram.length;i++) {
         this.vram[i] = POST_BOOT_VRAM[i];
       }
+      // DMG boot ROM also leaves the logo tile indices in the $9800
+      // map at $9904 (tiles $01-$0C, $19) and $9924 (tiles
+      // $0D-$18); bully checks this initial map data on DMG. The
+      // CGB boot ROM fades/clears the map before handoff to a CGB
+      // cart, and samesuite CGB captures assume a clear map.
+      if (this.model !== "CGB") {
+        for (let i = 0; i < 12; i++) {
+          this.vram[0x1904 + i] = i + 1;
+          this.vram[0x1924 + i] = i + 0x0d;
+        }
+        this.vram[0x1910] = 0x19;
+      }
     }
     this.oam.fill(0);
     this.regs.fill(0);
@@ -301,6 +333,13 @@ export class PPU {
     this.vbk = 0; this.bcps = 0; this.ocps = 0;
     this.bgPalette.fill(0);
     this.objPalette.fill(0);
+    if (this.model === "CGB" && !this.dmgCompat) {
+      // CGB boot ROM fades all BG palettes to white before handoff
+      // (Pan Docs power-up sequence); games may rely on it and only
+      // write the colours they change (bully GBC writes colour 3
+      // black and expects a white background).
+      for (let i = 0; i < 64; i += 2) { this.bgPalette[i] = 0xff; this.bgPalette[i + 1] = 0x7f; }
+    }
     if (this.dmgCompat) this.syncCompatPalettes();
     this.winLineCounter = 0xFF;
     this.wyTriggered = false;
@@ -334,6 +373,7 @@ export class PPU {
     this.statIrqPending = false;
     this.statLine = false; this.prevStatLine = false;
     this.dmaActive = false; this.dmaOffset = 0; this.dmaCycles = 0; this.dmaPendingSrc = -1; this.dmaPendingDelay = 0;
+    this.mode2YBus = 0; this.mode2XBus = 0; this.scanSprites = null; this.scanLy = -1; this.dmaLog = [];
     this.regs[0] = this.lcdc;
     // after reset with LCD on, mode should be 2 at line 0 start
     if (this.isLcdOn()) {
@@ -1240,6 +1280,13 @@ export class PPU {
   // its return address conflict-free 163 M-cycles after restart).
   startDma(src: number, bus?: { read8(a: number): number }): void {
     if (bus) this.dmaReader = (a: number) => bus.read8(a);
+    // Record for the renderer's object-fetch OAM conflict read
+    // (SameBoy oam_read: tile/flags come from OAM at the DMA dest
+    // index while a transfer is in flight). A restart's effective
+    // elapsed time also runs from the restart write (the 2 M-cycles
+    // of old transfer count as warmup), so one formula covers both.
+    this.dmaLog.push({ startAbs: this.absDots });
+    if (this.dmaLog.length > 4) this.dmaLog.shift();
     const base = (src & 0xff) << 8;
     if (this.dmaActive && this.dmaOffset < 160) {
       this.dmaPendingSrc = base;
@@ -1252,6 +1299,37 @@ export class PPU {
     this.dmaCycles = 0;
     this.dmaPendingSrc = -1;
     this.dmaPendingDelay = 0;
+  }
+
+  // SameBoy oam_read DMA conflict: while a transfer is in flight
+  // (dest 1..0x9F), PPU OAM reads return the byte at the DMA dest
+  // index (even/odd by address LSB), not the addressed byte.
+  private oamReadInternal(addr: number, dmaCyclesNow: number): number {
+    if (this.dmaActive) {
+      const dest = Math.floor(dmaCyclesNow / 4) - 1;
+      if (dest > 0 && dest < 0xa0) return this.oam[(dest & ~1) | (addr & 1)] & 0xff;
+    }
+    return this.oam[addr] & 0xff;
+  }
+
+  // SameBoy add_object_from_index, one index per 2 dots of mode 2
+  // (DMG after the 2-dot sleep, CGB before it).
+  private scanObjectIndex(index: number, dmaCyclesNow: number): void {
+    if (!this.scanSprites) return;
+    const haltedOrStopped = this.cpuHalted || this.stopMode;
+    if (!this.dmaActive || haltedOrStopped) {
+      this.mode2YBus = this.oamReadInternal(index * 4, dmaCyclesNow);
+      this.mode2XBus = this.oamReadInternal(index * 4 + 1, dmaCyclesNow);
+    }
+    if (this.scanSprites.length >= 10) return;
+    // Halted/stopped DMA blocks mode 2 on pre-CGB-E models
+    // (Pocketwright's CGB is CGB-D class for palette timing).
+    if (this.dmaActive && haltedOrStopped) return;
+    const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0;
+    const y = this.mode2YBus - 16;
+    if (y <= this.ly && y + (tall ? 16 : 8) > this.ly) {
+      this.scanSprites.push({ idx: index, x: this.mode2XBus, y: this.mode2YBus, tall });
+    }
   }
 
   private advanceDma(cycles: number): void {
@@ -1297,6 +1375,7 @@ export class PPU {
   // ----------------- core tick -----------------
   tick(cycles: number): void {
     if (this.stopMode) {
+      this.absDots += cycles;
       this.advanceDma(cycles);
       return;
     }
@@ -1341,10 +1420,12 @@ export class PPU {
         }
         try { (this as any).lycEqLy = this.ly === this.lyc; } catch {}
       }
+      this.absDots += cycles;
       this.advanceDma(cycles);
       return;
     }
     if (!this.isLcdOn()) {
+      this.absDots += cycles;
       this.advanceDma(cycles);
       // LCD off — freeze LY for Mooneye stat_lyc_onoff and stat_irq_blocking
       return;
@@ -1357,6 +1438,41 @@ export class PPU {
       }
 
       this.cyclesInLine++;
+      this.absDots++;
+
+      // Mode-2 OAM scan snapshot (see scanObjectIndex). Dot 1 of a
+      // visible line opens a fresh snapshot; the first line after
+      // LCD enable has no OAM search, so it keeps the renderer's
+      // fallback selection. At dot 80 the scan is complete and
+      // mode3Len is recomputed from the snapshot (the line-start
+      // estimate used OAM as of the wrap, before any DMA writes
+      // during mode 2 could stale the scan bus).
+      if (this.ly < 144 && this.cyclesInLine <= 80) {
+        if (this.cyclesInLine === 1) {
+          this.lineSerial++;
+          this.lineStartAbs = this.absDots - 1;
+          this.scanLy = this.ly;
+          this.scanSerial = this.lineSerial;
+          this.scanSprites = this.firstLineAfterEnable ? null : [];
+        }
+        if (this.scanSprites && this.scanLy === this.ly) {
+          const isCgbScan = this.model === "CGB";
+          const scanDot = this.cyclesInLine - (isCgbScan ? 1 : 2);
+          if (scanDot >= 0 && scanDot % 2 === 0 && scanDot / 2 < 40) {
+            const dmaCyclesNow = this.dmaCycles + (cycles - remaining + 1);
+            this.scanObjectIndex(scanDot / 2, dmaCyclesNow);
+          }
+          if (this.cyclesInLine === 80 && !this.fastMode) this.updateMode3Len();
+        }
+      }
+
+      // CGB LYC coincidence lands at dot 8 (see early-increment note;
+      // SameBoy handler writes land at dot 108 in cgb-acid-hell only
+      // with the edge here, 12 dots after the dot-452 increment).
+      if (this.model === "CGB" && this.ly < 144 && this.cyclesInLine === 8 && !this.firstLineAfterEnable) {
+        this.lycEqLy = this.ly === this.lyc;
+        this.lycEqLyFrozen = this.lycEqLy;
+      }
 
       // WY delayed copy: decrement delay, commit when 0
       if (this.wy2_delay > 0) {
@@ -1385,8 +1501,12 @@ export class PPU {
           }
         }
         if (dot === 450 + late || dot === 454 + late) {
-          // Sample WY for next line: if WY == LY+1, wyTriggered will be true next line
-          const nextLy = this.ly + 1;
+          // Sample WY for next line: if WY == LY+1, wyTriggered will be true next line.
+          // The second sample dot falls after the dot-452 early LY
+          // increment, so this.ly already names the next line there;
+          // sample against the line actually being drawn or WY
+          // matching LY+2 arms the window a line early.
+          const nextLy = (this.earlyLyDone ? this.ly - 1 : this.ly) + 1;
           if (nextLy < 144 && (this.wy2 === nextLy || this.wy === nextLy)) {
             // set weMaster for next line — we set a pending that will be applied at line increment
             this.weMasterPending = true;
@@ -1405,7 +1525,13 @@ export class PPU {
       if (this.cyclesInLine === 452 && this.ly >= 2 && this.ly < 143 && !this.firstLineAfterEnable && !this.secondLineAfterEnable) {
         this.modeForIrq = 2;
         this.lyEarly = this.ly + 1;
-        this.lycEqLy = this.lyEarly === this.lyc;
+        // CGB: ly_for_comparison is -1 through the line-start sleeps
+        // and only becomes the new line after the line-start sleeps
+        // (SameBoy display.c
+        // line loop), so LYC coincidence (and its STAT edge) must not
+        // rise at the dot-452 early increment. DMG keeps the early
+        // coincidence its blob calibration was built on.
+        this.lycEqLy = this.model === "CGB" ? false : this.lyEarly === this.lyc;
         if (!this.earlyLyDone) {
           this.ly = this.lyEarly;
           this.earlyLyDone = true;
@@ -1771,22 +1897,32 @@ export class PPU {
     // shortened mode 3 by up to 3 dots: mooneye
     // intr_2_mode0_timing_sprites (one sprite at X=48, penalty 11)
     // read STAT mode 0 at dot 265 where SameBoy reads mode 3.
-    const scxPenalty = this.scx & 0x07;
+    // The dot-80 snapshot recompute must not pick up SCX/WX writes
+    // made during mode 2; those were not in the line-start estimate
+    // the timing gates were calibrated against.
+    const fromScan = !!(this.scanSprites && this.scanLy === this.ly && this.scanSerial === this.lineSerial && this.cyclesInLine >= 80);
+    const scxPenalty = (fromScan ? this.scxLineStart : this.scx) & 0x07;
     let base = 172 + scxPenalty;
     const tall = (this.lcdc & LCDC_OBJ_SIZE) !== 0 ? 16 : 8;
     const objEnable = (this.lcdc & LCDC_OBJ_ENABLE) !== 0;
 
-    let selected = 0;
     const spritesOnLine: { oamX: number; x: number; idx: number }[] = [];
-    for (let i = 0; i < 40; i++) {
-      const y = this.oam[i * 4] - 16;
-      if (this.ly < y || this.ly >= y + tall) continue;
-      // on line
-      selected++;
-      if (selected > 10) break;
-      const oamX = this.oam[i * 4 + 1] & 0xff;
-      const x = oamX - 8;
-      spritesOnLine.push({ oamX, x, idx: i });
+    if (fromScan) {
+      // Scan snapshot is authoritative once mode 2 has run: it
+      // already applied the DMA stale-bus/conflict rules.
+      for (const s of this.scanSprites ?? []) spritesOnLine.push({ oamX: s.x, x: s.x - 8, idx: s.idx });
+    } else {
+      let selected = 0;
+      for (let i = 0; i < 40; i++) {
+        const y = this.oam[i * 4] - 16;
+        if (this.ly < y || this.ly >= y + tall) continue;
+        // on line
+        selected++;
+        if (selected > 10) break;
+        const oamX = this.oam[i * 4 + 1] & 0xff;
+        const x = oamX - 8;
+        spritesOnLine.push({ oamX, x, idx: i });
+      }
     }
     // Sort by X then idx for penalty fetch order (real HW)
     spritesOnLine.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
@@ -1822,7 +1958,7 @@ export class PPU {
 
     // Window delay: 6 dots if window enabled, triggered, and WX visible (7..166)
     if ((this.lcdc & LCDC_WIN_ENABLE) !== 0 && this.wyTriggered) {
-      const wx = this.wx;
+      const wx = fromScan ? this.wxLineStart : this.wx;
       if (wx >= 7 && wx < 167) {
         len += 6;
       }

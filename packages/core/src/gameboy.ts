@@ -136,11 +136,16 @@ export class GameBoy {
 
   reset(): void {
     this.cpu.reset(this.dmgCompat);
+    this.bus.dmgCompat = this.dmgCompat;
     this.bus.reset();
     this.ppu.dmgCompat = this.dmgCompat;
     this.ppu.reset();
-    this.timer.reset(this.dmgCompat ? 0x2678 : 0xabcc);
-    this.apu.reset();
+    // Post-boot DIV counter (TCAGBD initial values): DMG $ABCC,
+    // CGB running a DMG cart $2678, CGB native $1EA0. The APU
+    // frame-sequencer phase derives from the same counter.
+    const divCounter = this.dmgCompat ? 0x2678 : this.model === "CGB" ? 0x1ea0 : 0xabcc;
+    this.timer.reset(divCounter);
+    this.apu.reset(divCounter);
     this.joypad.reset();
     this.serial.reset();
     this.cycles = 0;
@@ -159,6 +164,7 @@ export class GameBoy {
       const frozen = (this.bus as any).consumeSpeedSwitchT?.() ? true : false;
       const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
       (this.ppu as any).cgbDoubleSpeed = isDouble;
+      (this.ppu as any).cpuHalted = this.cpu.halted || this.cpu.stopped;
       let ppuTick: number;
       if (isDouble) {
         const total = this.doubleSpeedCarry + c;

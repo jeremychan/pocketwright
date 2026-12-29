@@ -268,7 +268,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     const isCgbDPlus = ctx.cgbModel === "D" || ctx.cgbModel === "E" || false;
     const isCgbD = ctx.cgbModel === "D" || false;
     const isDoubleSpeed = !!(ctx.isDoubleSpeed || ctx.doubleSpeed || ctx.cgbDoubleSpeed || ctx.key1Double || ctx.isDouble || ctx.bus?.isDoubleSpeed?.());
-    var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgbD; // faithful CGB-D single-speed 1->0 pulse 1T, double any 2T per SameBoy sm83_cpu.c 272-296, enable CGB-D both speeds
+    var tileSelGlitchEnable = tune.tileSelGlitchEnable ?? isCgb; // TILE_SEL write glitch exists on all CGB revisions (SameBoy sm83_cpu.c GB_CONFLICT_LCDC_CGB: single-speed 1->0 pulse 1T, double any 2T); only the glitched data differs on CGB-D. cgbModel is never set, so gating on isCgbD disabled it entirely.
     const tileSelLowOffset = tune.tileSelLowOffset ?? 2; // faithful per task LOW_T1 = 80+mode3Cycles+2, HIGH = +5, 3T spacing LOW->HIGH
     const tileSelHighOffset = tune.tileSelHighOffset ?? 4;
     const tileSelSampleMode = tune.tileSelSampleMode ?? 0; // 0=mode3,1=pos,2=pos+8,3=mode3+8,4=pos+7 — 0 restores 69b80cd best (8860/61e206) while keeping 7/7 quick PASS + win_en_multiple PASS
@@ -753,13 +753,28 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         }
     };
     const sprites = [];
-    for (let i = 0; i < 40; i++) {
-        const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
-        const isTallLatched = (getLcdcAtOamDot(i * 2) & 0x04) !== 0;
-        const h = isTallLatched ? 16 : 8;
-        if (ly >= sy && ly < sy + h) {
-            if (sprites.length < 10)
-                sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
+    // Mode-2 scan snapshot from the PPU tick (SameBoy
+    // add_object_from_index): authoritative when present for this
+    // line, because it applied the OAM DMA stale-bus/conflict rules
+    // at scan time. Tile/flags are still read at fetch time below
+    // (with the DMA dest conflict), as on hardware.
+    const scanSnap = (ctx.scanSprites && ctx.scanLy === ly && ctx.scanSerial === ctx.lineSerial)
+        ? ctx.scanSprites
+        : null;
+    if (scanSnap) {
+        for (const s of scanSnap) {
+            sprites.push({ x: s.x - 8, y: s.y - 16, tile: oam[s.idx * 4 + 2], flags: oam[s.idx * 4 + 3], idx: s.idx, isTall: s.tall });
+        }
+    }
+    else {
+        for (let i = 0; i < 40; i++) {
+            const sy = oam[i * 4] - 16, sx = oam[i * 4 + 1] - 8, tile = oam[i * 4 + 2], flags = oam[i * 4 + 3];
+            const isTallLatched = (getLcdcAtOamDot(i * 2) & 0x04) !== 0;
+            const h = isTallLatched ? 16 : 8;
+            if (ly >= sy && ly < sy + h) {
+                if (sprites.length < 10)
+                    sprites.push({ x: sx, y: sy, tile, flags, idx: i, isTall: isTallLatched });
+            }
         }
     }
     sprites.sort((a, b) => (a.x - b.x) || (a.idx - b.idx));
@@ -1295,8 +1310,14 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 const bgPixRaw = it.bgPix & 3;
                 const sprPix = it.sprPix & 3;
                 const sprPal = it.sprPal & 1;
-                const bgPri = it.bgPri;
                 const effDot = it.dot;
+                // SameBoy mixing: bg_priority = BG tile attr priority OR
+                // sprite priority bit; on CGB, LCDC BG_EN=0 clears it
+                // (sprites always on top). cgb-acid2 eyes: front sprites
+                // over priority-attr BG tiles must stay hidden. The raw
+                // LCDC bit is read via getLcdcExact because
+                // getLcdcBgEnEffAt forces BG enabled on CGB.
+                const bgPri = it.bgPri || (isCgb && it.bgAttrPri && (getLcdcExact(effDot) & 0x01) !== 0);
                 let bgIdx = bgPixRaw;
                 if (!getLcdcBgEnEffAt(effDot, true) && !isCgb)
                     bgIdx = 0;
@@ -2188,8 +2209,29 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             }
             const objIdx = visible_objs[n_visible_objs - 1];
             const objY = objects_y[n_visible_objs - 1];
-            const objFlags = oam[objIdx * 4 + 3] & 0xff;
-            const objTile = oam[objIdx * 4 + 2] & 0xff;
+            let objFlags = oam[objIdx * 4 + 3] & 0xff;
+            let objTile = oam[objIdx * 4 + 2] & 0xff;
+            // SameBoy oam_read DMA conflict at object fetch: while an OAM
+            // DMA transfer is in flight, the tile/flags reads return the
+            // OAM bytes at the DMA dest index, not the object's own.
+            // Fetch dot in line coordinates is 80+mode3Cycles here.
+            if (ctx.dmaLog && ctx.dmaLog.length) {
+                const fetchAbs = (ctx.lineStartAbs ?? 0) + 80 + mode3Cycles;
+                for (let di = ctx.dmaLog.length - 1; di >= 0; di--) {
+                    const elapsed = fetchAbs - ctx.dmaLog[di].startAbs;
+                    if (elapsed < 0 || elapsed >= 162 * 4)
+                        continue;
+                    const dest = Math.floor(elapsed / 4) - 1;
+                    if (dest > 0 && dest < 0xa0) {
+                        objTile = oam[dest & ~1] & 0xff;
+                        objFlags = oam[(dest & ~1) | 1] & 0xff;
+                    }
+                    break;
+                }
+            }
+            // Object fetch overwrites the mode-2 Y bus with the tile byte
+            // (SameBoy display.c), which a DMA-staled scan next line reuses.
+            ctx.mode2YBus = objTile;
             // OBJ_SIZE is read live when each tile-data byte's line address is
             // computed (SameBoy get_object_line_address is called once for the
             // low byte and again, 2 dots later, for the high byte), so a
@@ -2368,7 +2410,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     }
                     if (useOutputDelay) {
                         // Push raw pixels into delay line, keep lcd_x/pos in sync at push time
-                        q.push({ x: lcd_x, bgPix: bgPixRaw & 3, bgPal: bgItemForRender ? bgItemForRender.pal : 0, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, stamp: outputTicks, dot });
+                        q.push({ x: lcd_x, bgPix: bgPixRaw & 3, bgPal: bgItemForRender ? bgItemForRender.pal : 0, sprPix: sprPix ?? 0, sprPal, bgPri: sprBgPri, bgAttrPri: bgItemForRender ? bgItemForRender.bgPri : false, stamp: outputTicks, dot });
                         pos++;
                         lcd_x++;
                     }
@@ -2385,11 +2427,17 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                         let finalIdx = bgIdx;
                         let useSpr = false;
                         if (sprPix !== null && sprPix !== 0) {
-                            if (!bgEnEff) {
+                            // SameBoy mixing (see delay flush): BG attr priority
+                            // OR sprite priority hides the sprite behind nonzero
+                            // BG; CGB BG_EN=0 clears both.
+                            const bgPriority = isCgb
+                                ? ((getLcdcExact(dot) & 0x01) !== 0 && (sprBgPri || (bgItemForRender ? bgItemForRender.bgPri : false)))
+                                : sprBgPri;
+                            if (!bgEnEff && !isCgb) {
                                 useSpr = true;
                                 finalIdx = sprPix;
                             }
-                            else if (sprBgPri && bgIdx !== 0) {
+                            else if (bgPriority && bgIdx !== 0) {
                                 useSpr = false;
                                 finalIdx = bgIdx;
                             }
@@ -2751,8 +2799,8 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 const bgPixRaw = it.bgPix & 3;
                 const sprPix = it.sprPix & 3;
                 const sprPal = it.sprPal & 1;
-                const bgPri = it.bgPri;
                 const curOutDot = it.dot;
+                const bgPri = it.bgPri || (isCgb && it.bgAttrPri && (getLcdcExact(curOutDot) & 0x01) !== 0);
                 let bgIdx = bgPixRaw;
                 if (!getLcdcBgEnEffAt(curOutDot, true) && !isCgb)
                     bgIdx = 0;
