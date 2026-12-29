@@ -33,6 +33,9 @@ interface PpuIrqSink {
 export class PPU {
   private fb = createFramebuffer();
   private model: string;
+  // CGB running a DMG cartridge: BGP/OBP shade mapping through the
+  // boot-selected grayscale palettes instead of palette RAM colours.
+  dmgCompat = false;
 
   // regs — stored as named fields for clarity but mirrored in regs array for serialize
   private lcdc = 0x91;
@@ -263,6 +266,7 @@ export class PPU {
     this.vbk = 0; this.bcps = 0; this.ocps = 0;
     this.bgPalette.fill(0);
     this.objPalette.fill(0);
+    if (this.dmgCompat) this.syncCompatPalettes();
     this.winLineCounter = 0xFF;
     this.wyTriggered = false;
     this.wyTriggerLine = -1;
@@ -301,6 +305,26 @@ export class PPU {
       this.mode = 2;
       this.updateMode3Len();
     }
+  }
+
+  // DMG compatibility palettes: each BGP/OBP 2-bit shade field selects
+  // a grayscale level (white/light/dark/black). Materialised into
+  // palette RAM so the CGB colour path renders compat output; BG
+  // palette 0 is the one tile attributes select (bank 1 is zeroed).
+  private syncCompatPalettes(): void {
+    const levels = [31, 21, 10, 0]; // RGB555 gray per shade
+    const fill = (ram: Uint8Array, pal: number, reg: number) => {
+      for (let i = 0; i < 4; i++) {
+        const k = levels[(reg >> (i * 2)) & 3];
+        const c = k * 1057; // r5=g5=b5=k
+        ram[pal * 8 + i * 2] = c & 0xff;
+        ram[pal * 8 + i * 2 + 1] = (c >> 8) & 0xff;
+      }
+    };
+    for (let pal = 0; pal < 8; pal++) fill(this.bgPalette, pal, this.bgp);
+    fill(this.objPalette, 0, this.obp0);
+    fill(this.objPalette, 1, this.obp1);
+    for (let pal = 2; pal < 8; pal++) fill(this.objPalette, pal, this.obp0);
   }
 
   private clearMidScanlineHistory(): void {
@@ -972,6 +996,7 @@ export class PPU {
       }
       case 0xff47: {
         this.bgp = v; this.regs[7] = v;
+        if (this.dmgCompat) this.syncCompatPalettes();
         if (this.isLcdOn() && this.ly < 144) {
           this.bgpWrites.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.bgpWrites.length > 32) this.bgpWrites.shift();
@@ -980,6 +1005,7 @@ export class PPU {
       }
       case 0xff48: {
         this.obp0 = v; this.regs[8] = v;
+        if (this.dmgCompat) this.syncCompatPalettes();
         if (this.isLcdOn() && this.ly < 144) {
           this.obp0Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp0Writes.length > 32) this.obp0Writes.shift();
@@ -988,6 +1014,7 @@ export class PPU {
       }
       case 0xff49: {
         this.obp1 = v; this.regs[9] = v;
+        if (this.dmgCompat) this.syncCompatPalettes();
         if (this.isLcdOn() && this.ly < 144) {
           this.obp1Writes.push({ dot: this.cyclesInLine, ly: this.ly, val: v });
           if (this.obp1Writes.length > 32) this.obp1Writes.shift();

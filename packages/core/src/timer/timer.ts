@@ -14,8 +14,8 @@ export class Timer {
     else { this.reloadState = 0; this.reloadCounter = 0; }
   }
 
-  reset(): void {
-    this.div = 0xabcc; // DMG post-boot DIV counter
+  reset(divCounter = 0xabcc): void {
+    this.div = divCounter; // post-boot DIV counter (DMG $ABCC, CGB DMG-compat $2678)
     this.tima = 0; this.tma = 0; this.tac = 0;
     this.prevAndResult = 0;
     this.reloadState = 0; this.reloadCounter = 0;

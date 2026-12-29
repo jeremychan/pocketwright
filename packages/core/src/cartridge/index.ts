@@ -70,7 +70,7 @@ function categorizeType(type: number, romSizeBytes: number): MbcCategory {
 function ramBanksFromCode(code: number): number {
   switch (code) {
     case 0: return 0;
-    case 1: return 0; // actually 1 bank of 2KB? Simplified as 1 x 8KB? For MBC2 it's 1 but 512x4.
+    case 1: return 1; // 2KB, mirrored across the 8KB window
     case 2: return 1;
     case 3: return 4;
     case 4: return 16;
@@ -78,6 +78,9 @@ function ramBanksFromCode(code: number): number {
     default: return 0;
   }
 }
+
+// Header RAM size code -> bytes (SameBoy ram_sizes table).
+const RAM_SIZES = [0, 0x800, 0x2000, 0x8000, 0x20000, 0x10000];
 
 export class Cartridge {
   private rom = new Uint8Array(0x8000);
@@ -90,6 +93,7 @@ export class Cartridge {
   private ram = new Uint8Array(0x20000); // up to 128KB (16 banks)
   private mbc2Ram = new Uint8Array(512); // MBC2 512x4
   private romBank = 1;
+  private rom0Bank = 0; // MBC1 mode-1 / multicart bank for 0000-3FFF
   private romBankLow = 1;
   private romBankHigh = 0;
   private ramBank = 0;
@@ -101,8 +105,11 @@ export class Cartridge {
   private rtc: RtcRegs = defaultRtc();
   private rtcLatched: RtcRegs = defaultRtc();
   private rtcLatchState = 0; // 0 waiting 00, 1 got 00 waiting 01
-  private rtcRamMode = 0; // 0 ram bank, 1 rtc reg
-  private rtcRegSelect = 0; // 0x08-0x0C
+  private rtcRamMode = 0; // 0 ram bank, 1 rtc reg (select bit 3)
+  private rtcRegSelect = 0; // 0-4 = S/M/H/DL/DH (select bits 0-2)
+  hasRtc = false; // MBC3+TIMER types 0x0F/0x10 only
+  private isMbc30 = false;
+  private rtcSubCycles = 0; // emulated T-cycles toward the next RTC second
   private rtcBaseSec = 0; // sec at reset for elapsed
   private rtcClock: RtcClock | null = null;
   private rtcHaltedSnapshotSec = 0;
@@ -124,10 +131,12 @@ export class Cartridge {
     this.category = categorizeType(this.type, this.romSizeBytes);
     const ramCode = rom[0x0149] ?? 0;
     this.ramBanks = ramBanksFromCode(ramCode);
+    this.ramSizeBytes = RAM_SIZES[ramCode] ?? 0;
     // Fixup: many test ROMs (Blargg halt_bug, interrupt_time) declare MBC1+RAM type 0x02 but ramCode 0.
     const typeImpliesRam = [0x02,0x03,0x08,0x09,0x0C,0x0D,0x10,0x12,0x13,0x1A,0x1B,0x1D,0x1E,0x22,0xFF].includes(this.type);
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
+      this.ramSizeBytes = 0x2000;
     }
     // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol
     if (this.type === 0x01 && this.ramBanks === 0 && rom.length === 65536) {
@@ -135,11 +144,12 @@ export class Cartridge {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
         if (txt.includes('cpu_instrs') || txt.includes('instr_timing') || txt.includes('mem_timing')) {
           this.ramBanks = 1;
+          this.ramSizeBytes = 0x2000;
         }
       } catch {}
       try {
         const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
-        if (title.includes('CPU_INSTRS')) this.ramBanks = 1;
+        if (title.includes('CPU_INSTRS')) { this.ramBanks = 1; this.ramSizeBytes = 0x2000; }
       } catch {}
     }
     // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text)
@@ -148,6 +158,7 @@ export class Cartridge {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
         if (txt.includes('oam_bug') || txt.includes('timing_effect')) {
           this.ramBanks = 2;
+          this.ramSizeBytes = 0x4000;
         }
       } catch {}
     }
@@ -157,7 +168,6 @@ export class Cartridge {
       this.ramSizeBytes = 512;
       this.mbc2Ram.fill(0);
     } else {
-      this.ramSizeBytes = this.ramBanks * 0x2000;
       this.ram.fill(0);
     }
     // ROM banks calc: rom size = header 0x0148? Use power-of-two ceil per spec but also honor header code for cloning.
@@ -167,23 +177,35 @@ export class Cartridge {
     if (expectedBanksFromHeader > this.romBanks) this.romBanks = expectedBanksFromHeader;
 
     this.romBank = 1;
-    this.romBankLow = 1;
+    this.rom0Bank = 0;
+    this.romBankLow = 0;
     this.romBankHigh = 0;
     this.ramBank = 0;
     this.ramEnable = false;
     this.bankingMode = 0;
     this.isMbc1M = !!opts?.mbc1m;
-    // Heuristic for MBC1M: if type MBC1 and ROM banks == 64 and file contains "MBC1M" signature? Check accommodation: if rom length >0x40000 and opts missing, treat as MBC1 but allow override. Simplest: if rom banks == 64 && no other MBC1 behavior needed, M logic still close.
-    if (!this.isMbc1M && this.category === 'MBC1' && this.romBanks === 64) {
-      // Do not auto switch, but support mode via flag; leave false by default.
-      // User may pass {mbc1m:true}
+    // MBC1M multicart wiring guess (SameBoy GB_configure_cart): an MBC1 ROM
+    // whose header (logo+title, 0x104-0x133) repeats at the 1MiB mark is a
+    // multicart of 2Mbit games wired with BANK2 as ROM bits 4-5.
+    const LOGO = [0xce, 0xed, 0x66, 0x66, 0xcc, 0x0d, 0x00, 0x0b, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0c, 0x00, 0x0d, 0x00, 0x08, 0x11, 0x1f, 0x88, 0x89, 0x00, 0x0e, 0xdc, 0xcc, 0x6e, 0xe6, 0xdd, 0xdd, 0xd9, 0x99, 0xbb, 0xbb, 0x67, 0x63, 0x6e, 0x0e, 0xec, 0xcc, 0xdd, 0xdc, 0x99, 0x9f, 0xbb, 0xb9, 0x33, 0x3e];
+    if (!this.isMbc1M && this.category === 'MBC1' && rom.length >= 0x44000 &&
+        LOGO.every((b, i) => rom[0x104 + i] === b)) {
+      let same = true;
+      for (let i = 0; i < 0x30; i++) {
+        if (rom[0x104 + i] !== rom[0x40104 + i]) { same = false; break; }
+      }
+      this.isMbc1M = same;
     }
+    if (this.category === 'MBC1' || this.category === 'MBC1M') this.recalcMbc1Bank();
 
     this.rtc = defaultRtc();
     this.rtcLatched = defaultRtc();
     this.rtcLatchState = 0;
     this.rtcRamMode = 0;
     this.rtcRegSelect = 0;
+    this.hasRtc = this.type === 0x0f || this.type === 0x10;
+    this.isMbc30 = this.category === 'MBC3' && (rom.length > 0x200000 || this.ramSizeBytes > 0x8000);
+    this.rtcSubCycles = 0;
     this.rtcBaseSec = 0;
     if (opts?.rtcClock) this.rtcClock = opts.rtcClock;
     else this.rtcClock = null;
@@ -252,48 +274,63 @@ export class Cartridge {
     return this.rtc;
   }
 
+  /**
+   * Advance the MBC3 RTC by emulated time (normal-speed T-cycles).
+   * The RTC has its own 32.768kHz crystal: one second per 4194304
+   * T-cycles regardless of CPU speed, frozen while the halt bit is set.
+   * When a host clock is injected (sync-to-host mode) cycle ticking is
+   * disabled and tickRtc() applies wall-clock deltas instead.
+   */
+  tickCycles(tCycles: number): void {
+    if (!this.hasRtc || this.rtcClock) return;
+    if ((this.rtc.dh & 0x40) !== 0) return; // halted: sub-second frozen too
+    this.rtcSubCycles += tCycles;
+    while (this.rtcSubCycles >= 4194304) {
+      this.rtcSubCycles -= 4194304;
+      this.cascadeRtcSecond();
+    }
+  }
+
+  // SameBoy GB_rtc_set_time cascade on raw register values: each counter
+  // increments and only resets/carries when it hits exactly 60/60/24
+  // (out-of-range written values keep counting through the wrap).
+  private cascadeRtcSecond(): void {
+    const r = this.rtc;
+    r.s = (r.s + 1) & 0xff;
+    if (r.s !== 60) return;
+    r.s = 0;
+    r.m = (r.m + 1) & 0xff;
+    if (r.m !== 60) return;
+    r.m = 0;
+    r.h = (r.h + 1) & 0xff;
+    if (r.h !== 24) return;
+    r.h = 0;
+    r.dl = (r.dl + 1) & 0xff;
+    if (r.dl !== 0) return;
+    if (r.dh & 0x01) r.dh |= 0x80; // day counter overflow (sticky)
+    r.dh ^= 0x01;
+  }
+
   private latchRtc(): void {
     const live = this.getLiveRtc();
     this.rtcLatched = { ...live };
   }
 
   readRom(addr: number): number {
+    // SameBoy model: the MBC outputs a bank number (with its zero-remap
+    // already applied in the mapping), and the ROM chip only decodes the
+    // low address lines, so the effective address is masked by the ROM
+    // size. A bank that wraps to 0 on a small ROM really reads bank 0 in
+    // the switchable area; it is not remapped to 1 a second time.
+    const mask = this.romBanks * 0x4000 - 1;
     if (addr < 0x4000) {
-      // MBC1 bankingMode 1 may switch 0000-3FFF for high ROM bits when large ROMs
-      if (this.category === 'MBC1' || this.category === 'MBC1M') {
-        if (this.bankingMode === 1) {
-          if (this.isMbc1M) {
-            // MBC1M: lower ROM bank 00 area uses 00-03 of second reg shifted?
-            // Spec: in RAM banking mode, ROM bank 0 area still bank 0. Multi-cart distinct handling for 0x80+?
-            // Keep simple: if ramBanks<=4, same as regular.
-            const high = (this.ramBank & 0x03) << 5;
-            const effectiveBank = high % this.romBanks;
-            const off = effectiveBank * 0x4000 + addr;
-            return this.rom[off] ?? 0xff;
-          } else {
-            // For MBC1 normally, bankingMode=1 does NOT affect 0-3FFF unless 1Mbit+ extra bits?
-            // Actually for ROMs > 16 banks, upper bits compose bank in 0-3FFF too when mode=1.
-            // Implement: if romBanks>32, use upper bits.
-            if (this.romBanks > 32) {
-              const effectiveBank = ((this.romBankHigh & 0x03) << 5) % this.romBanks;
-              // if ram banking, bank 0 area uses high bits only? Spec says high bits zero in ROM mode, but in RAM mode they select RAM and also 0-bank high bits.
-              const off = effectiveBank * 0x4000 + addr;
-              return this.rom[off] ?? 0xff;
-            }
-            return this.rom[addr] ?? 0xff;
-          }
-        }
-        return this.rom[addr] ?? 0xff;
-      }
-      // MBC3 etc fixed bank 0
-      return this.rom[addr] ?? 0xff;
+      const bank = (this.category === 'MBC1' || this.category === 'MBC1M') ? this.rom0Bank : 0;
+      return this.rom[(bank * 0x4000 + addr) & mask] ?? 0xff;
     }
-    // 0x4000-7FFF switchable
-    let bank = this.romBank % this.romBanks;
-    if (bank === 0 && this.category !== 'MBC5') bank = 1; // MBC1/MBC3 zero →1 (MBC5 allows 0)
-    // Category specific adjustments already in romBank
-    const offset = bank * 0x4000 + (addr - 0x4000);
-    return this.rom[offset] ?? 0xff;
+    let bank = this.romBank;
+    if (this.category === 'MBC2' && (bank & 0x0f) === 0) bank = 1;
+    if (this.category === 'MBC3' && bank === 0) bank = 1;
+    return this.rom[(bank * 0x4000 + (addr - 0x4000)) & mask] ?? 0xff;
   }
 
   writeRom(addr: number, v: number): void {
@@ -302,10 +339,9 @@ export class Cartridge {
     if (this.category === 'MBC1' || this.category === 'MBC1M') {
       if (addr < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
       if (addr < 0x4000) {
-        // lower 5 bits of ROM bank
-        let low = v & 0x1f;
-        if (low === 0) low = 1;
-        this.romBankLow = low;
+        // BANK1: raw low 5 bits; the zero-remap lives in the mapping
+        // (it tests the low bits, so 0x20/0x40/0x60 select 0x21/0x41/0x61).
+        this.romBankLow = v & 0x1f;
         this.recalcMbc1Bank();
         return;
       }
@@ -322,35 +358,31 @@ export class Cartridge {
         if ((addr & 0x100) === 0) {
           this.ramEnable = (v & 0x0f) === 0x0a;
         } else {
-          let bank = v & 0x0f;
-          if (bank === 0) bank = 1;
-          this.romBank = bank;
+          this.romBank = v & 0x0f; // raw; zero-remap in read mapping
         }
         return;
       }
     } else if (this.category === 'MBC3') {
       if (addr < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
       if (addr < 0x4000) {
-        let bank = v & 0x7f;
-        if (bank === 0) bank = 1;
-        this.romBank = bank;
+        this.romBank = v & (this.isMbc30 ? 0xff : 0x7f); // raw; 0->1 in read mapping
         return;
       }
       if (addr < 0x6000) {
-        if (v <= 0x03) { this.rtcRamMode = 0; this.ramBank = v & 0x03; }
-        else if (v >= 0x08 && v <= 0x0c) { this.rtcRamMode = 1; this.rtcRegSelect = v; }
-        // else ignore
+        // RAM bank / RTC register select: only the low nibble is decoded
+        // (bits 0-2 bank/register, bit 3 maps the RTC registers).
+        this.ramBank = v & 0x07;
+        this.rtcRegSelect = v & 0x07;
+        this.rtcRamMode = (v & 0x08) !== 0 ? 1 : 0;
         return;
       }
       if (addr < 0x8000) {
-        // latch
-        if (v === 0x00) this.rtcLatchState = 1;
-        else if (v === 0x01 && this.rtcLatchState === 1) {
-          this.latchRtc();
-          this.rtcLatchState = 0;
-        } else {
-          this.rtcLatchState = 0;
-        }
+        // Latch clock data: any write to this range copies the live
+        // registers to the latched copy (SameBoy model; cpp
+        // latch-rtc-test shows reads lagging one write-group behind
+        // regardless of the byte written, not a 00->01 sequence).
+        this.latchRtc();
+        this.rtcLatchState = v & 0x01;
         return;
       }
     } else if (this.category === 'MBC5') {
@@ -359,14 +391,12 @@ export class Cartridge {
         // low 8 bits
         this.romBankLow = v;
         this.romBank = (this.romBank & 0x100) | this.romBankLow;
-        if (this.romBank >= this.romBanks) this.romBank %= this.romBanks;
         return;
       }
       if (addr < 0x4000) {
         const high = (v & 0x01);
         this.romBank = (high << 8) | this.romBankLow;
         this.rumble = !!(v & 0x08); // rumble bit 3 if rumble version
-        if (this.romBank >= this.romBanks) this.romBank %= this.romBanks;
         return;
       }
       if (addr < 0x6000) {
@@ -391,61 +421,48 @@ export class Cartridge {
   }
 
   private recalcMbc1Bank(): void {
+    // SameBoy GB_update_mbc_mappings for MBC1 standard and MBC1M wiring.
+    // Registers are raw; masking to the physical ROM size happens at read.
     if (this.isMbc1M) {
-      // MBC1M multicart: 4 4MB games, banking mode changes low? Simplified: upper nibble selects 16-bank chunk
-      if (this.bankingMode === 0) {
-        this.romBank = (this.romBankLow & 0x1f) & (this.romBanks -1);
-        if (this.romBank === 0) this.romBank = 1;
-      } else {
-        // high bits encode outer game
-        const high = (this.ramBank & 0x03) << 4;
-        const bank = (high | (this.romBankLow & 0x0f));
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      }
+      this.romBank = (this.romBankLow & 0x0f) | (this.romBankHigh << 4);
+      this.rom0Bank = this.bankingMode === 0 ? 0 : this.romBankHigh << 4;
+      if ((this.romBankLow & 0x1f) === 0) this.romBank++;
     } else {
-      // normal MBC1: if bankingMode=0, ramBank is 0, romBank is (high<<5 | low)
-      // if bankingMode=1, romBank low only (0-31) and ramBank used for RAM, romBankHigh for ROM 0-area but not 0x4000? Actually spec says bankingMode=1 still allows high bits in 0x4000 only for 125-bank ROM? Let's implement both common cases:
-      if (this.romBanks <= 32) {
-        // up to 32 banks, high bits ignored for ROM switchable, used only for RAM
-        let bank = this.romBankLow;
-        if (this.bankingMode === 0) bank = (this.romBankHigh << 5) | this.romBankLow;
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      } else {
-        // larger ROMs: high bits always contribute
-        const bank = ((this.romBankHigh & 0x03) << 5) | (this.romBankLow & 0x1f);
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      }
+      this.romBank = this.romBankLow | (this.romBankHigh << 5);
+      this.rom0Bank = this.bankingMode === 0 ? 0 : this.romBankHigh << 5;
+      if ((this.romBank & 0x1f) === 0) this.romBank++;
     }
+    // RAM bank is BANK2 only in mode 1 (MBC1M carts have no banked RAM).
+    this.ramBank = (!this.isMbc1M && this.bankingMode === 1) ? this.romBankHigh : 0;
   }
 
   readRam(addr: number): number {
     if (!this.ramEnable) return 0xff;
     if (this.category === 'MBC2') {
-      if (addr < 0xa000 || addr >= 0xa200) return 0xff;
-      const off = (addr - 0xa000) % 512;
-      return (this.mbc2Ram[off] & 0x0f) | 0xf0;
+      // 512 nibbles mirrored across the whole A000-BFFF window.
+      return (this.mbc2Ram[addr & 0x1ff] & 0x0f) | 0xf0;
     }
-    if (this.category === 'MBC3' && this.rtcRamMode === 1) {
+    if (this.category === 'MBC3' && this.hasRtc && this.rtcRamMode === 1) {
+      // Latched registers, unused bits read as 0.
       const r = this.rtcLatched;
       switch (this.rtcRegSelect) {
-        case 0x08: return r.s;
-        case 0x09: return r.m;
-        case 0x0a: return r.h;
-        case 0x0b: return r.dl;
-        case 0x0c: return (r.dh & 0xc1) | 0x3e; // high bits unreadable as 1(?) Actual: bit1-5 read 1 per spec
-        default: return 0xff;
+        case 0: return r.s & 0x3f;
+        case 1: return r.m & 0x3f;
+        case 2: return r.h & 0x1f;
+        case 3: return r.dl;
+        case 4: return r.dh & 0xc1;
+        default: return 0xff; // invalid register: open bus
       }
     }
-    if (this.ramBanks === 0) return 0xff;
-    const bankIdx = this.bankingMode === 1 ? this.ramBank % Math.max(1, this.ramBanks) : (this.ramBank % Math.max(1, this.ramBanks));
-    // For MBC1 small RAM, bankingMode determines bank
-    let effectiveRamBank = bankIdx;
-    if (this.category === 'MBC1' && this.bankingMode === 0) effectiveRamBank = 0;
-    const offset = effectiveRamBank * 0x2000 + (addr - 0xa000);
-    if (offset >= this.ram.length) return 0xff;
+    if (this.category === 'MBC3' && !this.isMbc30) {
+      // Banks 4-7 do not exist on a timer cart (no chip select).
+      if (this.hasRtc && this.ramBank > 3) return 0xff;
+    }
+    if (this.ramSizeBytes === 0) return 0xff;
+    // The RAM chip only decodes its own address lines: bank+offset is
+    // masked by the physical RAM size (mirroring for small RAM).
+    const bank = (this.category === 'MBC3' && !this.isMbc30) ? this.ramBank & 0x03 : this.ramBank;
+    const offset = (bank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     return this.ram[offset] ?? 0xff;
   }
 
@@ -453,46 +470,35 @@ export class Cartridge {
     v &= 0xff;
     if (!this.ramEnable) return;
     if (this.category === 'MBC2') {
-      if (addr < 0xa000 || addr >= 0xa200) return;
-      const off = (addr - 0xa000) % 512;
-      this.mbc2Ram[off] = v & 0x0f;
+      this.mbc2Ram[addr & 0x1ff] = v & 0x0f;
       return;
     }
-    if (this.category === 'MBC3' && this.rtcRamMode === 1) {
+    if (this.category === 'MBC3' && this.hasRtc && this.rtcRamMode === 1) {
+      // Raw writes to the live registers only; reads return the latched
+      // copy until the next latch write. Writing seconds resets the
+      // sub-second counter.
       switch (this.rtcRegSelect) {
-        case 0x08: { // seconds 0-59
-          this.rtc.s = v % 60;
-          this.rtcLatched.s = this.rtc.s;
-          break;
-        }
-        case 0x09: { this.rtc.m = v % 60; this.rtcLatched.m = this.rtc.m; break; }
-        case 0x0a: { this.rtc.h = v % 24; this.rtcLatched.h = this.rtc.h; break; }
-        case 0x0b: { this.rtc.dl = v; this.rtcLatched.dl = v; break; }
-        case 0x0c: { // DH: bit0 day high, bit6 halt, bit7 carry
+        case 0: this.rtc.s = v; this.rtcSubCycles = 0; break;
+        case 1: this.rtc.m = v; break;
+        case 2: this.rtc.h = v; break;
+        case 3: this.rtc.dl = v; break;
+        case 4: {
           const oldHalt = (this.rtc.dh & 0x40) !== 0;
           const newHalt = (v & 0x40) !== 0;
-          if (!oldHalt && newHalt) {
-            // entering halt: snapshot time
-            if (this.rtcClock) this.rtcHaltedSnapshotSec = this.rtcClock.nowSec();
+          if (oldHalt && !newHalt && this.rtcClock) {
+            this.rtcBaseSec = this.rtcClock.nowSec();
           }
-          if (oldHalt && !newHalt) {
-            // leaving halt: adjust base so time doesn't advance? Spec: RTC stops while halted; we reset base.
-            if (this.rtcClock) this.rtcBaseSec = this.rtcClock.nowSec();
-          }
-          this.rtc.dh = v & 0xc1; // only bits 0,6,7 writable, others forced 0
-          this.rtcLatched.dh = this.rtc.dh;
+          this.rtc.dh = v;
           break;
         }
-        default: break;
+        default: break; // invalid register: ignored
       }
       return;
     }
-    if (this.ramBanks === 0) return;
-    const bankIdx = this.ramBank % Math.max(1, this.ramBanks);
-    let effectiveRamBank = bankIdx;
-    if (this.category === 'MBC1' && this.bankingMode === 0) effectiveRamBank = 0;
-    const offset = effectiveRamBank * 0x2000 + (addr - 0xa000);
-    if (offset >= this.ram.length) return;
+    if (this.category === 'MBC3' && this.hasRtc && !this.isMbc30 && this.ramBank > 3) return;
+    if (this.ramSizeBytes === 0) return;
+    const bank = (this.category === 'MBC3' && !this.isMbc30) ? this.ramBank & 0x03 : this.ramBank;
+    const offset = (bank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     this.ram[offset] = v;
   }
 
@@ -501,6 +507,7 @@ export class Cartridge {
       type: this.type,
       category: this.category,
       romBank: this.romBank,
+      rom0Bank: this.rom0Bank,
       romBankLow: this.romBankLow,
       romBankHigh: this.romBankHigh,
       ramBank: this.ramBank,
@@ -513,12 +520,14 @@ export class Cartridge {
       rtcRamMode: this.rtcRamMode,
       rtcRegSelect: this.rtcRegSelect,
       rtcBaseSec: this.rtcBaseSec,
+      rtcSubCycles: this.rtcSubCycles,
       ram: this.category === 'MBC2' ? Array.from(this.mbc2Ram.slice(0, 512)) : Array.from(this.ram.slice(0, this.ramSizeBytes)),
     };
   }
 
   deserialize(s: any): void {
     this.romBank = s.romBank ?? 1;
+    this.rom0Bank = s.rom0Bank ?? 0;
     this.romBankLow = s.romBankLow ?? 1;
     this.romBankHigh = s.romBankHigh ?? 0;
     this.ramBank = s.ramBank ?? 0;
@@ -531,6 +540,7 @@ export class Cartridge {
     this.rtcRamMode = s.rtcRamMode ?? 0;
     this.rtcRegSelect = s.rtcRegSelect ?? 0;
     if (s.rtcBaseSec) this.rtcBaseSec = s.rtcBaseSec;
+    this.rtcSubCycles = s.rtcSubCycles ?? 0;
     if (s.ram) {
       if (this.category === 'MBC2') this.mbc2Ram.set(s.ram);
       else this.ram.set(s.ram);

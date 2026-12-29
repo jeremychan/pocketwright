@@ -1,3 +1,43 @@
+# Pocketwright Status — 2026-12-29 MBC/RTC/CGB-boot 232/261 (was 219/261)
+
+## Current (2026-12-29, trace/mbc-rtc-boot)
+- Measured shootout 219/261 -> 232/261 (DocBoy 258). Per-suite after
+  (before): acid 1/5, ashiepaws 0/3, ax6 1/3 (0), blargg 44/51,
+  cpp 3/4 (1; SGB excluded), daid 3/9 (2), mealybug 24/24,
+  mooneye 90/97 (81), samesuite 66/68. Net +13, no suite dropped.
+- Corrections: (1) SameBoy MBC bank mapping: raw bank registers,
+  zero-remap on low bits in the mapping, effective address masked
+  by physical ROM size at read (bank wrapping to 0 on small ROMs
+  reads bank 0), MBC1 mode-1 rom0 bank, MBC1M multicart wiring
+  (header repeat at 1MiB, BANK2 as bits 4-5). (2) RAM size from
+  header table (incl. 2KB code 1), bank+offset masked by physical
+  RAM size; MBC2 512 nibbles mirror across A000-BFFF. Mooneye
+  emulator-only 21/28 -> 28/28. (3) SameBoy MBC3 RTC: ticks from
+  emulated time (1s/4194304 T, halt-frozen, seconds-write resets
+  sub-second), select decodes low nibble only, invalid banks 4-7
+  read FF/ignore writes on timer carts, raw register writes,
+  latched reads masked S/M 3F H 1F DH C1, any write to 6000-7FFF
+  latches, raw-counter cascade. Flips cpp latch/invalid-banks and
+  ax6 rtc3test-2. rtc3test-1/3 pass functionally but complete at
+  frames 689/1501 vs runner budgets 687/1315 (pace, not RTC rate:
+  measured 1.00 RTC-sec per emulated sec). (4) CGB DMG-compat
+  mode (DMG cart on CGB): boot regs AF1180 BC0000 DE0008 HL007C,
+  DIV counter $2678, BGP/OBP grayscale palette mapping. Flips
+  mooneye boot_regs-cgb, boot_div-cgbABCDE and daid stop_instr
+  (GBC).
+- Blargg cpu_instrs 09/11 pass with extra time (frames 548/1053
+  vs budgets 538/896) and instr_timing still fails #255: CPU
+  pace/cycle-count issue, isCpuInstrsAgg hack not involved
+  (individual ROMs); not chased this slice.
+- Gates: focused canonical 14/14, protected 8/8, mealybug
+  24/24, bun src 40/40, src+dist 80/80, core tsc PASS (2048MB),
+  dist rebuilt, full shootout measured 232/261.
+- Ranked remains (29 fails incl. 3 SGB/INFO-excluded): mooneye
+  STAT/PPU 6 + di_timing 1; blargg oam_bug 4 + cpu_instrs pace
+  2 + instr_timing 1; daid 5 (scanline_bgp x2, stop DMG,
+  speed_switch ly/stat); ax6 RTC pace 2; acid CGB 2 (90/116px);
+  ashiepaws 3; samesuite SGB 2.
+
 # Pocketwright Status — 2026-12-29 SameSuite APU 219/261 (was 151/261)
 
 ## Current (2026-12-29, trace/samesuite-apu)

@@ -51,6 +51,7 @@ export class GameBoy {
   }
   // Flag for cpu_instrs aggregate to apply PPU unstick workaround (avoids breaking oam_bug)
   private isCpuInstrsAgg = false;
+  private dmgCompat = false; // CGB model running a DMG cartridge
   private isSoundAgg = false;
 
   constructor(opts: GameBoyOptions = {}) {
@@ -79,6 +80,9 @@ export class GameBoy {
 
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
+    // Header $0143 bit 7: CGB-enhanced cartridge. A DMG cartridge on a
+    // CGB runs in DMG compatibility mode with its own boot-exit state.
+    this.dmgCompat = this.model === "CGB" && ((rom[0x143] ?? 0) & 0x80) === 0;
     // Faithful: no test-specific tuning - clear all __* globals that could leak from previous ROM in same process
     // 10/31 was leaking __PPU_TUNE__ from previous brute giving 10 PASS vs 3 PASS clean — need deterministic 10/31 honest base
     // Ensure PPU window/fetcher state fully reset for deterministic Mealybug (bgp_change, scx_low)
@@ -131,10 +135,11 @@ export class GameBoy {
   }
 
   reset(): void {
-    this.cpu.reset();
+    this.cpu.reset(this.dmgCompat);
     this.bus.reset();
+    this.ppu.dmgCompat = this.dmgCompat;
     this.ppu.reset();
-    this.timer.reset();
+    this.timer.reset(this.dmgCompat ? 0x2678 : 0xabcc);
     this.apu.reset();
     this.joypad.reset();
     this.serial.reset();
@@ -163,6 +168,7 @@ export class GameBoy {
       const ppuAny = this.ppu as any;
       const fast = ppuAny.fastMode;
       const aggFast = ppuAny.aggregateFast;
+      if (this.cartridge.hasRtc) this.cartridge.tickCycles(ppuTick);
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
         this.ppu.tick(ppuTick);
