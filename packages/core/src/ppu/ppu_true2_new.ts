@@ -738,6 +738,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let window_y_keep = window_y;
   let window_lc_reset_bug = false;
   let window_is_being_fetched = false;
+  let window_activated_this_line = false;
   var windowMapLatched = lastWinMap;
   var windowTileSelLatched = (lcdcLineStart & 0x10) !== 0;
   var windowMapLatchedValid = false;
@@ -1165,6 +1166,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         if (wxEff === 0 && (scxDirectForStall & 7) && !isCgb) { mode3Cycles++; }
         else if (wxEff === 166) { wx_166_interrupt_glitch = true; }
         wx_triggered = true;
+        window_activated_this_line = true;
         fetcher_state = FS.GET_TILE_T1;
         window_is_being_fetched = true;
         fetcher_y_cached = false;
@@ -1173,6 +1175,13 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
       }
     }
     if (wxEff === u8(pos + 7) && (!isCgb || wxEff === 0) && wx_triggered && !window_is_being_fetched && fetcher_state === FS.GET_TILE_T1 && bg_fifo.size_() === 8) {
+      insert_bg_pixel = true;
+    }
+    // DMG window pixel-insertion glitch (SameBoy PUSH case): WY
+    // triggered and WX matches at a tile boundary while WIN_EN is
+    // off inserts an empty pixel, even though the window never
+    // activates (win_en_multiple_wx ly15/39 single white pixels).
+    if (!isCgb && wyTriggered && !winEnEff && !wx_triggered && !disable_window_pixel_insertion_glitch && !window_activated_this_line && wxEff === u8(pos + 7) && fetcher_state === FS.GET_TILE_T1 && bg_fifo.size_() === 8) {
       insert_bg_pixel = true;
     }
     const x_for_object_match = (() => { const ret = pos + 8; if (ret < 0 || ret > 167) return 0; return ret; })();
