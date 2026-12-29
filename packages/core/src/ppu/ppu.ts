@@ -1803,8 +1803,14 @@ export class PPU {
     } else if (this.ly === 153 && this.cyclesInLine >= 12) {
       // Line 153: LYC comparison value becomes 0 at dot 12 (SameBoy
       // ly_for_comparison sequence 153 -> -1 -> 0), so LYC=0
-      // coincidence sets before line 0 begins.
+      // coincidence sets before line 0 begins. Record it in the
+      // frozen flag too: the first dot of line 0 evaluates through
+      // the pulse-delay freeze, and SameBoy's lyc_interrupt_line
+      // stays set across the boundary, so the STAT line must not
+      // drop and re-edge at line 0 (mooneye stat_irq_blocking
+      // dispatched there with LYC=0).
       lycCoincNow = this.lyc === 0;
+      this.lycEqLyFrozen = lycCoincNow;
     } else {
       // Normal: LYC flag updates immediately at LY increment or LYC write
       // No freeze for firstLineAfterEnable – LCD on should update immediately per stat_lyc_onoff R1-R4
@@ -1859,10 +1865,23 @@ export class PPU {
     // (SameBoy: mode_for_interrupt=0 at position 160, STAT line
     // evaluated at the mode-bits change, cycles_for_line ~258 for
     // SCX=0; mooneye intr_2_0_timing measures mode2->mode0 IRQ gap).
+    // It also persists into dots 0-3 of the next line: SameBoy
+    // keeps mode_for_interrupt=0 until the dot-3 line-start
+    // evaluation switches it to 2, so with mode-0 and mode-2 (or
+    // LYC) sources enabled the STAT line stays high across the
+    // boundary and the mode-2 pulse is blocked (mooneye
+    // stat_irq_blocking dispatched at line 1 dot 1 through the
+    // one-dot gap this closes).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
       const internalStart = 85 + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
+      if (this.ly >= 1 && this.cyclesInLine < 4) mode0Level = true;
+    }
+    if (mode0Enable && this.ly === 144 && this.cyclesInLine < 5) {
+      // Mode-0 source likewise persists into line 144 until the
+      // mode-1 edge at dot 5.
+      mode0Level = true;
     }
 
     // Mode1 level: ly >=144
