@@ -398,6 +398,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     // (tile_sel/bg_map/win_map/tile_sel_win/scy) while palette edges in
     // bgp_change_sprites/obp0_change stay at their DMG-B positions.
     let fetched_objs = 0;
+    const fetched_obj_idx = new Set();
     const outputShift = () => isCgb ? 0 : fetched_objs;
     const getScxAt = (dot) => ctx.getScxAt ? ctx.getScxAt(dot - writeLatency) : scxLineStart;
     const getScxDirect = (dot) => {
@@ -897,6 +898,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     let window_y_keep = window_y;
     let window_lc_reset_bug = false;
     let window_is_being_fetched = false;
+    let window_activated_this_line = false;
     var windowMapLatched = lastWinMap;
     var windowTileSelLatched = (lcdcLineStart & 0x10) !== 0;
     var windowMapLatchedValid = false;
@@ -922,6 +924,36 @@ export function renderScanlineTrueDMG2(ly, ctx) {
     let current_tile_attributes = 0;
     let fetcher_wait = 0;
     let during_object_fetch = false;
+    // WIN_EN is read live inside GET_TILE_T1 (SameBoy display.c: if
+    // WIN_EN off at T1, wx_triggered clears before the map/y/x choice,
+    // so that tile is BG). The fetcher step runs at the end of the dot,
+    // so the sample is as of T1 dot+1 in write-log terms; clearing at
+    // loop top instead fetches one extra window tile after a mid-line
+    // WIN_EN disable (win_en_multiple_wx). Activation checks at loop
+    // top keep the unshifted sample.
+    const clearWindowAtT1 = () => {
+        if (!wx_triggered)
+            return;
+        const d = 80 + mode3Cycles + 1 - writeLatency;
+        let winEn = (lcdcLineStart & 0x20) !== 0;
+        if (ctx.lcdcWrites) {
+            for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
+                const w = ctx.lcdcWrites[i];
+                if (w.ly !== ly)
+                    continue;
+                if (w.dot <= d) {
+                    winEn = (w.val & 0x20) !== 0;
+                    break;
+                }
+            }
+        }
+        if (!winEn) {
+            wx_triggered = false;
+            window_is_being_fetched = false;
+            fetcher_y_cached = false;
+            pendingWinDisable = false;
+        }
+    };
     const vramRead = (addr) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
     const updateWxGlitch = (posVal, wxVal) => {
         if (!isCgb || !cgbWxGlitchEnable) {
@@ -1044,7 +1076,11 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         return cur;
     };
     const getLcdcBgEnEffAt = (dot, isPushingActive) => {
-        dot -= writeLatency + outputShift();
+        // The first pixel of the line is sampled at its actual render
+        // dot: an object fetch that stalls before x=0 delays that
+        // pixel's BG_EN sample by the full stall, while later pixels
+        // use the output-shifted phase (bg_en x0 ly19-22 vs x1 ly25).
+        dot -= writeLatency + (lcd_x === 0 ? 0 : outputShift());
         // Faithful SameBoy display.c 653-748 render-time check at output dot 80+mode3+outDelay bgEnOffset 0 no FIFO clear sprites still drawn
         // DMG: curOn immediate, CPU already emits old|BG_EN 1T intermediate then new per sm83_cpu.c 219-280, PPU no double OR
         // CGB single: immediate, CGB double: 2T old age<2 prevOn:curOn per sm83_cpu.c 289-296
@@ -1317,36 +1353,11 @@ export function renderScanlineTrueDMG2(ly, ctx) {
         // WIN_EN delayed disable until tile boundary (SameBoy: wx_triggered cleared at GET_TILE_T1 when WIN_EN off)
         // pendingWinDisable handling: keep window_tile_x, don't reset LC (window_y)
         // SameBoy sm83_cpu.c:242 glitch: if old WIN_EN && !new && window_is_being_fetched -> disable_window_pixel_insertion_glitch
-        if (!winEnEff && wx_triggered) {
-            if (window_is_being_fetched) {
-                disable_window_pixel_insertion_glitch = true;
-            }
-            if (fetcher_state === 0 /* FS.GET_TILE_T1 */) {
-                // At tile boundary, disable now — keep window_tile_x and window_y (LC not reset)
-                wx_triggered = false;
-                window_is_being_fetched = false;
-                fetcher_y_cached = false;
-                pendingWinDisable = false;
-            }
-            else {
-                pendingWinDisable = true;
-                // Keep winEnEff true until boundary for fetcher continuity (pretend still enabled for this tile)
-                winEnEff = true;
-            }
+        if (!winEnEff && wx_triggered && window_is_being_fetched) {
+            disable_window_pixel_insertion_glitch = true;
         }
-        else if (winEnEff && pendingWinDisable) {
-            // WIN_EN toggles off then on quickly, cancel pending disable
-            pendingWinDisable = false;
-        }
-        // If pending disable and we reached GET_TILE_T1 on next iteration, it will be handled above
-        // Also handle case where pending disable set and we are at GET_TILE_T1 now but winEn already false — disable
-        if (pendingWinDisable && fetcher_state === 0 /* FS.GET_TILE_T1 */) {
-            wx_triggered = false;
-            window_is_being_fetched = false;
-            fetcher_y_cached = false;
-            pendingWinDisable = false;
-            winEnEff = false;
-        }
+        // wx_triggered itself clears inside GET_TILE_T1 (clearWindowAtT1),
+        // keeping window_tile_x and window_y (LC not reset).
         // Track WIN_EN toggle for LC bug: ensure LC not reset on disable, window_tile_x kept
         if (winEnEffRaw !== lastWinEn) {
             if (!winEnEffRaw && wx_triggered) {
@@ -1378,7 +1389,13 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     should_activate = true;
                 else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !checkWxJustChanged(dotBase)) {
                     should_activate = true;
-                    if (lcd_x > 0)
+                    // The lcd_x desync belongs to the WX-match late trigger.
+                    // When activation was instead delayed by WIN_EN being off
+                    // and this is the first dot it is back on, blob captures
+                    // show no desync: the window starts at the current lcd_x
+                    // (win_en_multiple_wx ly16/44).
+                    const winEnPrevDot = getWinEnAt(dotForWin - 1);
+                    if (winEnPrevDot && lcd_x > 0)
                         lcd_x--;
                 }
             }
@@ -1415,6 +1432,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                     wx_166_interrupt_glitch = true;
                 }
                 wx_triggered = true;
+                window_activated_this_line = true;
                 fetcher_state = 0 /* FS.GET_TILE_T1 */;
                 window_is_being_fetched = true;
                 fetcher_y_cached = false;
@@ -1424,6 +1442,13 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             }
         }
         if (wxEff === u8(pos + 7) && (!isCgb || wxEff === 0) && wx_triggered && !window_is_being_fetched && fetcher_state === 0 /* FS.GET_TILE_T1 */ && bg_fifo.size_() === 8) {
+            insert_bg_pixel = true;
+        }
+        // DMG window pixel-insertion glitch (SameBoy PUSH case): WY
+        // triggered and WX matches at a tile boundary while WIN_EN is
+        // off inserts an empty pixel, even though the window never
+        // activates (win_en_multiple_wx ly15/39 single white pixels).
+        if (!isCgb && wyTriggered && !winEnEff && !wx_triggered && !disable_window_pixel_insertion_glitch && !window_activated_this_line && wxEff === u8(pos + 7) && fetcher_state === 0 /* FS.GET_TILE_T1 */ && bg_fifo.size_() === 8) {
             insert_bg_pixel = true;
         }
         const x_for_object_match = (() => { const ret = pos + 8; if (ret < 0 || ret > 167)
@@ -1455,6 +1480,19 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             return false;
         };
         let outerSpriteSafety = 0;
+        // An object fetch aborted by OBJ_EN turning off still consumed
+        // its stall dots: it counts toward the output phase shift, and
+        // the aborted sprite must not be redrawn by the direct path.
+        // Evidence: obj_en_variant BGP edge at the right of the line is
+        // one pixel late exactly on lines where the only fetch aborts,
+        // and obj_en's residual pixels are direct redraws of the
+        // aborted sprite at its first column.
+        const markAbortedFetch = () => {
+            if (n_visible_objs > 0) {
+                fetched_obj_idx.add(visible_objs[n_visible_objs - 1]);
+                fetched_objs++;
+            }
+        };
         // SameBoy sprite-fetch sequencing (strongest candidate for BG_MAP/TILE_SEL/SCY failures):
         // SameBoy display.c ~1850-2020: during object fetch, BG fetcher is advanced until at least HIGH_T2 with non-empty FIFO,
         // then one extra fetcher advance +1T sleep, then second fetcher advance before 2T OAM metadata (Y, flags),
@@ -1469,6 +1507,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 fetchT1Dot = 80 + mode3Cycles;
                 fetchLowT1Dot = fetchT1Dot + 2;
                 fetchHighT1Dot = fetchT1Dot + 4;
+                clearWindowAtT1();
                 updateWxGlitch(pos, wxEff);
                 const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
                 const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1712,6 +1751,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 fetchT1Dot = 80 + mode3Cycles;
                 fetchLowT1Dot = fetchT1Dot + 2;
                 fetchHighT1Dot = fetchT1Dot + 4;
+                clearWindowAtT1();
                 updateWxGlitch(pos, wxEff);
                 const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
                 const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -2023,6 +2063,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                 advanceFetcherOneTFull();
                 if (object_fetch_aborted) {
                     const abortX = x_for_object_match;
+                    markAbortedFetch();
                     while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) {
                         n_visible_objs--;
                     }
@@ -2033,6 +2074,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             }
             if (object_fetch_aborted) {
                 const abortX = x_for_object_match;
+                markAbortedFetch();
                 while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) {
                     n_visible_objs--;
                 }
@@ -2058,6 +2100,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             }
             if (object_fetch_aborted) {
                 const abortX = x_for_object_match;
+                markAbortedFetch();
                 while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) {
                     n_visible_objs--;
                 }
@@ -2074,6 +2117,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             } // second advance + OAM tile/flags: 2 dots
             if (object_fetch_aborted) {
                 const abortX = x_for_object_match;
+                markAbortedFetch();
                 while (n_visible_objs > 0 && objects_x[n_visible_objs - 1] === abortX) {
                     n_visible_objs--;
                 }
@@ -2085,31 +2129,47 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             const objY = objects_y[n_visible_objs - 1];
             const objFlags = oam[objIdx * 4 + 3] & 0xff;
             const objTile = oam[objIdx * 4 + 2] & 0xff;
-            let tall;
-            if (isObjSizeChangeLy) {
-                tall = (getLcdcExact(80 + mode3Cycles) & 0x04) !== 0;
-            }
-            else {
+            // OBJ_SIZE is read live when each tile-data byte's line address is
+            // computed (SameBoy get_object_line_address is called once for the
+            // low byte and again, 2 dots later, for the high byte), so a
+            // mid-fetch LCDC write mixes rows: low byte from the old height,
+            // high byte from the new. On DMG blob the object-fetch sampling
+            // phase is the DMG-B phase (render dot minus fetches this line,
+            // like output-sampled registers); the extra blob tail dot stalls
+            // the BG fetcher, not the object fetch. Evidence: obj_size blob
+            // capture shows pix2 (low bit from 8px row, high bit from 16px
+            // row) exactly when the write lands between the two samples.
+            const tallAt = () => {
+                if (isObjSizeChangeLy) {
+                    const sampleDot = 80 + mode3Cycles + (isCgb ? 0 : 1 - outputShift());
+                    return (getLcdcExact(sampleDot) & 0x04) !== 0;
+                }
                 const sprForTall = sprites.find((s) => s.idx === objIdx);
-                tall = sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
-            }
-            let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
-            if (objFlags & 0x40)
-                tile_y ^= tall ? 0x0f : 0x07;
-            let lineAddr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
-            if (isCgb && (objFlags & 0x08))
-                lineAddr += 0x2000;
+                return sprForTall ? !!sprForTall.isTall : ((lcdcLineStart & 0x04) !== 0);
+            };
+            const lineAddrFor = (tall) => {
+                let tile_y = (ly - objY) & (tall ? 0x0f : 0x07);
+                if (objFlags & 0x40)
+                    tile_y ^= tall ? 0x0f : 0x07;
+                let addr = (tall ? (objTile & 0xFE) : objTile) * 16 + tile_y * 2;
+                if (isCgb && (objFlags & 0x08))
+                    addr += 0x2000;
+                return addr;
+            };
+            const lineAddr = lineAddrFor(tallAt());
             const low = vramRead(lineAddr & 0x1fff);
             mode3Cycles += 2;
-            const high = vramRead((lineAddr + 1) & 0x1fff);
+            const lineAddrHigh = lineAddrFor(tallAt());
+            const high = vramRead((lineAddrHigh + 1) & 0x1fff);
             mode3Cycles += isCgb ? 1 : 2; // DMG blob: 7-dot object-fetch tail (DMG-B: 6)
             const pal = isCgb ? (objFlags & 0x07) : ((objFlags & 0x10) ? 1 : 0);
             const bgPri = (objFlags & 0x80) !== 0;
             const flipX = (objFlags & 0x20) !== 0;
             const priority = isCgb ? objIdx : 0;
             oam_fifo.overlaySpriteRow(low, high, pal, bgPri, priority, flipX);
-            data_for_sel_glitch = vramRead((lineAddr + 1) & 0x1fff);
+            data_for_sel_glitch = vramRead((lineAddrHigh + 1) & 0x1fff);
             fetched_objs++;
+            fetched_obj_idx.add(objIdx);
             n_visible_objs--;
         }
         during_object_fetch = false;
@@ -2201,6 +2261,14 @@ export function renderScanlineTrueDMG2(ly, ctx) {
                         }
                         else {
                             for (const s of sprites) {
+                                // A fetched object's row is exactly what the OAM FIFO
+                                // holds; transparent FIFO pixels are transparent. The
+                                // direct path is only for objects the fetch never
+                                // reached -- redrawing a fetched sprite here with its
+                                // mode-2 scan height resurrects pixels the fetch
+                                // sampled as transparent (obj_size).
+                                if (fetched_obj_idx.has(s.idx))
+                                    continue;
                                 if (lcd_x < s.x || lcd_x >= s.x + 8)
                                     continue;
                                 const h = s.isTall ? 16 : 8;
@@ -2362,6 +2430,7 @@ export function renderScanlineTrueDMG2(ly, ctx) {
             fetchT1Dot = 80 + mode3Cycles;
             fetchLowT1Dot = fetchT1Dot + 2;
             fetchHighT1Dot = fetchT1Dot + 4;
+            clearWindowAtT1();
             // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931, with tunable sample modes for faithful CPU-PPU sync
             const bgDotMain = bgMapDotFor(pos, mode3Cycles, outDelay);
             const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
