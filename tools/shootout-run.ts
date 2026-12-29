@@ -164,7 +164,11 @@ function select(tests: ShootoutTest[], a: Args): ShootoutTest[] {
 
 function gitHead(): string {
   try {
-    return fs.readFileSync(path.join(root, ".git", "HEAD"), "utf8").trim();
+    const head = fs.readFileSync(path.join(root, ".git", "HEAD"), "utf8").trim();
+    if (head.startsWith("ref: ")) {
+      return fs.readFileSync(path.join(root, ".git", head.slice(5)), "utf8").trim();
+    }
+    return head;
   } catch {
     return "unknown";
   }
