@@ -724,15 +724,19 @@ export class PPU {
           modeBits = this.ly === 144 && this.cyclesInLine < 5 ? 0 : 1;
         } else {
           const physAt = (dot: number): number => {
+            // Physical windows are in the same shifted coordinate
+            // for every line (mode 3 at dots 80..80+mode3Len, STAT
+            // bits lagged 5 below). The first line after LCD enable
+            // has no OAM search: mode 0 where mode 2 would be. The
+            // second line is a normal visible line. Evidence:
+            // mooneye lcdon_timing reads STAT at dot 85 of the
+            // first line (SameBoy mode 3, Pocketwright mode 0 with
+            // the old dot-84 start) and dot 257 of the second line
+            // (SameBoy mode 0, Pocketwright mode 3 with the old
+            // +4 mode-3 end).
             if (this.firstLineAfterEnable) {
-              const mode3End = 80 + this.mode3Len; // firstLine fix
-              if (dot < 84) return 0;
-              if (dot < mode3End) return 3;
-              return 0;
-            } else if (this.secondLineAfterEnable) {
-              if (dot < 4) return 0;
-              if (dot < 80) return 2;
-              const mode3End = 80 + this.mode3Len + 4;
+              const mode3End = 80 + this.mode3Len;
+              if (dot < 80) return 0;
               if (dot < mode3End) return 3;
               return 0;
             } else {
@@ -772,15 +776,19 @@ export class PPU {
         // dot 6; Pocketwright dots run 1 later). The internal ly
         // also increments early at dot 452 of lines 2-142, so reads
         // in dots 452-455 still return the line being drawn.
-        // Evidence: mooneye hblank_ly_scx_timing mode-2 handler
-        // reads LY at dot 0 of the new line and SameBoy returns the
-        // previous line where Pocketwright returned the new one.
+        // Evidence: mooneye hblank_ly_scx_timing handler reads LY
+        // at dot 0 of the new line and SameBoy returns the
+        // previous line where Pocketwright returned the new one;
+        // mooneye lcdon_timing samples LY at dot 1 of line 1 after
+        // LCD enable and SameBoy already returns the new line, so
+        // the visible-line lag window is dot 0 only in
+        // Pocketwright coordinates.
         if (!this.isLcdOn()) return 0;
         const cil = this.cyclesInLine;
         if (this.ly === 153) return cil >= 6 ? 0 : 153;
         if (this.ly >= 144) return cil < 3 ? this.ly - 1 : this.ly;
         if (this.ly >= 3 && cil >= 452) return this.ly - 1;
-        if (this.ly >= 1 && cil < 4) return this.ly - 1;
+        if (this.ly >= 1 && cil === 0) return this.ly - 1;
         return this.ly;
       }
       case 0xff45: return this.lyc;
