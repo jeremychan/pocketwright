@@ -69,6 +69,15 @@ export class PPU {
   private mode: PpuMode = 0;
   private cyclesInLine = 0; // dots 0..455 within current scanline
   private mode3Len = 172; // variable per line
+  // Deferred scanline render: the last pixels leave the FIFO a few dots
+  // after the modelled mode 3 end (SameBoy: x=158/159 output at dots
+  // 255/256 with SCX=0, mode 3 STAT ends earlier), and a palette write
+  // landing in that window must be in the write history when the line is
+  // rendered. Rendering at mode3End+4 keeps STAT mode 0 timing unchanged
+  // while including those writes; sampling dots are computed in the
+  // renderer, not from render time.
+  private pendingRenderLy = -1;
+  private pendingRenderDot = -1;
 
   // VRAM up to 16KB (CGB 2 banks)
   private vram = new Uint8Array(0x4000);
@@ -197,6 +206,8 @@ export class PPU {
     this.mode = 0;
     this.cyclesInLine = 0;
     this.mode3Len = 172;
+    this.pendingRenderLy = -1;
+    this.pendingRenderDot = -1;
     this.vram.fill(0);
     {
       // POST_BOOT_VRAM — initial VRAM state after DMG boot ROM, tiles $00-$19 (416 bytes)
@@ -833,6 +844,8 @@ export class PPU {
           this.secondLineAfterEnable = false;
           this.thirdLineAfterEnable = false;
           this.clearMidScanlineHistory();
+          this.pendingRenderLy = -1;
+          this.pendingRenderDot = -1;
           this.fb.fill(0);
           this.vblankIrqPending = false;
           this.statIrqPending = false;
@@ -1219,7 +1232,8 @@ export class PPU {
             if (this.mode !== 0) {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
-              this.renderScanline(this.ly);
+              this.pendingRenderLy = this.ly;
+              this.pendingRenderDot = mode3End + 4;
             }
           }
         } else if (this.secondLineAfterEnable) {
@@ -1241,7 +1255,8 @@ export class PPU {
             if (this.mode !== 0) {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
-              this.renderScanline(this.ly);
+              this.pendingRenderLy = this.ly;
+              this.pendingRenderDot = mode3End + 4;
             }
           }
         } else {
@@ -1256,7 +1271,8 @@ export class PPU {
               this.mode = 0 as PpuMode;
               this.modeForIrq = 0;
               this.statMode = 0;
-              this.renderScanline(this.ly);
+              this.pendingRenderLy = this.ly;
+              this.pendingRenderDot = 80 + this.mode3Len + 4;
             }
           }
         }
@@ -1269,6 +1285,13 @@ export class PPU {
         if (this.cyclesInLine === me && this.ly < 144) {
           this.modeForIrq = 0;
         }
+      }
+
+      if (this.pendingRenderLy >= 0 && this.ly === this.pendingRenderLy && this.cyclesInLine >= this.pendingRenderDot) {
+        const renderLy = this.pendingRenderLy;
+        this.pendingRenderLy = -1;
+        this.pendingRenderDot = -1;
+        this.renderScanline(renderLy);
       }
 
       this.evaluateStatIrq();
@@ -1688,7 +1711,13 @@ export class PPU {
       } else if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === 1) {
+      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 2 : 1)) {
+        // DMG: the OAM (mode 2) STAT interrupt edge occurs 1 dot later on
+        // line 0 than on lines 1-143 (SameBoy display.c: mode_for_interrupt
+        // is set to 2 a dot before STAT mode bits change, except on line 0
+        // where both change together). With a 4-dot CPU instruction stream
+        // this pushes LY0 interrupt dispatch one M-cycle later; mealybug
+        // m3_* handlers compensate with a 4-dot-shorter LY==0 path.
         mode2Pulse = true;
       } else if (this.ly === 144 && this.cyclesInLine === 1) {
         // DMG: mode2 also triggers at VBlank start (line 144 dot 0) — for vblank_stat_intr-GS
@@ -2776,6 +2805,8 @@ export class PPU {
       mode: this.mode,
       cyclesInLine: this.cyclesInLine,
       mode3Len: this.mode3Len,
+      pendingRenderLy: this.pendingRenderLy,
+      pendingRenderDot: this.pendingRenderDot,
       regs: Array.from(this.regs),
       lcdc: this.lcdc,
       stat: this.stat,
@@ -2834,6 +2865,8 @@ export class PPU {
     this.mode = s.mode ?? 0;
     this.cyclesInLine = s.cyclesInLine ?? 0;
     this.mode3Len = s.mode3Len ?? 172;
+    this.pendingRenderLy = s.pendingRenderLy ?? -1;
+    this.pendingRenderDot = s.pendingRenderDot ?? -1;
     if (s.regs) this.regs.set(s.regs);
     this.lcdc = s.lcdc ?? this.regs[0] ?? 0x91;
     this.stat = s.stat ?? 0x00;
