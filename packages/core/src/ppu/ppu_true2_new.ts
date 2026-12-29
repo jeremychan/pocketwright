@@ -253,16 +253,18 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   var cgbWxGlitchEnable = tune.cgbWxGlitchEnable ?? true;
   var fetcherYCacheEnable = tune.fetcherYCacheEnable ?? true;
   const fetcherYCacheEffective = isCgbDPlus && fetcherYCacheEnable; // cached only CGB-D+ faithful per task
-  // DMG SCY write-visibility latency: Pocketwright timestamps CPU writes
-  // 3 dots earlier than the fetcher can see them (per-dot SameBoy trace,
-  // m3_scy_change LY31/68/95 frame 9: SameBoy SCY writes at dots
-  // 91/99/107..., Pocketwright records the same writes at 88/96/104...,
-  // with GET_TILE_T1 at dot 89 in both). Sampling the write log as of
-  // dot-3 (inclusive) at GET_TILE_T1/LOW_T1/HIGH_T1 reproduces SameBoy's
-  // live-register inclusion at each phase; e.g. LY95 first tile T1 dot 89
-  // sees SCY=0 (fy=95, map 0x1960), LOW_T1 dot 91 sees SCY=1 (fy=96).
+  // DMG SCY write-visibility phase: with the SameBoy dispatch
+  // timeline and STAT mode2 edge (dot 3, line 0 dot 8), Pocketwright
+  // handler writes land 1 dot later than SameBoy's cycles_for_line
+  // (m3_scy_change frame 9: SameBoy SCY writes at dots 91/99/107...,
+  // Pocketwright records 92/100/108..., GET_TILE_T1 at dot 89 in
+  // both; same +1 for SCX/BGP writes on LY0 and LY>=1). Sampling
+  // the write log as of dot+1 (inclusive) at
+  // GET_TILE_T1/LOW_T1/HIGH_T1 reproduces SameBoy's live-register
+  // inclusion at each phase. Formerly writes landed 3 dots early
+  // (dot-1 STAT pulse + 4T dispatch leak) and sampling was dot-3.
   // CGB keeps its existing offset/sampling.
-  const scyDmgOffset = tune.scyDmgOffset ?? -3;
+  const scyDmgOffset = tune.scyDmgOffset ?? 1;
   const scyCgbOffset = (tune as any).scyCgbOffset ?? (tune as any).scyLineOffset ?? 0;
   const scyLineOffset = (tune as any).scyLineOffset ?? 0;
   const scyGlitchMode = (tune as any).scyGlitchMode ?? 0;
@@ -370,15 +372,17 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   const spriteModeTune = tune.spriteMode ?? "both";
 
 
-  // DMG CPU-write visibility latency (see scyDmgOffset): write-log dots
-  // are recorded 3 dots before the PPU can see the value, so every
-  // register sampled from a write log is evaluated as of dot-3. This is
-  // the same phase correction as SCY, applied generally; per-register
-  // hardware delays (palette OR window etc.) apply on top of it. The
-  // object-fetch tail correction (+3 dots) removes the post-stall
-  // cancellation that previously hid this phase error after a sprite.
+  // DMG CPU-write visibility phase (see scyDmgOffset): write-log
+  // dots are recorded 1 dot after the PPU-visible dot, so every
+  // register sampled from a write log is evaluated as of dot+1
+  // (writeLatency -1). This is the same phase correction as SCY,
+  // applied generally; per-register hardware delays (palette OR
+  // window etc.) apply on top of it. The dispatch/STAT corrections
+  // shifted handler writes +4 dots uniformly (LY0 included via the
+  // dot-8 line-0 edge), so the latency shifts by the same 4 dots
+  // (3 -> -1) with stallBase/WX trigger geometry unchanged.
   // CGB sampling is unchanged (no trace evidence for its phase).
-  const writeLatency = isCgb ? 0 : 3;
+  const writeLatency = isCgb ? 0 : -1;
   // DMG blob revision (the model GBEmulatorShootout scores; SameBoy
   // implements DMG-B): object fetch stalls the BG fetcher one dot
   // longer than DMG-B, but pixel output phase is unchanged -- the
@@ -395,7 +399,15 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let fetched_objs = 0;
   const fetched_obj_idx = new Set<number>();
   const outputShift = () => isCgb ? 0 : fetched_objs;
-  const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot - writeLatency) : scxLineStart;
+  // SCX low-bits fine-scroll discard sampling keeps its pre-existing
+  // net phase (write visible to the discard check 1 dot after it
+  // lands in write-log terms: ctx helper samples dot+2, wrapper
+  // dot-3). The DMG blob discard phase is 2 dots after the DMG-B
+  // write-visibility point (m3_scx_low_3_bits: SameBoy SCX=2 write
+  // at dot 90, blob discard behaviour matches visibility at dot 92),
+  // so this sampling point does not shift with the general
+  // writeLatency recalibration.
+  const getScxAt = (dot: number) => ctx.getScxAt ? ctx.getScxAt(dot - (isCgb ? 0 : 3)) : scxLineStart;
   const getScxDirect = (dot: number) => {
     dot -= writeLatency + outputShift();
     if (!ctx.scxWrites || ctx.scxWrites.length===0) return ctx.scxLineStart ?? scxLineStart;
@@ -514,7 +526,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   };
   const getScyDirect = (dot: number, forceInclusive?: boolean): number => {
     // Faithful SameBoy display.c fetcher_y = ly + SCY direct, no +1 cache, T1 invalidation only
-    // DMG: sampled as of dot-3 (write-visibility latency, see scyDmgOffset),
+    // DMG: sampled as of dot+1 (write-visibility phase, see scyDmgOffset),
     // inclusive at GET_TILE_T1/LOW_T1/HIGH_T1 like SameBoy's live read
     // (LOW_T1 includes a write landing on its own dot). CGB: strict <.
     // LY39 HBlank carry: writes at LY39 dot<=264 affect LY0 (456 dots per line, 264 = HBlank window)
@@ -849,7 +861,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // SameBoy GB_CONFLICT_WX_DMG: wx_just_changed is set for the dot the
   // WX write lands (and the following dot), suppressing the DMG late
   // window trigger (WX == pos+6) on those dots. Evaluated at the
-  // window-check dot; write-log dots are 3 early (writeLatency).
+  // window-check dot; write-log dots run 1 late (writeLatency -1).
   const checkWxJustChanged = (dot: number) => {
     if (!ctx.wxWrites) return false;
     for (let i = ctx.wxWrites.length - 1; i >= 0; i--) {
@@ -864,10 +876,9 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   // Palette registers sampled live at the render dot. The DMG palette
   // write conflict (old|new for 1 dot, then new) is already emitted by
   // the CPU as two write-log entries 1 dot apart (cpu.ts
-  // GB_CONFLICT_PALETTE_DMG, cf. SameBoy sm83_cpu.c), recorded 3 dots
-  // before the PPU sees them; synthesizing the OR again here would
-  // double-apply it (m3_bgp_change_sprites LY0: log 111:03,112:01,
-  // SameBoy live 114:03,115:01, pixel x=8 at dot 115 sees 01).
+  // GB_CONFLICT_PALETTE_DMG, cf. SameBoy sm83_cpu.c), recorded 1 dot
+  // after the PPU-visible dot; synthesizing the OR again here would
+  // double-apply it.
   const getBgpEffAt = (dot: number): number => {
     dot -= writeLatency + outputShift();
     // dot is output dot (80+mode3Cycles+outDelay)

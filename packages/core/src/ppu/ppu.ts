@@ -73,9 +73,11 @@ export class PPU {
   // after the modelled mode 3 end (SameBoy: x=158/159 output at dots
   // 255/256 with SCX=0, mode 3 STAT ends earlier), and a palette write
   // landing in that window must be in the write history when the line is
-  // rendered. Rendering at mode3End+4 keeps STAT mode 0 timing unchanged
-  // while including those writes; sampling dots are computed in the
-  // renderer, not from render time.
+  // rendered. Pocketwright write-log dots run 1 dot after SameBoy's, so
+  // the final palette write lands at dot 256, after the tick that
+  // reaches it; rendering at mode3End+5 keeps STAT mode 0 timing
+  // unchanged while including those writes. Sampling dots are computed
+  // in the renderer, not from render time.
   private pendingRenderLy = -1;
   private pendingRenderDot = -1;
 
@@ -1276,7 +1278,7 @@ export class PPU {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = mode3End + 4;
+              this.pendingRenderDot = mode3End + 5;
             }
           }
         } else if (this.secondLineAfterEnable) {
@@ -1299,7 +1301,7 @@ export class PPU {
               this.mode = 0 as PpuMode;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = mode3End + 4;
+              this.pendingRenderDot = mode3End + 5;
             }
           }
         } else {
@@ -1315,7 +1317,7 @@ export class PPU {
               this.modeForIrq = 0;
               this.statMode = 0;
               this.pendingRenderLy = this.ly;
-              this.pendingRenderDot = 80 + this.mode3Len + 4;
+              this.pendingRenderDot = 80 + this.mode3Len + 5;
             }
           }
         }
@@ -1746,18 +1748,21 @@ export class PPU {
       } else if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 4 : 3)) {
+      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 8 : 3)) {
         // DMG mode-2 STAT edge (SameBoy display.c): mode_for_interrupt
         // is set to 2 at the end of the previous line, but the STAT
         // line is only evaluated after the line-start sleeps (2+1 dots,
         // LY register updated), so the CPU-visible rising edge lands
         // at dot 3 of lines 1-143, one dot before the STAT mode bits
-        // change to 2. On line 0 mode_for_interrupt is not preset, so
-        // the edge coincides with the mode bits at dot 4; mealybug
-        // m3_* handlers compensate with a 4-dot-shorter LY==0 path.
-        // Trace evidence (m3_scy_change frame 9): SameBoy dispatch
+        // change to 2. On line 0 mode_for_interrupt is not preset and
+        // dispatch begins 4 dots later than on line 1 (SameBoy trace,
+        // m3_scy_change frame 9: LY0->LY1 dispatch ticks differ by
+        // 452, LY1->LY2 by 456; mealybug handlers compensate with a
+        // 4-dot-shorter LY==0 path and writes land at the same dot).
+        // The dot-8 line-0 edge reproduces that dispatch offset in
+        // Pocketwright's CPU phase. Trace evidence: SameBoy dispatch
         // begins at dot 4 of line 1 (SCY write at cycles_for_line 91,
-        // 87T after dispatch), Pocketwright's former dot-1 pulse with
+        // 87T after dispatch); Pocketwright's former dot-1 pulse with
         // the +4T dispatch leak landed handler writes 3 dots early.
         mode2Pulse = true;
       } else if (this.ly === 144 && this.cyclesInLine === 2) {
