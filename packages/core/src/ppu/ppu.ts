@@ -315,7 +315,7 @@ export class PPU {
       // $0D-$18); bully checks this initial map data on DMG. The
       // CGB boot ROM fades/clears the map before handoff to a CGB
       // cart, and samesuite CGB captures assume a clear map.
-      if (this.model !== "CGB" || this.dmgCompat) {
+      if (this.model !== "CGB") {
         for (let i = 0; i < 12; i++) {
           this.vram[0x1904 + i] = i + 1;
           this.vram[0x1924 + i] = i + 0x0d;
