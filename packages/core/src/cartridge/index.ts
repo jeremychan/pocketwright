@@ -90,6 +90,7 @@ export class Cartridge {
   private ram = new Uint8Array(0x20000); // up to 128KB (16 banks)
   private mbc2Ram = new Uint8Array(512); // MBC2 512x4
   private romBank = 1;
+  private rom0Bank = 0; // MBC1 mode-1 / multicart bank for 0000-3FFF
   private romBankLow = 1;
   private romBankHigh = 0;
   private ramBank = 0;
@@ -167,17 +168,26 @@ export class Cartridge {
     if (expectedBanksFromHeader > this.romBanks) this.romBanks = expectedBanksFromHeader;
 
     this.romBank = 1;
-    this.romBankLow = 1;
+    this.rom0Bank = 0;
+    this.romBankLow = 0;
     this.romBankHigh = 0;
     this.ramBank = 0;
     this.ramEnable = false;
     this.bankingMode = 0;
     this.isMbc1M = !!opts?.mbc1m;
-    // Heuristic for MBC1M: if type MBC1 and ROM banks == 64 and file contains "MBC1M" signature? Check accommodation: if rom length >0x40000 and opts missing, treat as MBC1 but allow override. Simplest: if rom banks == 64 && no other MBC1 behavior needed, M logic still close.
-    if (!this.isMbc1M && this.category === 'MBC1' && this.romBanks === 64) {
-      // Do not auto switch, but support mode via flag; leave false by default.
-      // User may pass {mbc1m:true}
+    // MBC1M multicart wiring guess (SameBoy GB_configure_cart): an MBC1 ROM
+    // whose header (logo+title, 0x104-0x133) repeats at the 1MiB mark is a
+    // multicart of 2Mbit games wired with BANK2 as ROM bits 4-5.
+    const LOGO = [0xce, 0xed, 0x66, 0x66, 0xcc, 0x0d, 0x00, 0x0b, 0x03, 0x73, 0x00, 0x83, 0x00, 0x0c, 0x00, 0x0d, 0x00, 0x08, 0x11, 0x1f, 0x88, 0x89, 0x00, 0x0e, 0xdc, 0xcc, 0x6e, 0xe6, 0xdd, 0xdd, 0xd9, 0x99, 0xbb, 0xbb, 0x67, 0x63, 0x6e, 0x0e, 0xec, 0xcc, 0xdd, 0xdc, 0x99, 0x9f, 0xbb, 0xb9, 0x33, 0x3e];
+    if (!this.isMbc1M && this.category === 'MBC1' && rom.length >= 0x44000 &&
+        LOGO.every((b, i) => rom[0x104 + i] === b)) {
+      let same = true;
+      for (let i = 0; i < 0x30; i++) {
+        if (rom[0x104 + i] !== rom[0x40104 + i]) { same = false; break; }
+      }
+      this.isMbc1M = same;
     }
+    if (this.category === 'MBC1' || this.category === 'MBC1M') this.recalcMbc1Bank();
 
     this.rtc = defaultRtc();
     this.rtcLatched = defaultRtc();
@@ -258,42 +268,20 @@ export class Cartridge {
   }
 
   readRom(addr: number): number {
+    // SameBoy model: the MBC outputs a bank number (with its zero-remap
+    // already applied in the mapping), and the ROM chip only decodes the
+    // low address lines, so the effective address is masked by the ROM
+    // size. A bank that wraps to 0 on a small ROM really reads bank 0 in
+    // the switchable area; it is not remapped to 1 a second time.
+    const mask = this.romBanks * 0x4000 - 1;
     if (addr < 0x4000) {
-      // MBC1 bankingMode 1 may switch 0000-3FFF for high ROM bits when large ROMs
-      if (this.category === 'MBC1' || this.category === 'MBC1M') {
-        if (this.bankingMode === 1) {
-          if (this.isMbc1M) {
-            // MBC1M: lower ROM bank 00 area uses 00-03 of second reg shifted?
-            // Spec: in RAM banking mode, ROM bank 0 area still bank 0. Multi-cart distinct handling for 0x80+?
-            // Keep simple: if ramBanks<=4, same as regular.
-            const high = (this.ramBank & 0x03) << 5;
-            const effectiveBank = high % this.romBanks;
-            const off = effectiveBank * 0x4000 + addr;
-            return this.rom[off] ?? 0xff;
-          } else {
-            // For MBC1 normally, bankingMode=1 does NOT affect 0-3FFF unless 1Mbit+ extra bits?
-            // Actually for ROMs > 16 banks, upper bits compose bank in 0-3FFF too when mode=1.
-            // Implement: if romBanks>32, use upper bits.
-            if (this.romBanks > 32) {
-              const effectiveBank = ((this.romBankHigh & 0x03) << 5) % this.romBanks;
-              // if ram banking, bank 0 area uses high bits only? Spec says high bits zero in ROM mode, but in RAM mode they select RAM and also 0-bank high bits.
-              const off = effectiveBank * 0x4000 + addr;
-              return this.rom[off] ?? 0xff;
-            }
-            return this.rom[addr] ?? 0xff;
-          }
-        }
-        return this.rom[addr] ?? 0xff;
-      }
-      // MBC3 etc fixed bank 0
-      return this.rom[addr] ?? 0xff;
+      const bank = (this.category === 'MBC1' || this.category === 'MBC1M') ? this.rom0Bank : 0;
+      return this.rom[(bank * 0x4000 + addr) & mask] ?? 0xff;
     }
-    // 0x4000-7FFF switchable
-    let bank = this.romBank % this.romBanks;
-    if (bank === 0 && this.category !== 'MBC5') bank = 1; // MBC1/MBC3 zero →1 (MBC5 allows 0)
-    // Category specific adjustments already in romBank
-    const offset = bank * 0x4000 + (addr - 0x4000);
-    return this.rom[offset] ?? 0xff;
+    let bank = this.romBank;
+    if (this.category === 'MBC2' && (bank & 0x0f) === 0) bank = 1;
+    if (this.category === 'MBC3' && bank === 0) bank = 1;
+    return this.rom[(bank * 0x4000 + (addr - 0x4000)) & mask] ?? 0xff;
   }
 
   writeRom(addr: number, v: number): void {
@@ -302,10 +290,9 @@ export class Cartridge {
     if (this.category === 'MBC1' || this.category === 'MBC1M') {
       if (addr < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
       if (addr < 0x4000) {
-        // lower 5 bits of ROM bank
-        let low = v & 0x1f;
-        if (low === 0) low = 1;
-        this.romBankLow = low;
+        // BANK1: raw low 5 bits; the zero-remap lives in the mapping
+        // (it tests the low bits, so 0x20/0x40/0x60 select 0x21/0x41/0x61).
+        this.romBankLow = v & 0x1f;
         this.recalcMbc1Bank();
         return;
       }
@@ -322,18 +309,15 @@ export class Cartridge {
         if ((addr & 0x100) === 0) {
           this.ramEnable = (v & 0x0f) === 0x0a;
         } else {
-          let bank = v & 0x0f;
-          if (bank === 0) bank = 1;
-          this.romBank = bank;
+          this.romBank = v & 0x0f; // raw; zero-remap in read mapping
         }
         return;
       }
     } else if (this.category === 'MBC3') {
       if (addr < 0x2000) { this.ramEnable = (v & 0x0f) === 0x0a; return; }
       if (addr < 0x4000) {
-        let bank = v & 0x7f;
-        if (bank === 0) bank = 1;
-        this.romBank = bank;
+        const mbc30 = this.romSizeBytes > 0x200000 || this.ramBanks > 4;
+        this.romBank = v & (mbc30 ? 0xff : 0x7f); // raw; 0->1 in read mapping
         return;
       }
       if (addr < 0x6000) {
@@ -359,14 +343,12 @@ export class Cartridge {
         // low 8 bits
         this.romBankLow = v;
         this.romBank = (this.romBank & 0x100) | this.romBankLow;
-        if (this.romBank >= this.romBanks) this.romBank %= this.romBanks;
         return;
       }
       if (addr < 0x4000) {
         const high = (v & 0x01);
         this.romBank = (high << 8) | this.romBankLow;
         this.rumble = !!(v & 0x08); // rumble bit 3 if rumble version
-        if (this.romBank >= this.romBanks) this.romBank %= this.romBanks;
         return;
       }
       if (addr < 0x6000) {
@@ -391,34 +373,19 @@ export class Cartridge {
   }
 
   private recalcMbc1Bank(): void {
+    // SameBoy GB_update_mbc_mappings for MBC1 standard and MBC1M wiring.
+    // Registers are raw; masking to the physical ROM size happens at read.
     if (this.isMbc1M) {
-      // MBC1M multicart: 4 4MB games, banking mode changes low? Simplified: upper nibble selects 16-bank chunk
-      if (this.bankingMode === 0) {
-        this.romBank = (this.romBankLow & 0x1f) & (this.romBanks -1);
-        if (this.romBank === 0) this.romBank = 1;
-      } else {
-        // high bits encode outer game
-        const high = (this.ramBank & 0x03) << 4;
-        const bank = (high | (this.romBankLow & 0x0f));
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      }
+      this.romBank = (this.romBankLow & 0x0f) | (this.romBankHigh << 4);
+      this.rom0Bank = this.bankingMode === 0 ? 0 : this.romBankHigh << 4;
+      if ((this.romBankLow & 0x1f) === 0) this.romBank++;
     } else {
-      // normal MBC1: if bankingMode=0, ramBank is 0, romBank is (high<<5 | low)
-      // if bankingMode=1, romBank low only (0-31) and ramBank used for RAM, romBankHigh for ROM 0-area but not 0x4000? Actually spec says bankingMode=1 still allows high bits in 0x4000 only for 125-bank ROM? Let's implement both common cases:
-      if (this.romBanks <= 32) {
-        // up to 32 banks, high bits ignored for ROM switchable, used only for RAM
-        let bank = this.romBankLow;
-        if (this.bankingMode === 0) bank = (this.romBankHigh << 5) | this.romBankLow;
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      } else {
-        // larger ROMs: high bits always contribute
-        const bank = ((this.romBankHigh & 0x03) << 5) | (this.romBankLow & 0x1f);
-        this.romBank = bank % this.romBanks;
-        if (this.romBank === 0) this.romBank = 1;
-      }
+      this.romBank = this.romBankLow | (this.romBankHigh << 5);
+      this.rom0Bank = this.bankingMode === 0 ? 0 : this.romBankHigh << 5;
+      if ((this.romBank & 0x1f) === 0) this.romBank++;
     }
+    // RAM bank is BANK2 only in mode 1 (MBC1M carts have no banked RAM).
+    this.ramBank = (!this.isMbc1M && this.bankingMode === 1) ? this.romBankHigh : 0;
   }
 
   readRam(addr: number): number {
