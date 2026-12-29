@@ -774,7 +774,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let mode3Cycles = stallBase;
   let lastScyEff = getScyDirect(80 + stallBase); // faithful 89/91 catch writes 81-88 that affect first tile T1
   let insert_bg_pixel = false;
-  let wx_just_changed = false;
   let wy_just_checked = false;
   let wx_166_interrupt_glitch = false;
   let tile_sel_glitch = false;
@@ -802,6 +801,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     }
     return data_for_sel_glitch;
   };
+  // SameBoy GB_CONFLICT_WX_DMG: wx_just_changed is set for the dot the
+  // WX write lands (and the following dot), suppressing the DMG late
+  // window trigger (WX == pos+6) on those dots. Evaluated at the
+  // window-check dot; write-log dots are 3 early (writeLatency).
   const checkWxJustChanged = (dot: number) => {
     if (!ctx.wxWrites) return false;
     for (let i = ctx.wxWrites.length - 1; i >= 0; i--) {
@@ -1146,7 +1149,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         else if (pos >= -15 && pos <= -8) should_activate = true;
       } else if (wxEff < 166 + (isCgb ? 1 : 0)) {
         if (wxEff === u8(pos + wxTriggerOffset)) should_activate = true;
-        else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !wx_just_changed) {
+        else if (enableLateTrigger && !isCgb && wxEff === u8(pos + wxTriggerOffsetLate) && !checkWxJustChanged(dotBase)) {
           should_activate = true;
           if (lcd_x > 0) lcd_x--;
         }
@@ -1928,7 +1931,6 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
         }
       }
     }
-    wx_just_changed = checkWxJustChanged(dot);
     if (pos === 160) break;
   }
 
