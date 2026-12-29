@@ -216,7 +216,7 @@ async function main() {
   const fresh: TestResult[] = [];
   if (todo.length > 0 && a.jobs > 1) {
     // Shard the todo list (not the full selection) across workers.
-    const todoFile = path.join(root, "tools/shootout/.todo.json");
+    const todoFile = path.join(root, `tools/shootout/.todo-${process.pid}.json`);
     fs.writeFileSync(todoFile, JSON.stringify(todo));
     const jobs = Math.min(a.jobs, todo.length);
     await Promise.all(
@@ -245,7 +245,7 @@ async function main() {
         }),
       ),
     );
-    fs.unlinkSync(todoFile);
+    fs.rmSync(todoFile, { force: true });
   } else if (todo.length > 0) {
     fresh.push(...(await runShard(todo, a)));
   }
