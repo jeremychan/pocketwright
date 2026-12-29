@@ -15,6 +15,11 @@ export class Bus {
   // CGB
   private key1Prep = false;
   private key1Double = false;
+  // Speed-switch timing (SameBoy timing.c): single->double toggles
+  // after 6 CPU T-cycles; PPU/APU freeze for 5 T-cycles (1 if an
+  // interrupt was pending at STOP). Timers keep running.
+  private speedSwitchCountdown = 0;
+  private speedSwitchFreeze = 0;
   private wramBank = 1; // 1-7, 0->1
   // HDMA/GDMA
   private hdma1 = 0; private hdma2 = 0; private hdma3 = 0; private hdma4 = 0; private hdma5 = 0xff;
@@ -40,6 +45,7 @@ export class Bus {
     this.vram.fill(0); this.wram.fill(0); this.hram.fill(0); this.io.fill(0);
     this.serial.reset();
     this.key1Prep = false; this.key1Double = false;
+    this.speedSwitchCountdown = 0; this.speedSwitchFreeze = 0;
     this.wramBank = 1;
     this.hdma1=0; this.hdma2=0; this.hdma3=0; this.hdma4=0; this.hdma5=0xff;
     this.hdmaActive=false; this.hdmaSrc=0; this.hdmaDst=0; this.hdmaLenBlocks=0; this.hdmaLastLy=-1;
@@ -199,8 +205,11 @@ export class Bus {
     this.ppu.exitStop();
   }
 
-  // CGB speed switch handling called from CPU STOP opcode
-  handleStop(): boolean {
+  // CGB speed switch handling called from CPU STOP opcode.
+  // SameBoy stop(): single->double sets countdown=6/freeze=1, then
+  // freeze=5 + halt countdown when no interrupt is pending;
+  // double->single toggles immediately. CPU owns the halt countdown.
+  handleStop(interruptPending = false): boolean {
     if (!this.key1Prep) return false;
     if (this.model!=="CGB") {
       this.key1Prep = false;
@@ -209,13 +218,37 @@ export class Bus {
     }
     // Speed switch goes through stop mode entry: DIV reset first.
     this.enterStopMode();
-    this.key1Double = !this.key1Double;
+    if (this.key1Double) {
+      this.key1Double = false;
+      this.apu.isDoubleSpeed = false;
+      this.speedSwitchFreeze = interruptPending ? 0 : 5;
+    } else {
+      this.speedSwitchCountdown = 6;
+      this.speedSwitchFreeze = interruptPending ? 1 : 5;
+    }
     this.key1Prep = false;
     this.io[0x4d] = (this.key1Double?0x80:0) | (this.key1Prep?1:0) | 0x7e;
-    this.apu.isDoubleSpeed = this.key1Double;
     return true;
   }
   isDoubleSpeed(): boolean { return this.key1Double; }
+
+  // Per CPU T-cycle: advance the toggle countdown and report
+  // whether PPU/APU are frozen for this T-cycle.
+  consumeSpeedSwitchT(): boolean {
+    if (this.speedSwitchCountdown > 0) {
+      this.speedSwitchCountdown--;
+      if (this.speedSwitchCountdown === 0) {
+        this.key1Double = true;
+        this.apu.isDoubleSpeed = true;
+        this.io[0x4d] = 0x80 | 0x7e;
+      }
+    }
+    if (this.speedSwitchFreeze > 0) {
+      this.speedSwitchFreeze--;
+      return true;
+    }
+    return false;
+  }
 
   // HDMA HBlank stepping — call each 4 T-cycles or when Mode enters 0
   pollHdmaOnHBlank(ppuMode: number, ly: number): void {

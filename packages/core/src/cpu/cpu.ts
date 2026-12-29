@@ -35,6 +35,10 @@ export class CPU {
   private eiDelay = 0; // 2 -> 1 -> 0 then IME enabled
   private haltBug = false;
   private justHalted = false;
+  // Speed-switch halt (SameBoy speed_switch_halt_countdown):
+  // CPU stays halted 0x20008 T-cycles after a speed-switch STOP
+  // with no interrupt pending; a pending interrupt wakes early.
+  private speedSwitchHalt = 0;
   private locked = false; // invalid opcode hard-lock
   private onCycle?: (cycles: number) => void;
   private cyclesTickedInStep = 0;
@@ -51,6 +55,10 @@ export class CPU {
     for (let i = 0; i < cycles; i++) {
       this.cyclesTickedInStep++;
       if (this.onCycle) this.onCycle(1);
+      if (this.speedSwitchHalt > 0) {
+        this.speedSwitchHalt--;
+        if (this.speedSwitchHalt === 0) this.halted = false;
+      }
     }
   }
 
@@ -364,6 +372,7 @@ export class CPU {
     this.eiDelay = 0;
     this.haltBug = false;
     this.justHalted = false;
+    this.speedSwitchHalt = 0;
     this.locked = false;
   }
 
@@ -631,9 +640,10 @@ export class CPU {
       this.tick(this.justHalted ? 4 : 2);
       this.justHalted = false;
       if (pending===0) return 4;
-      // wake
+      // wake (a pending interrupt also cancels the speed-switch halt)
       this.halted=false;
       this.stopped=false;
+      this.speedSwitchHalt=0;
       if (this.ime) {
         this.dispatchInterrupt();
         this.eiDelay=0;
@@ -728,13 +738,21 @@ export class CPU {
         // A low joypad line exits STOP immediately without entering
         // stop mode (no DIV reset), unless a speed switch is prepared.
         const joypExit = raw && typeof raw.joypExit === 'function' ? raw.joypExit() : false;
+        const intPending = ((this.rawBus.read8(0xffff) & this.rawBus.read8(0xff0f)) & 0x1f) !== 0;
         if (raw && typeof raw.handleStop === 'function' && !joypExit) {
-          const switched = raw.handleStop();
+          const switched = raw.handleStop(intPending);
           if (switched) {
-            // Per Pan: STOP for speed switch takes ~ 2050 M-cycles on real HW, but for emulation we just switch and continue.
-            // Clear halt/stop flags, consume some cycles to mimic delay? Simplest 4 T and continue.
+            // Speed switch: CPU halts 0x20008 T-cycles (SameBoy
+            // speed_switch_halt_countdown) unless an interrupt was
+            // already pending; toggle/freeze handled in Bus/GameBoy.
             this.stopped=false;
-            this.halted=false;
+            if (!intPending) {
+              this.speedSwitchHalt = 0x20008;
+              this.halted=true;
+              this.justHalted=true;
+            } else {
+              this.halted=false;
+            }
             cycles=4;
             break;
           }
