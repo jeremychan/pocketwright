@@ -28,8 +28,10 @@ describe("PPU FIFO skeleton", () => {
     const stat = ppu.readReg(0xff41);
     // bit2 should be set if LY==LYC
     expect(stat & 0x04).toBeTruthy();
-    // mode bits at start should be 2 (OAM scan)
-    expect(stat & 0x03).toBe(2);
+    // STAT mode bits lag internal mode (mode 2 bits from dot 5);
+    // after 10 dots they read 2 (OAM scan)
+    ppu.tick(10);
+    expect(ppu.readReg(0xff41) & 0x03).toBe(2);
   });
 
   it("LCDC off forces LY=0, mode=0, allows VRAM/OAM unrestricted", () => {
