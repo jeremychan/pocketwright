@@ -788,12 +788,17 @@ export class PPU {
         // mooneye lcdon_timing samples LY at dot 1 of line 1 after
         // LCD enable and SameBoy already returns the new line, so
         // the visible-line lag window is dot 0 only in
-        // Pocketwright coordinates.
+        // Pocketwright coordinates. The dot-452 window keys off
+        // earlyLyDone, not ly: internal ly=143 at dot 453 is both
+        // the tail of line 142 (early-incremented, LY reads 142)
+        // and the tail of line 143 itself (LY reads 143; mooneye
+        // intr_2_mode0_timing_sprites polls LY=144 there and read
+        // 142, exiting the poll one iteration late).
         if (!this.isLcdOn()) return 0;
         const cil = this.cyclesInLine;
         if (this.ly === 153) return cil >= 6 ? 0 : 153;
         if (this.ly >= 144) return cil < 3 ? this.ly - 1 : this.ly;
-        if (this.ly >= 3 && cil >= 452) return this.ly - 1;
+        if (this.earlyLyDone && cil >= 452) return this.ly - 1;
         if (this.ly >= 1 && cil === 0) return this.ly - 1;
         return this.ly;
       }
