@@ -763,6 +763,31 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
   let current_tile_attributes = 0;
   let fetcher_wait = 0;
   let during_object_fetch = false;
+  // WIN_EN is read live inside GET_TILE_T1 (SameBoy display.c: if
+  // WIN_EN off at T1, wx_triggered clears before the map/y/x choice,
+  // so that tile is BG). The fetcher step runs at the end of the dot,
+  // so the sample is as of T1 dot+1 in write-log terms; clearing at
+  // loop top instead fetches one extra window tile after a mid-line
+  // WIN_EN disable (win_en_multiple_wx). Activation checks at loop
+  // top keep the unshifted sample.
+  const clearWindowAtT1 = () => {
+    if (!wx_triggered) return;
+    const d = 80 + mode3Cycles + 1 - writeLatency;
+    let winEn = (lcdcLineStart & 0x20) !== 0;
+    if (ctx.lcdcWrites) {
+      for (let i = ctx.lcdcWrites.length - 1; i >= 0; i--) {
+        const w = ctx.lcdcWrites[i];
+        if (w.ly !== ly) continue;
+        if (w.dot <= d) { winEn = (w.val & 0x20) !== 0; break; }
+      }
+    }
+    if (!winEn) {
+      wx_triggered = false;
+      window_is_being_fetched = false;
+      fetcher_y_cached = false;
+      pendingWinDisable = false;
+    }
+  };
 
   const vramRead = (addr: number) => { const idx = addr & 0x1fff; return idx < vram.length ? vram[idx] : 0xff; };
   const updateWxGlitch = (posVal: number, wxVal: number) => {
@@ -1076,34 +1101,11 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     // WIN_EN delayed disable until tile boundary (SameBoy: wx_triggered cleared at GET_TILE_T1 when WIN_EN off)
     // pendingWinDisable handling: keep window_tile_x, don't reset LC (window_y)
     // SameBoy sm83_cpu.c:242 glitch: if old WIN_EN && !new && window_is_being_fetched -> disable_window_pixel_insertion_glitch
-    if (!winEnEff && wx_triggered) {
-      if (window_is_being_fetched) {
-        disable_window_pixel_insertion_glitch = true;
-      }
-      if (fetcher_state === FS.GET_TILE_T1) {
-        // At tile boundary, disable now — keep window_tile_x and window_y (LC not reset)
-        wx_triggered = false;
-        window_is_being_fetched = false;
-        fetcher_y_cached = false;
-        pendingWinDisable = false;
-      } else {
-        pendingWinDisable = true;
-        // Keep winEnEff true until boundary for fetcher continuity (pretend still enabled for this tile)
-        winEnEff = true;
-      }
-    } else if (winEnEff && pendingWinDisable) {
-      // WIN_EN toggles off then on quickly, cancel pending disable
-      pendingWinDisable = false;
+    if (!winEnEff && wx_triggered && window_is_being_fetched) {
+      disable_window_pixel_insertion_glitch = true;
     }
-    // If pending disable and we reached GET_TILE_T1 on next iteration, it will be handled above
-    // Also handle case where pending disable set and we are at GET_TILE_T1 now but winEn already false — disable
-    if (pendingWinDisable && fetcher_state === FS.GET_TILE_T1) {
-      wx_triggered = false;
-      window_is_being_fetched = false;
-      fetcher_y_cached = false;
-      pendingWinDisable = false;
-      winEnEff = false;
-    }
+    // wx_triggered itself clears inside GET_TILE_T1 (clearWindowAtT1),
+    // keeping window_tile_x and window_y (LC not reset).
     // Track WIN_EN toggle for LC bug: ensure LC not reset on disable, window_tile_x kept
     if (winEnEffRaw !== lastWinEn) {
       if (!winEnEffRaw && wx_triggered) {
@@ -1200,6 +1202,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const doFetcherStepLimited = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
         fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
+        clearWindowAtT1();
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1387,6 +1390,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     const doFetcherStepFull = (): boolean => {
       if (fetcher_state === FS.GET_TILE_T1) {
         fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
+        clearWindowAtT1();
         updateWxGlitch(pos, wxEff);
         const bgDot = bgMapDotFor(pos, mode3Cycles, outDelay);
         const winDot = winMapDotFor(pos, mode3Cycles, outDelay);
@@ -1805,6 +1809,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     if (fetcher_state === FS.GET_TILE_T1 || fetcher_state === FS.GET_TILE_DATA_LOW_T1 || fetcher_state === FS.GET_TILE_DATA_HIGH_T1) updateWxGlitch(pos, getWxAt(dot));
     if (fetcher_state === FS.GET_TILE_T1) {
       fetchT1Dot = 80+mode3Cycles; fetchLowT1Dot = fetchT1Dot+2; fetchHighT1Dot = fetchT1Dot+4;
+      clearWindowAtT1();
       // Map base sampled at GET_TILE_T1 dot (80+mode3Cycles) per SameBoy display.c 919-931, with tunable sample modes for faithful CPU-PPU sync
       const bgDotMain = bgMapDotFor(pos, mode3Cycles, outDelay);
       const winDotMain = winMapDotFor(pos, mode3Cycles, outDelay);
