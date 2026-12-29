@@ -33,6 +33,7 @@ export class Bus {
     this.model = opts.model;
     this.serial = opts.serial ?? new Serial();
     this.serial.irqSink = () => this.requestInterrupt(3);
+    this.timer.irqSink = () => this.requestInterrupt(2);
   }
 
   reset(): void {
