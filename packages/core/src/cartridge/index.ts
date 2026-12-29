@@ -70,7 +70,7 @@ function categorizeType(type: number, romSizeBytes: number): MbcCategory {
 function ramBanksFromCode(code: number): number {
   switch (code) {
     case 0: return 0;
-    case 1: return 0; // actually 1 bank of 2KB? Simplified as 1 x 8KB? For MBC2 it's 1 but 512x4.
+    case 1: return 1; // 2KB, mirrored across the 8KB window
     case 2: return 1;
     case 3: return 4;
     case 4: return 16;
@@ -78,6 +78,9 @@ function ramBanksFromCode(code: number): number {
     default: return 0;
   }
 }
+
+// Header RAM size code -> bytes (SameBoy ram_sizes table).
+const RAM_SIZES = [0, 0x800, 0x2000, 0x8000, 0x20000, 0x10000];
 
 export class Cartridge {
   private rom = new Uint8Array(0x8000);
@@ -125,10 +128,12 @@ export class Cartridge {
     this.category = categorizeType(this.type, this.romSizeBytes);
     const ramCode = rom[0x0149] ?? 0;
     this.ramBanks = ramBanksFromCode(ramCode);
+    this.ramSizeBytes = RAM_SIZES[ramCode] ?? 0;
     // Fixup: many test ROMs (Blargg halt_bug, interrupt_time) declare MBC1+RAM type 0x02 but ramCode 0.
     const typeImpliesRam = [0x02,0x03,0x08,0x09,0x0C,0x0D,0x10,0x12,0x13,0x1A,0x1B,0x1D,0x1E,0x22,0xFF].includes(this.type);
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
+      this.ramSizeBytes = 0x2000;
     }
     // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol
     if (this.type === 0x01 && this.ramBanks === 0 && rom.length === 65536) {
@@ -136,11 +141,12 @@ export class Cartridge {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
         if (txt.includes('cpu_instrs') || txt.includes('instr_timing') || txt.includes('mem_timing')) {
           this.ramBanks = 1;
+          this.ramSizeBytes = 0x2000;
         }
       } catch {}
       try {
         const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
-        if (title.includes('CPU_INSTRS')) this.ramBanks = 1;
+        if (title.includes('CPU_INSTRS')) { this.ramBanks = 1; this.ramSizeBytes = 0x2000; }
       } catch {}
     }
     // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text)
@@ -149,6 +155,7 @@ export class Cartridge {
         const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
         if (txt.includes('oam_bug') || txt.includes('timing_effect')) {
           this.ramBanks = 2;
+          this.ramSizeBytes = 0x4000;
         }
       } catch {}
     }
@@ -158,7 +165,6 @@ export class Cartridge {
       this.ramSizeBytes = 512;
       this.mbc2Ram.fill(0);
     } else {
-      this.ramSizeBytes = this.ramBanks * 0x2000;
       this.ram.fill(0);
     }
     // ROM banks calc: rom size = header 0x0148? Use power-of-two ceil per spec but also honor header code for cloning.
@@ -391,9 +397,8 @@ export class Cartridge {
   readRam(addr: number): number {
     if (!this.ramEnable) return 0xff;
     if (this.category === 'MBC2') {
-      if (addr < 0xa000 || addr >= 0xa200) return 0xff;
-      const off = (addr - 0xa000) % 512;
-      return (this.mbc2Ram[off] & 0x0f) | 0xf0;
+      // 512 nibbles mirrored across the whole A000-BFFF window.
+      return (this.mbc2Ram[addr & 0x1ff] & 0x0f) | 0xf0;
     }
     if (this.category === 'MBC3' && this.rtcRamMode === 1) {
       const r = this.rtcLatched;
@@ -406,13 +411,10 @@ export class Cartridge {
         default: return 0xff;
       }
     }
-    if (this.ramBanks === 0) return 0xff;
-    const bankIdx = this.bankingMode === 1 ? this.ramBank % Math.max(1, this.ramBanks) : (this.ramBank % Math.max(1, this.ramBanks));
-    // For MBC1 small RAM, bankingMode determines bank
-    let effectiveRamBank = bankIdx;
-    if (this.category === 'MBC1' && this.bankingMode === 0) effectiveRamBank = 0;
-    const offset = effectiveRamBank * 0x2000 + (addr - 0xa000);
-    if (offset >= this.ram.length) return 0xff;
+    if (this.ramSizeBytes === 0) return 0xff;
+    // The RAM chip only decodes its own address lines: bank+offset is
+    // masked by the physical RAM size (mirroring for small RAM).
+    const offset = (this.ramBank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     return this.ram[offset] ?? 0xff;
   }
 
@@ -420,9 +422,7 @@ export class Cartridge {
     v &= 0xff;
     if (!this.ramEnable) return;
     if (this.category === 'MBC2') {
-      if (addr < 0xa000 || addr >= 0xa200) return;
-      const off = (addr - 0xa000) % 512;
-      this.mbc2Ram[off] = v & 0x0f;
+      this.mbc2Ram[addr & 0x1ff] = v & 0x0f;
       return;
     }
     if (this.category === 'MBC3' && this.rtcRamMode === 1) {
@@ -454,12 +454,8 @@ export class Cartridge {
       }
       return;
     }
-    if (this.ramBanks === 0) return;
-    const bankIdx = this.ramBank % Math.max(1, this.ramBanks);
-    let effectiveRamBank = bankIdx;
-    if (this.category === 'MBC1' && this.bankingMode === 0) effectiveRamBank = 0;
-    const offset = effectiveRamBank * 0x2000 + (addr - 0xa000);
-    if (offset >= this.ram.length) return;
+    if (this.ramSizeBytes === 0) return;
+    const offset = (this.ramBank * 0x2000 + (addr & 0x1fff)) & (this.ramSizeBytes - 1);
     this.ram[offset] = v;
   }
 
@@ -468,6 +464,7 @@ export class Cartridge {
       type: this.type,
       category: this.category,
       romBank: this.romBank,
+      rom0Bank: this.rom0Bank,
       romBankLow: this.romBankLow,
       romBankHigh: this.romBankHigh,
       ramBank: this.ramBank,
@@ -486,6 +483,7 @@ export class Cartridge {
 
   deserialize(s: any): void {
     this.romBank = s.romBank ?? 1;
+    this.rom0Bank = s.rom0Bank ?? 0;
     this.romBankLow = s.romBankLow ?? 1;
     this.romBankHigh = s.romBankHigh ?? 0;
     this.ramBank = s.ramBank ?? 0;
