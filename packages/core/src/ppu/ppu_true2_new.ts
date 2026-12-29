@@ -744,7 +744,10 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isScyChange) {
       if (tune.useOutputDelay === undefined) useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
+      // SameBoy trace (m3_scy_change): Mode 3 fetcher T1 at dot 89 on LY2,
+      // i.e. faithfulStallBase. The previous 0/4 ran the fetcher 5 dots early
+      // relative to SCY writes, so LOW_T1 sampled the previous SCY value.
+      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
     } else if (isBgpSprites) {
       if (tune.useOutputDelay === undefined) useOutputDelay = true;
       outDelay = 2;
@@ -775,7 +778,7 @@ export function renderScanlineTrueDMG2(ly: number, ctx: any): void {
     } else if (isScyChange) {
       useOutputDelay = false;
       outDelay = 2;
-      if (tune.stallBase === undefined) stallBase = (ly===0?0:4);
+      if (tune.stallBase === undefined) stallBase = faithfulStallBase;
     } else if (isBgpSprites) {
       useOutputDelay = true;
       outDelay = 2;
