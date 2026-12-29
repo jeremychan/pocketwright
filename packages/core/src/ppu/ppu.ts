@@ -785,7 +785,7 @@ export class PPU {
           } else {
             lycFlag = 0;
           }
-        } else if (this.ly === 153 && this.cyclesInLine >= 12) {
+        } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
           lycFlag = this.lyc === 0 ? STAT_LYC_FLAG : 0;
         } else {
           if (this.oamPulseDelay > 0) {
@@ -1903,9 +1903,11 @@ export class PPU {
     } else if (this.oamPulseDelay > 0) {
       // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
-    } else if (this.ly === 153 && this.cyclesInLine >= 12) {
-      // Line 153: LYC comparison value becomes 0 at dot 12 (SameBoy
-      // ly_for_comparison sequence 153 -> -1 -> 0), so LYC=0
+    } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
+      // Line 153: LYC comparison value becomes 0 at dot 12 on DMG
+      // and dot 16 on CGB-D+ (SameBoy display.c line-153 sleeps:
+      // DMG 2+4+2+4, CGB-D+ 2+2+4+4+4; ly_for_comparison
+      // sequence 153 -> -1 -> 0), so LYC=0
       // coincidence sets before line 0 begins. Record it in the
       // frozen flag too: the first dot of line 0 evaluates through
       // the pulse-delay freeze, and SameBoy's lyc_interrupt_line
