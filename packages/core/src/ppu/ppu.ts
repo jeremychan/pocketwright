@@ -1474,8 +1474,12 @@ export class PPU {
           }
         }
         if (dot === 450 + late || dot === 454 + late) {
-          // Sample WY for next line: if WY == LY+1, wyTriggered will be true next line
-          const nextLy = this.ly + 1;
+          // Sample WY for next line: if WY == LY+1, wyTriggered will be true next line.
+          // The second sample dot falls after the dot-452 early LY
+          // increment, so this.ly already names the next line there;
+          // sample against the line actually being drawn or WY
+          // matching LY+2 arms the window a line early.
+          const nextLy = (this.earlyLyDone ? this.ly - 1 : this.ly) + 1;
           if (nextLy < 144 && (this.wy2 === nextLy || this.wy === nextLy)) {
             // set weMaster for next line — we set a pending that will be applied at line increment
             this.weMasterPending = true;
