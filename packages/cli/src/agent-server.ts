@@ -597,6 +597,7 @@ async function startWebRtc(){
     await pc.setRemoteDescription(answer);
     await opened;
     dc=chan; transport="webrtc";
+    setTimeout(()=>{if(frames===0){console.warn("webrtc open but no frames, falling back to websocket");dc=null;startWs();}},2500);
   }catch(e){ console.warn("webrtc unavailable, falling back to websocket",e); startWs(); }
 }
 startWebRtc();
@@ -712,11 +713,16 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
   pc.ondatachannel = ({ channel }) => {
     peer = {
       id: randomBytes(3).toString("hex"),
-      send: (data) => { channel.send(data); },
+      send: (data) => { if (channel.readyState === "open") channel.send(data); },
       buffered: () => channel.bufferedAmount,
       close: () => { try { channel.close(); } catch { /* already closed */ } },
     };
-    channel.onopen = () => { if (peer) { s.peers.add(peer); streamFrame(s, true); } };
+    // Add peer immediately: werift may deliver ondatachannel with the
+    // channel already open (browser interop), so waiting for onopen can
+    // mean no frames ever and a black spectator. Sends before open are
+    // dropped by the readyState guard; realtime/commands stream anyway.
+    s.peers.add(peer);
+    channel.onopen = () => { streamFrame(s, true); };
     channel.onmessage = (e: { data: unknown }) => {
       try {
         const msg = JSON.parse(String(e.data));
