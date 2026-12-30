@@ -78,6 +78,10 @@ until,maxIterations}` `{hold,until,maxFrames}`. Conditions:
 base64 `screenshot` (`true` or `{scale,region}`). Timed-out step stops
 the macro. Recorded as one JSONL command; replay reproduces it.
 
+Narrate for spectators: `POST /thought {"text":"..."}` posts
+reasoning to the feed + JSONL log. Do this before/after decisions
+so watchers follow the plan. Not counted as a decision.
+
 Run stats in `/state.run` and on the spectator page: `elapsedMs`,
 `decisions` (agent press/macro calls), `interventions` (human
 co-pilot presses), `frames`, `fps`. `POST /run/reset-stats` zeroes

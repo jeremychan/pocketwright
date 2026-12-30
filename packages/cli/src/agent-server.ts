@@ -467,6 +467,18 @@ export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, sour
   return macroResult ? { ...stateOf(s), ...macroResult } : stateOf(s);
 }
 
+/** Agent narration: reasoning for spectators, Twitch-host style.
+ *  Broadcast to the feed and recorded in the JSONL log (replay skips
+ *  thoughts; they carry no frames). Not a decision, not an intervention. */
+export function postThought(s: AgentSession, text: string) {
+  const clean = String(text ?? "").trim().slice(0, 2000);
+  if (!clean) throw new Error("thought text required");
+  const entry = { type: "thought", source: "agent", text: clean, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString(), run: runStats(s) };
+  if (s.recordPath) appendFileSync(s.recordPath, JSON.stringify(entry) + "\n");
+  broadcast(s, entry);
+  return entry;
+}
+
 /** Autosave: whole-machine save state + run stats, written atomically.
  *  Resume restores frame and counters so a timed run survives a restart. */
 export function writeAutosave(s: AgentSession, path: string) {
@@ -511,7 +523,7 @@ const SPECTATOR = `<!doctype html>
   #screen{width:min(92vw,560px);aspect-ratio:160/144;image-rendering:pixelated;background:#0a0d10;border:1px solid #2a343d;border-radius:8px}
   #feed{flex:1;min-width:300px;max-height:75vh;overflow:auto;background:#0a0d10;border:1px solid #2a343d;border-radius:8px;padding:10px 14px;font-family:ui-monospace,monospace;font-size:13px}
   #feed div{padding:2px 0;border-bottom:1px solid #1b232b}
-  .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}
+  .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}.thought{color:#d6deeb;font-style:italic;font-family:inherit}
   button{background:#1b232b;color:#e8ecef;border:1px solid #33404c;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
   .pad button{min-width:48px;touch-action:none;user-select:none}
 </style></head><body>
@@ -615,6 +627,12 @@ es.onmessage=(e)=>{
     d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="'+(who==="human"?"human":"cmd")+'">'+who+': '+what+'</span> <span class="meta">'+ev.hash+'</span>';
     feed.prepend(d);
     showRun(ev.run);
+  }
+  if(ev.type==="thought"){
+    const d=document.createElement("div"); d.className="thought";
+    const t=document.createElement("span"); t.className="meta"; t.textContent=ev.ts.slice(11,19)+" f"+ev.frame+" ";
+    const b=document.createElement("span"); b.textContent="💭 "+ev.text;
+    d.append(t,b); feed.prepend(d); showRun(ev.run);
   }
   if(ev.type==="state"){title=ev.title+" · "+ev.model;
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
@@ -827,6 +845,10 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         }
         return json(res, 200, result);
       }
+      if (req.method === "POST" && url.pathname === "/thought") {
+        const body = await readBody(req);
+        return json(res, 200, postThought(s, String(body.text ?? "")));
+      }
       if (req.method === "POST" && url.pathname === "/run/reset-stats") {
         s.decisions = 0; s.interventions = 0;
         s.statsStartMs = Date.now(); s.statsFrame0 = s.frame;
@@ -922,7 +944,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
-    console.log(`  agent API: POST /press /release /step /macro /load /webrtc/offer · GET /screen.png /screen.json /state /events · WS /stream?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /macro /thought /load /webrtc/offer · GET /screen.png /screen.json /state /events · WS /stream?room=${s.room}`);
     console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled (enable with --copilot)"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);

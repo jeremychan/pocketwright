@@ -151,6 +151,11 @@ base64 `screenshot`. A timed-out conditional step stops the macro.
 Macros are recorded in the JSONL log as one command and replay
 deterministically.
 
+The agent can narrate like a Twitch host: `POST /thought
+{"text":"..."}` posts reasoning to the spectator feed, recorded in
+the JSONL log alongside commands (replay skips thoughts). Thoughts
+are neither decisions nor interventions.
+
 Run management for timed attempts: `/state` and the spectator page
 show wall-clock elapsed, agent decisions (press/macro calls), human
 interventions (co-pilot presses), frames and fps.
