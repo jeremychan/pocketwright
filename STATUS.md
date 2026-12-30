@@ -1,3 +1,32 @@
+# Pocketwright Status — 2026-12-30 SGB model 263/264 (was 260/261 DMG+CGB)
+
+## Current (2026-12-30, feat/sgb-model)
+- Real SGB model: packet receiver with hardware semantics (bit
+  committed on return to $30 with the preceding pulse value, corrupt
+  stop accepted, $20->$10 commits 1, $00 mid-packet discards —
+  sgb-ext-test malformed sequences), all documented commands
+  (PAL01/23/03/12, ATTR_BLK/LIN/DIV/CHR, SOUND, SOU_TRN, PAL_SET/TRN,
+  ATRC_EN, TEST_EN, ICON_EN, DATA_SND/TRN, MLT_REQ incl. 3P glitch,
+  JUMP, CHR_TRN, PCT_TRN, ATTR_TRN/SET, MASK_EN, OBJ_TRN, PAL_PRI),
+  commands gated on the SGB header flag, BIOS default palette by
+  title for non-SGB carts, colorized 160x144 inner framebuffer plus
+  256x224 border frame (framebufferSGB), per-player joypad state.
+- Measured full shootout --no-cache: 263/264 headline
+  [PASS=260 INFO=3 FAIL=1]; DMG+CGB headline unchanged 260/261.
+  Per-suite: acid 3/5 info=2, ashiepaws 3/3, ax6 3/3, blargg 51/51,
+  cpp 4/4 (sgb-ext 172px -> PASS), daid 7/9 info=1, mealybug 24/24,
+  mooneye 97/97, samesuite 68/68 (MLT_REQ x2 under real SGB model).
+  Only FAIL in the 264: daid ppu_scanline_bgp DMG, deliberate
+  hardware-unit phase variant, not tuned.
+- Gates: focused canonical 14/14, protected 8/8, mealybug 24/24,
+  bun src 50/50 (10 new SGB unit tests), src+dist 100/100, core tsc
+  PASS (2048MB), dist rebuilt.
+- SGB remains unmodelled: default BIOS border artwork (blank border
+  until CHR_TRN/PCT_TRN), intro animation/jingle, border fade
+  animation timing (pending border applies on capture), SNES-side
+  execution for DATA_SND/DATA_TRN/JUMP/SOUND (state recorded, no
+  SNES CPU/APU), SGB boot register/IO exit state beyond DMG values.
+
 # Pocketwright Status — 2026-12-29 ashiepaws + acid CGB 260/261 (was 252 PASS/261)
 
 ## Current (2026-12-29, trace/ashie-acid)

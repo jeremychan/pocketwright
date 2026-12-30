@@ -1,21 +1,21 @@
 {
-  "commit": "834ce57",
-  "date": "2026-12-29T23:38:18.000Z",
+  "commit": "40b0409",
+  "date": "2026-12-30T06:17:12Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "Shootout slice 16 (trace/ashie-acid): ashiepaws + acid CGB + INFO denominator. Upstream scoring: INFO tests (no pass/fail image) always INFO and count in the non-FAIL numerator; denominator = tests run, DocBoy DMG+CGB only so 258/261 = 255 PASS + 3 INFO. Runner headline mirrors upstream. Measured PASS 252 -> 257/261, headline 255 -> 260/261, DocBoy 258 beaten by 2, no suite dropped. Corrections: mode-2 OAM scan DMA stale-bus/conflict snapshot (strikethrough); CGB BG attr priority in sprite mixing (cgb-acid2); WY weMaster sample vs drawn line, CGB LYC coincidence dot 8, TILE_SEL glitch on all CGB (cgb-acid-hell); CGB BG palette RAM boots white, CGB DIV counter 0x1EA0, FF72-FF75, DMG logo map indices, CGB DMA conflict WRAM translation (bully DMG+GBC). Only DMG+CGB FAIL left: daid ppu_scanline_bgp DMG 581, deliberate unit-phase variant. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 40/40, src+dist 80/80, core tsc PASS 2048MB, dist rebuilt, full shootout --no-cache 260/261.",
-  "overall": 0.9961685823754789,
+  "note": "SGB model (feat/sgb-model): packet receiver with hardware/SameBoy semantics (bit committed on return to $30 with preceding pulse value; corrupt stop accepted; $20->$10 commits 1; $00 mid-packet discards), all documented commands PAL01/23/03/12, ATTR_BLK/LIN/DIV/CHR, SOUND, SOU_TRN, PAL_SET/TRN, ATRC_EN, TEST_EN, ICON_EN, DATA_SND/TRN, MLT_REQ incl 3P glitch, JUMP, CHR_TRN, PCT_TRN, ATTR_TRN/SET, MASK_EN, OBJ_TRN, PAL_PRI; commands gated on SGB header flag, BIOS default palette by title otherwise; colorized 160x144 inner framebuffer + 256x224 border frame. cpp sgb-ext 172px -> PASS, samesuite MLT_REQ x2 PASS under real SGB model. Full shootout --no-cache: 263/264 headline [PASS=260 INFO=3 FAIL=1], DMG+CGB unchanged 260/261. Only FAIL remains daid ppu_scanline_bgp DMG hardware phase variant. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 50/50, src+dist 100/100, core tsc PASS, dist rebuilt.",
+  "overall": 0.9962121212121212,
   "overall_tests": {
-    "passed": 257,
+    "passed": 260,
     "info": 3,
-    "headline": 260,
+    "headline": 263,
     "pct": 99.6,
-    "total": 261,
-    "basis": "GBEmulatorShootout DMG+CGB upstream non-FAIL headline"
+    "total": 264,
+    "basis": "GBEmulatorShootout full incl SGB upstream non-FAIL headline"
   },
   "prod_hashes": {
     "m3_bgp_change": "26c4f6d87ad7d506",
@@ -34,15 +34,15 @@
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
   "gates": {
-    "bun_test": "80/80 PASS (40/40 src)",
+    "bun_test": "100/100 PASS (50/50 src, incl 10 SGB unit tests)",
     "tsc": "core PASS 2048MB",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "260/261 headline [PASS=257 INFO=3 FAIL=1] (was 255/261 headline, 252 PASS)"
+    "shootout": "263/264 headline [PASS=260 INFO=3 FAIL=1]; DMG+CGB 260/261 unchanged"
   },
   "shootout": {
-    "passed": 257,
-    "total": 261,
+    "passed": 260,
+    "total": 264,
     "pct": 99.6,
     "baseline_50aa2ba": 106,
     "per_suite": {
@@ -50,7 +50,7 @@
       "ashiepaws": "3/3",
       "ax6": "3/3",
       "blargg": "51/51",
-      "cpp": "3/4",
+      "cpp": "4/4",
       "daid": "7/9 info=1",
       "mealybug": "24/24",
       "mooneye": "97/97",
@@ -68,8 +68,8 @@
       "samesuite": "0/68"
     },
     "info": 3,
-    "sgb_excluded": 3,
+    "sgb_excluded": 0,
     "runner": "bun tools/shootout-run.ts --no-cache",
-    "headline": 260
+    "headline": 263
   }
 }

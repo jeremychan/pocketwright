@@ -29,10 +29,12 @@ GBEmulatorShootout-equivalent scoring for Pocketwright.
   `main.py`). DocBoy (`emulators/docboy.py`: DMG/CGB only, PCM feature)
   is therefore scored /261 and its 258 = 255 PASS + 3 INFO with only
   3 FAIL. SGB-capable emulators (SameBoy, mGBA, bgb) are scored /264.
-  Pocketwright has no SGB model, so SGB tests are excluded from its
-  headline denominator (261) exactly as for DocBoy; they are still run
-  and reported per-suite. The runner prints the upstream headline plus
-  an explicit PASS/INFO/FAIL breakdown. Beating DocBoy's 258 needs
-  non-FAIL >= 259, i.e. PASS >= 256 with the 3 INFO included.
+  Pocketwright has an SGB model (packet receiver, palettes/attributes,
+  mask, border transfers, MLT_REQ), so its full headline denominator
+  is 264 like SameBoy/mGBA/bgb; the runner prints both the DMG+CGB
+  headline (DocBoy comparison) and the full headline, each with an
+  explicit PASS/INFO/FAIL breakdown. SGB screenshots upstream are
+  cropped to the 160x144 inner area, which is what `framebuffer()`
+  returns for the SGB model; `framebufferSGB()` gives 256x224.
 - Results cache in `.cache.json` (gitignored), keyed by HEAD; any commit
   invalidates it. `--no-cache` forces a rerun.
