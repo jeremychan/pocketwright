@@ -13,7 +13,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
-import { newSession, serveAgent, replayLog } from "./agent-server.js";
+import { newSession, serveAgent, replayLog, loadAutosave } from "./agent-server.js";
 
 function fail(msg: string): never {
   console.error(`pocketwright: ${msg}`);
@@ -27,7 +27,7 @@ function parseArgs(argv: string[]) {
     if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq >= 0) flags.set(a.slice(2, eq), a.slice(eq + 1));
-      else if (["realtime", "no-copilot"].includes(a.slice(2))) flags.set(a.slice(2), "true");
+      else if (["realtime", "no-copilot", "resume"].includes(a.slice(2))) flags.set(a.slice(2), "true");
       else flags.set(a.slice(2), argv[++i] ?? "true");
     }
   }
@@ -132,6 +132,11 @@ Options:
   --no-copilot           serve: spectators cannot send joypad inputs
   --stun urls            serve: comma-separated STUN urls for WebRTC
                          spectators behind NAT (TURN not bundled)
+  --autosave file        serve: periodically save whole-machine state
+                         + run stats to file (atomic write)
+  --autosave-interval s  serve: autosave period, seconds (default 30)
+  --resume               serve: with --autosave, restore state/stats
+                         from the autosave file if it exists
 `;
 
 async function main() {
@@ -145,11 +150,24 @@ async function main() {
   if (cmd === "serve") {
     if (!existsSync(romPath)) fail(`no such ROM: ${romPath}`);
     const session = await newSession(romPath, flags.get("model"), flags.get("record"));
+    const autosave = flags.get("autosave");
+    if (flags.has("resume")) {
+      if (!autosave) fail("--resume needs --autosave <file>");
+      if (existsSync(autosave)) {
+        const r = loadAutosave(session, autosave);
+        console.log(`resumed autosave ${autosave}: frame ${r.frame}, saved ${r.savedAt}`);
+      } else {
+        console.log(`no autosave at ${autosave} yet; starting fresh`);
+      }
+    }
     serveAgent(session, Number(flags.get("port") ?? 8317), {
       realtime: flags.has("realtime"),
       copilot: !flags.has("no-copilot"),
       room: flags.get("room"),
       stun: flags.get("stun")?.split(",").map((u) => u.trim()).filter(Boolean),
+      autosave,
+      autosaveIntervalMs: flags.get("autosave-interval")
+        ? Number(flags.get("autosave-interval")) * 1000 : undefined,
     });
     return;
   }

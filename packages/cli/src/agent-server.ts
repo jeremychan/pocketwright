@@ -6,14 +6,18 @@
  * (JSONL replay file) and broadcast over SSE.
  *
  *   pocketwright serve game.gb [--port 8317] [--record session.jsonl]
- *                              [--realtime]
+ *                              [--realtime] [--autosave state.json [--resume]]
  *
  * Agent API:
  *   POST /press   {button, frames?}  hold button, optionally step N frames then release
  *   POST /release {button}
  *   POST /step    {frames}           advance N frames (default 1)
  *   POST /load    {path}             load a ROM from a server-local path (resets session)
- *   GET  /screen.png                 current frame
+ *   POST /macro   {steps, screenshot?}  game-agnostic macro primitives
+ *                                    (press/step/repeat-until/hold-until)
+ *   POST /run/reset-stats            zero run clock + decision counters
+ *   GET  /screen.png?scale=&region=  current frame, scaled/cropped
+ *   GET  /screen.json?changedSince=  cheap {hash, frame, changed} poll
  *   GET  /state                      frame, hash, title, model, pc/sp, held buttons
  *   GET  /events                     SSE: command feed + state (human/agent tagged)
  *   WS   /stream?room=<id>           binary RLE frame stream; peers may
@@ -34,7 +38,7 @@
  * datachannel. Behind NAT, pass --stun; TURN is not bundled.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
-import { readFileSync, appendFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, appendFileSync, writeFileSync, existsSync, renameSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { createHash, randomBytes } from "node:crypto";
 import type { Socket } from "node:net";
@@ -98,6 +102,13 @@ export interface AgentSession {
   room: string;
   copilot: boolean;
   lastStreamHash: string;
+  // Run management: wall-clock + decision economy for timed runs.
+  statsStartMs: number;
+  statsFrame0: number;
+  decisions: number;      // agent press/macro calls
+  interventions: number;  // human co-pilot presses
+  autosavePath?: string;
+  lastAutosaveFrame: number;
 }
 
 export async function newSession(romPath: string, model?: string, recordPath?: string): Promise<AgentSession> {
@@ -107,9 +118,14 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
   const s: AgentSession = {
     gb, romPath, frame: 0, held: new Set(), recordPath, listeners: new Set(),
     peers: new Set(), room: randomBytes(3).toString("hex"), copilot: true, lastStreamHash: "",
+    statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0,
+    lastAutosaveFrame: -1,
   };
   if (recordPath) {
-    writeFileSync(recordPath, JSON.stringify({
+    // Append to an existing log (resume continues the same session
+    // record); only a fresh path starts a new file.
+    const write = existsSync(recordPath) ? appendFileSync : writeFileSync;
+    write(recordPath, JSON.stringify({
       type: "session", rom: romPath, model: gb.model,
       title: gb.cartridgeInfo().title, startedAt: new Date().toISOString(),
     }) + "\n");
@@ -121,9 +137,55 @@ export function frameHash(gb: GameBoy): string {
   return createHash("sha1").update(gb.framebuffer()).digest("hex").slice(0, 16);
 }
 
-function screenPng(s: AgentSession): Buffer {
+export interface ScreenOptions { scale?: number; region?: { x: number; y: number; w: number; h: number } }
+
+function displayFrame(s: AgentSession): { fb: Uint8Array; w: number; h: number } {
   const sgb = s.gb.model === "SGB";
-  return encodePng(sgb ? s.gb.framebufferSGB() : s.gb.framebuffer(), sgb ? 256 : 160, sgb ? 224 : 144);
+  return { fb: sgb ? s.gb.framebufferSGB() : s.gb.framebuffer(), w: sgb ? 256 : 160, h: sgb ? 224 : 144 };
+}
+
+function cropScale(fb: Uint8Array, w: number, h: number, opts: ScreenOptions): { rgba: Uint8Array; w: number; h: number } {
+  let x = 0, y = 0, cw = w, ch = h;
+  if (opts.region) {
+    ({ x, y, w: cw, h: ch } = opts.region);
+    if (![x, y, cw, ch].every((n) => Number.isInteger(n)) || x < 0 || y < 0 || cw <= 0 || ch <= 0 || x + cw > w || y + ch > h)
+      throw new Error(`region ${x},${y},${cw},${ch} outside ${w}x${h} frame`);
+  }
+  const scale = opts.scale ?? 1;
+  if (!Number.isInteger(scale) || scale < 1 || scale > 4) throw new Error("scale must be an integer 1-4");
+  const ow = cw * scale, oh = ch * scale;
+  const out = new Uint8Array(ow * oh * 4);
+  for (let row = 0; row < ch; row++)
+    for (let col = 0; col < cw; col++) {
+      const src = ((y + row) * w + (x + col)) * 4;
+      for (let dy = 0; dy < scale; dy++) {
+        let dst = ((row * scale + dy) * ow + col * scale) * 4;
+        for (let dx = 0; dx < scale; dx++, dst += 4) out.set(fb.subarray(src, src + 4), dst);
+      }
+    }
+  return { rgba: out, w: ow, h: oh };
+}
+
+function screenPng(s: AgentSession, opts: ScreenOptions = {}): Buffer {
+  const { fb, w, h } = displayFrame(s);
+  const img = cropScale(fb, w, h, opts);
+  return encodePng(img.rgba, img.w, img.h);
+}
+
+function regionHash(s: AgentSession, r: { x: number; y: number; w: number; h: number }): string {
+  const { fb, w, h } = displayFrame(s);
+  const img = cropScale(fb, w, h, { region: r }); // validates bounds
+  return createHash("sha1").update(img.rgba).digest("hex").slice(0, 16);
+}
+
+export function runStats(s: AgentSession) {
+  const elapsedMs = Date.now() - s.statsStartMs;
+  const frames = s.frame - s.statsFrame0;
+  return {
+    elapsedMs, decisions: s.decisions, interventions: s.interventions,
+    frames: s.frame,
+    fps: elapsedMs > 0 ? Math.round((frames / (elapsedMs / 1000)) * 10) / 10 : 0,
+  };
 }
 
 function stateOf(s: AgentSession) {
@@ -132,6 +194,7 @@ function stateOf(s: AgentSession) {
     title: s.gb.cartridgeInfo().title, rom: s.romPath,
     pc: s.gb.cpu.pc, sp: s.gb.cpu.sp, held: [...s.held],
     room: s.room, peers: s.peers.size, copilot: s.copilot,
+    run: runStats(s),
   };
 }
 
@@ -209,9 +272,170 @@ function broadcast(s: AgentSession, event: unknown) {
 
 function broadcastFrame(s: AgentSession) { streamFrame(s, true); }
 
+
+// --- Macro engine: game-agnostic primitives only ---
+// The server knows buttons, frames and screen hashes; what they mean
+// in a game is the agent's business. Conditions are evaluated per
+// frame against the framebuffer hash (or a region hash), so a macro
+// like "repeat press a until the screen is stable" advances dialogue
+// in any game without knowing what dialogue is.
+type MacroCondition =
+  | { stableFrames: number }
+  | { hashChanges: true }
+  | { hashEquals: string }
+  | { regionChanges: { x: number; y: number; w: number; h: number } }
+  | { framesElapsed: number };
+
+const MACRO_MAX_FRAMES = 360000;
+
+function checkButton(b: unknown): string {
+  const button = String(b ?? "").toLowerCase();
+  if (!BUTTONS.includes(button)) throw new Error(`unknown button ${button} (${BUTTONS.join("/")})`);
+  return button;
+}
+function checkFrames(n: unknown, dflt: number, max = 36000): number {
+  const v = n === undefined ? dflt : Number(n);
+  if (!Number.isFinite(v) || v < 0 || v > max) throw new Error(`frames must be 0-${max}`);
+  return Math.floor(v);
+}
+function validateCondition(c: unknown): MacroCondition {
+  if (!c || typeof c !== "object") throw new Error("until condition required");
+  const keys = Object.keys(c as object);
+  if (keys.length !== 1) throw new Error(`until takes exactly one condition, got ${keys.join(",")}`);
+  const cond = c as Record<string, unknown>;
+  switch (keys[0]) {
+    case "stableFrames": return { stableFrames: Math.max(1, checkFrames(cond.stableFrames, 30)) };
+    case "hashChanges": return { hashChanges: true };
+    case "hashEquals": return { hashEquals: String(cond.hashEquals) };
+    case "framesElapsed": return { framesElapsed: checkFrames(cond.framesElapsed, 0, MACRO_MAX_FRAMES) };
+    case "regionChanges": {
+      const r = cond.regionChanges as Record<string, unknown>;
+      const region = { x: Number(r?.x), y: Number(r?.y), w: Number(r?.w), h: Number(r?.h) };
+      if (![region.x, region.y, region.w, region.h].every(Number.isInteger))
+        throw new Error("regionChanges needs integer x,y,w,h");
+      return { regionChanges: region };
+    }
+    default: throw new Error(`unknown until condition ${keys[0]} (stableFrames/hashChanges/hashEquals/regionChanges/framesElapsed)`);
+  }
+}
+
+/** Per-frame condition checker; baselines captured at step start. */
+function makeChecker(s: AgentSession, cond: MacroCondition) {
+  const baseHash = frameHash(s.gb);
+  const baseRegion = "regionChanges" in cond ? regionHash(s, cond.regionChanges) : "";
+  let prevHash = baseHash, stable = 0;
+  return {
+    /** Call once before stepping (framesInStep=0) and after each frame. */
+    check(framesInStep: number): boolean {
+      const hash = frameHash(s.gb);
+      stable = hash === prevHash ? stable + 1 : 0;
+      prevHash = hash;
+      if ("stableFrames" in cond) return framesInStep > 0 && stable >= cond.stableFrames;
+      if ("hashChanges" in cond) return hash !== baseHash;
+      if ("hashEquals" in cond) return hash === cond.hashEquals;
+      if ("regionChanges" in cond) return regionHash(s, cond.regionChanges) !== baseRegion;
+      return framesInStep >= cond.framesElapsed;
+    },
+  };
+}
+
+export interface MacroStepResult {
+  type: string; frames: number; iterations?: number;
+  conditionMet?: boolean; timedOut?: boolean;
+}
+
+/** Validate the whole macro before executing any of it. */
+function validateMacro(steps: unknown): Record<string, unknown>[] {
+  if (!Array.isArray(steps) || !steps.length) throw new Error("macro needs a non-empty steps array");
+  if (steps.length > 1000) throw new Error("macro steps capped at 1000");
+  for (const step of steps) {
+    if (!step || typeof step !== "object") throw new Error("macro step must be an object");
+    const st = step as Record<string, unknown>;
+    const kinds = ["press", "step", "repeat", "hold"].filter((k) => k in st);
+    if (kinds.length !== 1) throw new Error(`macro step needs exactly one of press/step/repeat/hold, got ${Object.keys(st).join(",")}`);
+    if ("press" in st) { checkButton(st.press); checkFrames(st.frames, 12); }
+    if ("step" in st) checkFrames(st.step, 1, MACRO_MAX_FRAMES);
+    if ("hold" in st) { checkButton(st.hold); validateCondition(st.until); checkFrames(st.maxFrames, 3600, MACRO_MAX_FRAMES); }
+    if ("repeat" in st) {
+      const r = st.repeat as Record<string, unknown>;
+      if (!r || typeof r !== "object") throw new Error("repeat needs {press, frames, gapFrames}");
+      checkButton(r.press); checkFrames(r.frames, 6); checkFrames(r.gapFrames, 30);
+      validateCondition(st.until);
+      const max = st.maxIterations === undefined ? 100 : Number(st.maxIterations);
+      if (!Number.isInteger(max) || max < 1 || max > 10000) throw new Error("maxIterations must be 1-10000");
+    }
+  }
+  return steps as Record<string, unknown>[];
+}
+
+export function executeMacro(s: AgentSession, rawSteps: unknown) {
+  const steps = validateMacro(rawSteps);
+  const startFrame = s.frame;
+  const results: MacroStepResult[] = [];
+  let iterations = 0, conditionMet = true, timedOut = false;
+  const budget = () => s.frame - startFrame < MACRO_MAX_FRAMES;
+  const advance = () => { s.gb.runFrame(); s.frame++; };
+
+  for (const st of steps) {
+    const stepStart = s.frame;
+    if ("press" in st) {
+      const button = checkButton(st.press);
+      const frames = checkFrames(st.frames, 12);
+      s.gb.press(button); s.held.add(button);
+      for (let i = 0; i < frames && budget(); i++) advance();
+      s.gb.release(button); s.held.delete(button);
+      results.push({ type: "press", frames: s.frame - stepStart });
+    } else if ("step" in st) {
+      const frames = checkFrames(st.step, 1, MACRO_MAX_FRAMES);
+      for (let i = 0; i < frames && budget(); i++) advance();
+      results.push({ type: "step", frames: s.frame - stepStart });
+    } else if ("hold" in st) {
+      const button = checkButton(st.hold);
+      const maxFrames = checkFrames(st.maxFrames, 3600, MACRO_MAX_FRAMES);
+      const checker = makeChecker(s, validateCondition(st.until));
+      let met = checker.check(0);
+      s.gb.press(button); s.held.add(button);
+      while (!met && s.frame - stepStart < maxFrames && budget()) {
+        advance();
+        met = checker.check(s.frame - stepStart);
+      }
+      s.gb.release(button); s.held.delete(button);
+      results.push({ type: "hold", frames: s.frame - stepStart, conditionMet: met, timedOut: !met });
+      if (!met) { conditionMet = false; timedOut = true; break; }
+    } else { // repeat
+      const r = st.repeat as Record<string, unknown>;
+      const button = checkButton(r.press);
+      const pressFrames = checkFrames(r.frames, 6);
+      const gapFrames = checkFrames(r.gapFrames, 30);
+      const maxIterations = st.maxIterations === undefined ? 100 : Number(st.maxIterations);
+      const checker = makeChecker(s, validateCondition(st.until));
+      let met = checker.check(0), iters = 0;
+      while (!met && iters < maxIterations && budget()) {
+        iters++;
+        s.gb.press(button); s.held.add(button);
+        for (let i = 0; i < pressFrames && !met && budget(); i++) {
+          advance(); met = checker.check(s.frame - stepStart);
+        }
+        s.gb.release(button); s.held.delete(button);
+        for (let i = 0; i < gapFrames && !met && budget(); i++) {
+          advance(); met = checker.check(s.frame - stepStart);
+        }
+      }
+      iterations += iters;
+      results.push({ type: "repeat", frames: s.frame - stepStart, iterations: iters, conditionMet: met, timedOut: !met });
+      if (!met) { conditionMet = false; timedOut = true; break; }
+    }
+  }
+  return {
+    framesAdvanced: s.frame - startFrame, iterations,
+    finalHash: frameHash(s.gb), conditionMet, timedOut, results,
+  };
+}
+
 /** Apply one agent command, log it, broadcast it. Returns result state. */
 export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, source: "agent" | "human" = "agent") {
   const at = s.frame;
+  let macroResult: ReturnType<typeof executeMacro> | undefined;
   const action = String(cmd.action ?? "");
   if (action === "press" || action === "release") {
     const button = String(cmd.button ?? "").toLowerCase();
@@ -226,14 +450,54 @@ export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, sour
   } else if (action === "step") {
     const frames = Math.max(0, Math.min(36000, Number(cmd.frames ?? 1) | 0));
     for (let i = 0; i < frames; i++) { s.gb.runFrame(); s.frame++; }
+  } else if (action === "macro") {
+    macroResult = executeMacro(s, cmd.steps);
   } else {
-    throw new Error(`unknown action ${action} (press/release/step)`);
+    throw new Error(`unknown action ${action} (press/release/step/macro)`);
   }
-  const entry = { type: "command", source, at, ...cmd, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString() };
+  // Decision economy: one agent press/macro call = one decision,
+  // however many frames it bought. Human co-pilot press = intervention.
+  if (source === "agent" && (action === "press" || action === "macro")) s.decisions++;
+  if (source === "human" && action === "press") s.interventions++;
+  const { screenshot: _shot, ...recorded } = cmd;
+  const entry = { type: "command", source, at, ...recorded, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString(), run: runStats(s) };
   if (s.recordPath) appendFileSync(s.recordPath, JSON.stringify(entry) + "\n");
   broadcast(s, entry);
   broadcastFrame(s);
-  return stateOf(s);
+  return macroResult ? { ...stateOf(s), ...macroResult } : stateOf(s);
+}
+
+/** Autosave: whole-machine save state + run stats, written atomically.
+ *  Resume restores frame and counters so a timed run survives a restart. */
+export function writeAutosave(s: AgentSession, path: string) {
+  const payload = {
+    type: "pocketwright-autosave", version: 1,
+    rom: s.romPath, model: s.gb.model, title: s.gb.cartridgeInfo().title,
+    frame: s.frame, savedAt: new Date().toISOString(),
+    stats: { decisions: s.decisions, interventions: s.interventions, elapsedMs: Date.now() - s.statsStartMs },
+    state: s.gb.saveState(),
+  };
+  writeFileSync(path + ".tmp", JSON.stringify(payload));
+  renameSync(path + ".tmp", path);
+  s.lastAutosaveFrame = s.frame;
+}
+
+export function loadAutosave(s: AgentSession, path: string): { frame: number; savedAt: string } {
+  const payload = JSON.parse(readFileSync(path, "utf8"));
+  if (payload.type !== "pocketwright-autosave") throw new Error(`not a pocketwright autosave: ${path}`);
+  if (payload.model !== s.gb.model || payload.title !== s.gb.cartridgeInfo().title)
+    throw new Error(`autosave is for ${payload.title} (${payload.model}), session is ${s.gb.cartridgeInfo().title} (${s.gb.model})`);
+  s.gb.loadState(payload.state);
+  s.frame = Number(payload.frame ?? 0);
+  s.held.clear();
+  s.decisions = Number(payload.stats?.decisions ?? 0);
+  s.interventions = Number(payload.stats?.interventions ?? 0);
+  // Keep the run clock continuous across the restart.
+  s.statsStartMs = Date.now() - Number(payload.stats?.elapsedMs ?? 0);
+  s.statsFrame0 = s.frame;
+  s.lastAutosaveFrame = s.frame;
+  s.lastStreamHash = "";
+  return { frame: s.frame, savedAt: String(payload.savedAt ?? "") };
 }
 
 const SPECTATOR = `<!doctype html>
@@ -252,7 +516,8 @@ const SPECTATOR = `<!doctype html>
   .pad button{min-width:48px;touch-action:none;user-select:none}
 </style></head><body>
 <header><h1>Pocket<span>wright</span> — agent spectator</h1>
-<p class="meta" id="meta">connecting…</p></header>
+<p class="meta" id="meta">connecting…</p>
+<p class="meta" id="runstats"></p></header>
 <main>
   <div><canvas id="screen" width="160" height="144"></canvas><br><br>
   <div class="pad" id="pad">
@@ -267,7 +532,7 @@ const SPECTATOR = `<!doctype html>
 </main>
 <script>
 const feed=document.getElementById("feed"), canvas=document.getElementById("screen"),
-      ctx=canvas.getContext("2d"), meta=document.getElementById("meta");
+      ctx=canvas.getContext("2d"), meta=document.getElementById("meta"), runstats=document.getElementById("runstats");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
 let ws=null, dc=null, transport="connecting";
@@ -340,10 +605,12 @@ es.onmessage=(e)=>{
   const ev=JSON.parse(e.data);
   if(ev.type==="command"){
     const d=document.createElement("div");
-    const what=ev.action+(ev.button?" "+ev.button:"")+(ev.frames?" ×"+ev.frames+"f":"");
+    const what=ev.action==="macro"?"macro ×"+((ev.steps||[]).length)+" steps · "+(ev.frame-ev.at)+"f"
+      :ev.action+(ev.button?" "+ev.button:"")+(ev.frames?" ×"+ev.frames+"f":"");
     const who=ev.source==="human"?"human":"agent";
     d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="'+(who==="human"?"human":"cmd")+'">'+who+': '+what+'</span> <span class="meta">'+ev.hash+'</span>';
     feed.prepend(d);
+    showRun(ev.run);
   }
   if(ev.type==="state"){title=ev.title+" · "+ev.model;
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
@@ -362,6 +629,14 @@ for(const el of document.querySelectorAll("[data-btn]")){
 const KEYMAP={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",KeyZ:"b",KeyX:"a",Enter:"start",ShiftLeft:"select",ShiftRight:"select"};
 addEventListener("keydown",(e)=>{const b=KEYMAP[e.code];if(b&&!e.repeat){e.preventDefault();sendInput(b,"press");}});
 addEventListener("keyup",(e)=>{const b=KEYMAP[e.code];if(b){e.preventDefault();sendInput(b,"release");}});
+function showRun(run){
+  if(!run)return;
+  const t=Math.floor(run.elapsedMs/1000);
+  const clock=String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
+  runstats.textContent="run "+clock+" · "+run.decisions+" agent decisions · "
+    +run.interventions+" human interventions · frame "+run.frames+" · "+run.fps+" fps";
+}
+setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);}catch(e){}},1000);
 document.getElementById("shot").onclick=()=>{
   const a=document.createElement("a");a.href="/screen.png";a.download="pocketwright-frame.png";a.click();
 };
@@ -469,7 +744,7 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
   return { type: "answer", sdp: pc.localDescription?.sdp ?? "" };
 }
 
-export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string; stun?: string[] }
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number }
 export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
   const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
   const realtime = !!o.realtime;
@@ -480,6 +755,15 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
   if (realtime) {
     timer = setInterval(() => { s.gb.runFrame(); s.frame++; streamFrame(s); }, 1000 / 59.7275);
   }
+  let autosaveTimer: ReturnType<typeof setInterval> | undefined;
+  if (o.autosave) {
+    s.autosavePath = o.autosave;
+    autosaveTimer = setInterval(() => {
+      if (s.frame !== s.lastAutosaveFrame) {
+        try { writeAutosave(s, o.autosave!); } catch (e) { console.error(`autosave failed: ${e instanceof Error ? e.message : e}`); }
+      }
+    }, o.autosaveIntervalMs ?? 30000);
+  }
   const server = createServer(async (req, res) => {
     try {
       const url = new URL(req.url ?? "/", "http://localhost");
@@ -487,7 +771,19 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         res.writeHead(200, { "content-type": "text/html" }); return res.end(SPECTATOR);
       }
       if (req.method === "GET" && url.pathname === "/screen.png") {
-        res.writeHead(200, { "content-type": "image/png" }); return res.end(screenPng(s));
+        const regionParam = url.searchParams.get("region");
+        const region = regionParam
+          ? (() => { const [x, y, w, h] = regionParam.split(",").map(Number); return { x, y, w, h }; })()
+          : undefined;
+        const scale = url.searchParams.get("scale") ? Number(url.searchParams.get("scale")) : undefined;
+        const png = screenPng(s, { scale, region }); // validates before headers
+        res.writeHead(200, { "content-type": "image/png" });
+        return res.end(png);
+      }
+      if (req.method === "GET" && url.pathname === "/screen.json") {
+        const hash = frameHash(s.gb);
+        const since = url.searchParams.get("changedSince") ?? url.searchParams.get("since");
+        return json(res, 200, { hash, frame: s.frame, changedSince: since, changed: since === null ? true : hash !== since });
       }
       if (req.method === "GET" && url.pathname === "/state") return json(res, 200, stateOf(s));
       if (req.method === "GET" && url.pathname === "/events") {
@@ -512,18 +808,34 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         const body = await readBody(req);
         return json(res, 200, applyCommand(s, { action: url.pathname.slice(1), ...body }));
       }
+      if (req.method === "POST" && url.pathname === "/macro") {
+        const body = await readBody(req);
+        const result = applyCommand(s, { action: "macro", steps: body.steps }) as Record<string, unknown>;
+        if (body.screenshot) {
+          const opts: ScreenOptions = typeof body.screenshot === "object" ? body.screenshot as ScreenOptions : {};
+          result.screenshot = screenPng(s, opts).toString("base64");
+        }
+        return json(res, 200, result);
+      }
+      if (req.method === "POST" && url.pathname === "/run/reset-stats") {
+        s.decisions = 0; s.interventions = 0;
+        s.statsStartMs = Date.now(); s.statsFrame0 = s.frame;
+        broadcast(s, { type: "state", ...stateOf(s) });
+        return json(res, 200, stateOf(s));
+      }
       if (req.method === "POST" && url.pathname === "/load") {
         const body = await readBody(req);
         const path = String(body.path ?? "");
         if (!path || !existsSync(path)) return json(res, 400, { error: `no such ROM: ${path}` });
-        const { listeners, peers, room, copilot } = s;
+        const { listeners, peers, room, copilot, autosavePath } = s;
         s = await newSession(path, body.model ? String(body.model) : undefined, s.recordPath);
         s.listeners = listeners; s.peers = peers; s.room = room; s.copilot = copilot;
+        s.autosavePath = autosavePath;
         broadcast(s, { type: "state", ...stateOf(s) });
         broadcastFrame(s);
         return json(res, 200, stateOf(s));
       }
-      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /state", "GET /events", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /load"] });
+      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /screen.json", "GET /state", "GET /events", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /macro", "POST /run/reset-stats", "POST /load"] });
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -599,12 +911,19 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
-    console.log(`  agent API: POST /press /release /step /load /webrtc/offer · GET /screen.png /state /events · WS /stream?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /macro /load /webrtc/offer · GET /screen.png /screen.json /state /events · WS /stream?room=${s.room}`);
     console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
+    if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
   });
-  server.on("close", () => { if (timer) clearInterval(timer); });
+  server.on("close", () => {
+    if (timer) clearInterval(timer);
+    if (autosaveTimer) clearInterval(autosaveTimer);
+    if (o.autosave && s.frame !== s.lastAutosaveFrame) {
+      try { writeAutosave(s, o.autosave); } catch { /* best effort on shutdown */ }
+    }
+  });
   return server;
 }
 
@@ -616,7 +935,7 @@ export async function replayLog(romPath: string, logPath: string) {
   let commands = 0, mismatches = 0;
   for (const entry of lines) {
     if (entry.type !== "command") continue;
-    const { type, at, frame, hash, ts, source, ...cmd } = entry;
+    const { type, at, frame, hash, ts, source, run, ...cmd } = entry;
     // Realtime sessions log commands at wall-clock frame offsets;
     // step the gap so replay lands on the same frame as the original.
     if (typeof at === "number" && at > s.frame) {
