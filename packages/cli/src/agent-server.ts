@@ -725,6 +725,7 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
     // mean no frames ever and a black spectator. Sends before open are
     // dropped by the readyState guard; realtime/commands stream anyway.
     s.peers.add(peer);
+    console.log(`  spectator connected (webrtc, room ${s.room}, peers ${s.peers.size})`);
     channel.onopen = () => { streamFrame(s, true); };
     channel.onmessage = (e: { data: unknown }) => {
       try {
@@ -899,6 +900,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
       close: () => socket.destroy(),
     };
     s.peers.add(peer);
+    console.log(`  spectator connected (websocket, room ${s.room}, peers ${s.peers.size})`);
     streamFrame(s, true);
     let buf: Buffer = Buffer.alloc(0);
     socket.on("data", (chunk: Buffer) => {
@@ -913,7 +915,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
       }, () => { s.peers.delete(peer); socket.destroy(); },
       (b) => socket.write(b));
     });
-    socket.on("close", () => s.peers.delete(peer));
+    socket.on("close", () => { s.peers.delete(peer); console.log(`  spectator disconnected (peers ${s.peers.size})`); });
     socket.on("error", () => s.peers.delete(peer));
   });
   server.listen(port, () => {
