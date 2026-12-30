@@ -1,9 +1,10 @@
-import type { Executor, Observation } from "./executor.js";
-export interface ModelDecision { tool: string; args: Record<string, unknown>; thought?: string }
+import type { ActionOutcome, Executor, Observation } from "./executor.js";
+export interface ModelDecision { tool: string; args: Record<string, unknown>; thought?: string; phase?: string }
 export interface ModelAdapter {
   name: string;
-  decide(obs: Observation, tools: ReturnType<Executor["toolDefinitions"]>): Promise<ModelDecision>;
+  decide(obs: Observation, tools: ReturnType<Executor["toolDefinitions"]>, lastOutcome?: ActionOutcome): Promise<ModelDecision>;
   usage?: { inputTokens: number; outputTokens: number; costUsd: number };
+  metrics?: () => Record<string, unknown>;
 }
 /** Deterministic mock for CI/dry-run: scripted decisions, then advance/walk north. */
 export class MockModel implements ModelAdapter {
@@ -51,9 +52,13 @@ export class OpenAICompatibleModel implements ModelAdapter {
   }
 }
 export interface RunResult {
-  decisions: number; elapsedMs: number; stopReason: string;
+  decisions: number; elapsedMs: number; stopReason: string; blocked: number;
   usage: { inputTokens: number; outputTokens: number; costUsd: number };
-  log: { observation: number; screen: string; tool: string; args: Record<string, unknown>; thought?: string; error?: string }[];
+  phaseMetrics?: Record<string, unknown>;
+  log: { observation: number; screen: string; dialogue?: string; menuText?: string[];
+    tool: string; args: Record<string, unknown>; thought?: string; phase?: string;
+    pos?: [number, number]; mapId?: string;
+    outcome?: string; moved?: number; error?: string }[];
 }
 /** Autonomous loop: observe -> decide -> dispatch, pipelined by executor.
  * successCheck is evaluator-side (may inspect observation/memory only here;
@@ -65,16 +70,31 @@ export async function runAutonomous(
   const start = Date.now(), max = opts.maxDecisions ?? 200;
   if (opts.objective) executor.memory.updateObjective(opts.objective);
   const log: RunResult["log"] = [];
-  let stopReason = "max-decisions";
+  let stopReason = "max-decisions", blocked = 0;
+  let lastOutcome: ActionOutcome | undefined;
+  let lastKey = "", repeatCount = 0;
   for (let i = 0; i < max; i++) {
     const obs = await executor.observe();
     if (opts.successCheck?.(obs, executor)) { stopReason = "success"; break; }
-    const decision = await model.decide(obs, executor.toolDefinitions());
+    const decision = await model.decide(obs, executor.toolDefinitions(), lastOutcome);
     if (decision.thought) { try { await executor.client.thought(decision.thought); } catch { /* spectator optional */ } }
-    const entry: RunResult["log"][number] = { observation: obs.id, screen: obs.screen, tool: decision.tool, args: decision.args, thought: decision.thought };
+    const entry: RunResult["log"][number] = { observation: obs.id, screen: obs.screen, dialogue: obs.dialogue, menuText: obs.menuText, tool: decision.tool, args: decision.args, thought: decision.thought, phase: decision.phase, pos: obs.pos, mapId: obs.mapId };
     log.push(entry);
+    // Terminal decision: planner done/stuck aborts the run instead
+    // of dispatching advanceDialogue on overworld forever.
+    if (decision.tool === "done") { stopReason = String(decision.args.reason ?? "done"); break; }
+    // Done-loop guard: identical decision on identical screen/hash
+    // five times running is a loop, abort and report it.
+    const key = `${decision.tool}|${decision.thought ?? ""}|${obs.screen}|${obs.hash}`;
+    repeatCount = key === lastKey ? repeatCount + 1 : 0; lastKey = key;
+    if (repeatCount >= 4) { stopReason = "done-loop"; break; }
     try {
-      await executor.dispatch(decision.tool, decision.args);
+      const out = await executor.dispatch(decision.tool, decision.args) as ActionOutcome | undefined;
+      if (out && typeof out.stopReason === "string") {
+        lastOutcome = out;
+        entry.outcome = out.stopReason; entry.moved = out.moved;
+        if (/blocked/.test(out.stopReason)) blocked++;
+      }
     } catch (e) {
       // Transient serve errors (queue full above all) must not kill a
       // long autonomous run. Executor already waits/retries queue-full;
@@ -84,5 +104,5 @@ export async function runAutonomous(
       await new Promise(r => setTimeout(r, 250));
     }
   }
-  return { decisions: log.length, elapsedMs: Date.now() - start, stopReason, usage: model.usage ?? { inputTokens: 0, outputTokens: 0, costUsd: 0 }, log };
+  return { decisions: log.length, elapsedMs: Date.now() - start, stopReason, blocked, usage: model.usage ?? { inputTokens: 0, outputTokens: 0, costUsd: 0 }, phaseMetrics: model.metrics?.(), log };
 }

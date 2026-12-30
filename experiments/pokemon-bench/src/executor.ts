@@ -55,9 +55,21 @@ export function isQueueFullError(e: unknown): boolean {
   return /queue full/i.test(e instanceof Error ? e.message : String(e));
 }
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
+/** Fraction of sampled pixels that changed a lot between frames. */
+export function frameDiffFraction(a: Frame, b: Frame): number {
+  let diff = 0, n = 0;
+  for (let y = 0; y < Math.min(a.height, b.height); y += 4)
+    for (let x = 0; x < Math.min(a.width, b.width); x += 4) {
+      n++; if (Math.abs(a.gray[y * a.width + x] - b.gray[y * b.width + x]) > 60) diff++;
+    }
+  return n ? diff / n : 0;
+}
+const DIRS: Dir[] = ["up", "down", "left", "right"];
 export interface Observation {
   id: number; screen: ScreenKind; confidence: number; hash: string;
-  dialogue?: string; validDirections: Dir[]; pos: [number, number];
+  dialogue?: string; menuText: string[]; features: Record<string, number>;
+  validDirections: Dir[]; pos: [number, number];
+  mapId: string; boundaries: number; failed: { dir: Dir; at: [number, number]; count: number }[];
   mapAscii: string; memorySummary: string; warnings: LoopWarning[];
 }
 export interface ActionOutcome {
@@ -78,6 +90,9 @@ export class Executor {
   dialogueLog = new DialogueLog();
   lastFrame?: Frame;
   lastPerception?: Perception;
+  private prevOverworldFrame?: Frame;
+  private lastMoveDir?: Dir;
+  private movedSinceObserve = false;
   constructor(
     public client: ServeClient,
     public category: Category = "strict-vision",
@@ -114,15 +129,32 @@ export class Executor {
     const p = classify(frame);
     this.lastFrame = frame; this.lastPerception = p;
     let dialogue: string | undefined;
-    if (p.kind === "dialogue" || p.kind === "battle" || p.kind === "menu") {
+    if (p.kind === "dialogue" || p.kind === "battle" || p.kind === "menu" || p.kind === "choice") {
       dialogue = this.ocr.readDialogue(frame) || undefined;
       if (dialogue) this.dialogueLog.observe(this.observationId, dialogue);
     }
-    if (p.kind === "overworld") this.spatial.observeViewport(frame);
+    const menuText = (p.kind === "menu" || p.kind === "choice" || p.kind === "battle")
+      ? this.ocr.readMenus(frame) : [];
+    if (p.kind === "overworld") {
+      // Scene transition (door/stairs): overworld frame discontinuous
+      // with previous overworld frame after movement => new local map.
+      // Continuous scrolling (Pallet->Route1) diffs far less.
+      if (this.prevOverworldFrame && this.movedSinceObserve && this.lastMoveDir
+        && frameDiffFraction(this.prevOverworldFrame, frame) > 0.62) {
+        this.spatial.transition(this.lastMoveDir);
+      }
+      this.spatial.observeViewport(frame);
+      this.prevOverworldFrame = frame;
+    } else if (p.kind === "battle" || p.kind === "menu" || p.kind === "title" || p.kind === "nickname") {
+      this.prevOverworldFrame = undefined; // battle/menu return is not a map transition
+    }
+    this.movedSinceObserve = false;
     const warnings = this.loops.observe({ observation: this.observationId, pos: this.spatial.pos, dialogue, progress });
     return {
       id: this.observationId, screen: p.kind, confidence: p.confidence, hash: frameHash(frame),
-      dialogue, validDirections: this.spatial.validDirections(), pos: [...this.spatial.pos],
+      dialogue, menuText, features: p.features, validDirections: this.spatial.validDirections(), pos: [...this.spatial.pos],
+      mapId: this.spatial.map.id, boundaries: this.spatial.unexploredBoundaries().length,
+      failed: this.spatial.failed.map(f => ({ ...f, at: [...f.at] as [number, number] })),
       mapAscii: this.spatial.inspect().ascii, memorySummary: this.memory.summary(this.observationId), warnings,
     };
   }
@@ -130,9 +162,78 @@ export class Executor {
     const observation = await this.observe(moved > 0);
     return { requested, moved, stopReason, position: [...this.spatial.pos], screen: observation.screen, repeatedFailure, observation };
   }
-  async press(button: string): Promise<ActionOutcome> {
-    await this.submitMacro([{ press: button, frames: 12 }]);
-    return this.outcome(`press ${button}`, 0, "pressed");
+  private outcomeWithObs(requested: string, moved: number, stopReason: string, observation: Observation): ActionOutcome {
+    return { requested, moved, stopReason, position: [...this.spatial.pos], screen: observation.screen, repeatedFailure: false, observation };
+  }
+  private noteMove(dir: Dir) { this.lastMoveDir = dir; this.movedSinceObserve = true; }
+  async press(button: string, frames = 12): Promise<ActionOutcome> {
+    await this.submitMacro([{ press: button, frames }]);
+    let moved = 0;
+    if (DIRS.includes(button as Dir) && frames >= 16) {
+      this.spatial.applyStep(button as Dir); this.noteMove(button as Dir); moved = 1;
+    }
+    return this.outcome(`press ${button}`, moved, "pressed");
+  }
+  /** One-tile step via timed directional press (16 frames = 1 tile
+   * in Gen-1). Reliable indoors/small maps where scroll-counted
+   * walk overshoots because background does not scroll. */
+  async step(dir: Dir, tiles = 1): Promise<ActionOutcome> {
+    const steps = Array.from({ length: tiles }, () => ({ press: dir, frames: 16 }));
+    await this.submitMacro(steps);
+    for (let i = 0; i < tiles; i++) this.spatial.applyStep(dir);
+    this.noteMove(dir);
+    return this.outcome(`step ${dir} ${tiles}`, tiles, "stepped");
+  }
+  /** Intent sequence in one decision: [{press,frames}|{walk,tiles}|
+   * {step}]. Executed step-by-step with perception between intents
+   * (still ONE planner decision): spatial position/map update per
+   * step, scene transitions start a new local map, and a battle/
+   * dialogue/choice interrupt stops the remaining intents instead
+   * of marching blind. Previously the whole sequence was one macro
+   * and spatial memory never moved (pos stuck [0,0] all run). */
+  async sequence(steps: Record<string, unknown>[]): Promise<ActionOutcome> {
+    const label = steps.map(st => st.walk ? `walk ${st.walk} ${st.tiles ?? ""}`.trim()
+      : st.step ? `step ${st.step}` : `press ${st.press}`).join(" -> ");
+    const startScreen = this.lastPerception?.kind ?? "overworld";
+    let moved = 0;
+    let obs: Observation | undefined;
+    for (let i = 0; i < steps.length; i++) {
+      const st = steps[i];
+      if (typeof st.walk === "string") {
+        const dir = st.walk as Dir;
+        const r = await this.submitMacro([{ walk: dir, tiles: Number(st.tiles ?? 1),
+          ...(st.until ? { until: st.until } : {}),
+          ...(st.untilBlocked ? { untilBlocked: true, maxTiles: st.maxTiles } : {}) }]);
+        const tilesMoved = Number(r.tilesMoved ?? 0), blocked = Boolean(r.blocked);
+        this.spatial.applyWalk(dir, tilesMoved, blocked);
+        this.noteMove(dir); moved += tilesMoved;
+        obs = await this.observe(tilesMoved > 0);
+        if (blocked) return this.outcomeWithObs(label, moved, `blocked-step-${i}`, obs);
+      } else if (typeof st.step === "string") {
+        const dir = st.step as Dir;
+        await this.submitMacro([{ press: dir, frames: 16 }]);
+        // Steps during dialogue/menu don't move the player; only
+        // count assumed movement from an overworld start.
+        if (!["battle", "title", "nickname"].includes(startScreen)) { this.spatial.applyStep(dir); this.noteMove(dir); moved++; }
+        obs = await this.observe(true);
+      } else {
+        const button = String(st.press), frames = Number(st.frames ?? 12);
+        await this.submitMacro([{ press: button, frames }]);
+        if (!["battle", "title", "nickname"].includes(startScreen) && DIRS.includes(button as Dir) && frames >= 16) {
+          this.spatial.applyStep(button as Dir); this.noteMove(button as Dir); moved++;
+        }
+        obs = await this.observe();
+      }
+      // Interrupt: navigation intent hit battle/dialogue/nickname,
+      // or a real YES/NO choice. Indoor overworld with black bands
+      // classifies menu/choice and must not interrupt movement.
+      if (startScreen === "overworld" && i < steps.length - 1 && obs
+        && (["battle", "dialogue", "nickname"].includes(obs.screen)
+          || (obs.screen === "choice" && /YES/.test(obs.menuText.join(" "))))) {
+        return this.outcomeWithObs(label, moved, `interrupted-${obs.screen}-step-${i}`, obs);
+      }
+    }
+    return this.outcomeWithObs(label, moved, "sequence-done", obs ?? await this.observe());
   }
   async walk(dir: Dir, tiles: number): Promise<ActionOutcome> {
     // Async submit + perception polling = pipelining/interrupt surface.
@@ -147,7 +248,7 @@ export class Executor {
       const q = await this.client.queue();
       const frame = await this.client.screenshot();
       const kind = classify(frame).kind;
-      if (kind === "battle" || kind === "dialogue") { interrupted = kind === "battle" ? "battle_started" : "dialogue_started"; }
+      if (kind === "battle" || kind === "dialogue" || kind === "choice") { interrupted = kind === "battle" ? "battle_started" : "dialogue_started"; }
       const results = (q.last as Record<string, unknown>[] | undefined) ?? (q.results as Record<string, unknown>[] | undefined) ?? [];
       const entry = id !== undefined ? results.find(r => r.id === id) : undefined;
       const done = entry !== undefined
@@ -162,7 +263,7 @@ export class Executor {
         const result = (last.result as Record<string, unknown> | undefined) ?? last;
         const moved = Number(result.tilesMoved ?? 0);
         const blocked = Boolean(result.blocked);
-        this.spatial.applyWalk(dir, moved, blocked);
+        this.spatial.applyWalk(dir, moved, blocked); this.noteMove(dir);
         const warnings = this.loops.observe({ observation: this.observationId + 1, pos: this.spatial.pos, dir, blocked });
         return this.outcome(`walk ${dir} ${tiles}`, moved,
           interrupted || (blocked ? "blocked" : moved >= tiles ? "arrived" : "stopped"),
@@ -180,18 +281,35 @@ export class Executor {
     const moved = Number(r.tilesMoved ?? 0), blocked = Boolean(r.blocked);
     if (condition === "screen-changes" && r.conditionMet) this.spatial.transition(dir);
     else this.spatial.applyWalk(dir, moved, blocked);
+    this.noteMove(dir);
     return this.outcome(`walk ${dir} until ${condition}`, moved,
       r.conditionMet ? (condition === "screen-changes" ? "transition" : "blocked") : blocked ? "blocked" : "max-tiles");
   }
-  async advanceDialogue(maxPresses = 12): Promise<ActionOutcome> {
-    let presses = 0;
+  /** Press A through dialogue text only. Stops at choice/menu/
+   * nickname/title and at battle menu (FIGHT/RUN visible): blind
+   * A there selects NEW NAME / YES / nickname letters — the live
+   * failure that named the rival AAAAAAA. Caller decides choices. */
+  async advanceDialogue(maxPresses = 24): Promise<ActionOutcome> {
+    let presses = 0, stop = "dialogue-ended", transitionPolls = 0;
     for (; presses < maxPresses; presses++) {
       const obs = await this.observe();
-      if (obs.screen !== "dialogue" && obs.screen !== "battle") break;
+      // Transition frames between dialogue pages: wait, don't burn
+      // a decision returning dialogue-ended (planner44 intro: 65
+      // transition screens, 69 advanceDialogue decisions).
+      if (obs.screen === "transition" && transitionPolls < 12) {
+        transitionPolls++; presses--; await sleep(200); continue;
+      }
+      if (obs.screen === "choice" || obs.screen === "nickname") { stop = "choice"; break; }
+      // Menu with choice words stops; info pages (Pokedex) classified
+      // menu advance with A.
+      if (obs.screen === "menu" && obs.menuText.some(t => /YES|NEW NAME|FIGHT|RUN|NEW GAME/.test(t))) { stop = "choice"; break; }
+      if (obs.screen === "battle" && (obs.features.battleMenu ?? 0) > 0.5) { stop = "battle-menu"; break; }
+      if (obs.screen !== "dialogue" && obs.screen !== "battle" && obs.screen !== "menu") break;
       await this.submitMacro([{ press: "a", frames: 10 }]);
-      await new Promise(r => setTimeout(r, 250));
+      await new Promise(r => setTimeout(r, 80));
     }
-    return this.outcome("advanceDialogue", 0, presses >= maxPresses ? "max-presses" : "dialogue-ended");
+    if (presses >= maxPresses) stop = "max-presses";
+    return this.outcome("advanceDialogue", 0, stop);
   }
   async waitUntilStable(maxPolls = 40): Promise<ActionOutcome> {
     let last = "", stable = 0;
@@ -225,7 +343,9 @@ export class Executor {
   }
   toolDefinitions() {
     return [
-      { name: "press", description: "Press one button", parameters: { button: "a|b|start|select|up|down|left|right" } },
+      { name: "press", description: "Press one button", parameters: { button: "a|b|start|select|up|down|left|right", frames: "number?" } },
+      { name: "step", description: "Step N tiles via timed press (indoors)", parameters: { direction: "up|down|left|right", tiles: "number" } },
+      { name: "sequence", description: "Intent sequence press/step/walk in one decision", parameters: { steps: "array" } },
       { name: "walk", description: "Walk up to N tiles in a direction", parameters: { direction: "up|down|left|right", tiles: "number" } },
       { name: "walkUntil", description: "Walk until screen changes or blocked", parameters: { direction: "up|down|left|right", condition: "screen-changes|blocked", maxTiles: "number" } },
       { name: "advanceDialogue", description: "Press A until dialogue/battle text ends or choice", parameters: {} },
@@ -237,10 +357,12 @@ export class Executor {
   }
   async dispatch(name: string, args: Record<string, unknown>): Promise<unknown> {
     switch (name) {
-      case "press": return this.press(String(args.button));
+      case "press": return this.press(String(args.button), Number(args.frames ?? 12));
+      case "step": return this.step(args.direction as Dir, Number(args.tiles ?? 1));
+      case "sequence": return this.sequence(args.steps as Record<string, unknown>[]);
       case "walk": return this.walk(args.direction as Dir, Number(args.tiles ?? 1));
       case "walkUntil": return this.walkUntil(args.direction as Dir, args.condition as "screen-changes" | "blocked", Number(args.maxTiles ?? 15));
-      case "advanceDialogue": return this.advanceDialogue();
+      case "advanceDialogue": return this.advanceDialogue(Number(args.maxPresses ?? 24));
       case "waitUntilStable": return this.waitUntilStable();
       case "inspectMap": return this.inspectMap();
       case "remember": return this.remember(args.kind as "fact", String(args.text), args.evidence as string | undefined);

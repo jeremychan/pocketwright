@@ -8,6 +8,7 @@ import { EpisodicMemory } from "../src/memory.js";
 import { LoopDetector } from "../src/loops.js";
 import { Executor, queueDepthOf, queueCapOf, isQueueFullError, type ServeClient } from "../src/executor.js";
 import { MockModel, runAutonomous } from "../src/model.js";
+import { PlannerModel } from "../src/planner.js";
 import { TASKS, summarise } from "../src/eval.js";
 import { deflateSync } from "node:zlib";
 
@@ -34,7 +35,7 @@ test("classifier: transition/dialogue/battle/menu/overworld", () => {
 test("OCR reads rendered dialogue, dedupes", () => {
   const ocr = new Ocr(), f = dialogueFrame();
   ocr.renderText(f, "OAK: WAIT", 8, 112);
-  ocr.renderText(f, "DONT GO OUT", 8, 120);
+  ocr.renderText(f, "DONT GO OUT", 8, 128);
   assert.match(ocr.readDialogue(f), /OAK: WAIT/);
   assert.match(ocr.readDialogue(f), /DONT GO OUT/);
   const log = new DialogueLog();
@@ -177,4 +178,118 @@ test("PNG decoder round-trips RGBA", () => {
   const png = Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", ihdr), chunk("IDAT", deflateSync(raw)), chunk("IEND", Buffer.alloc(0))]);
   const f = decodePng(png);
   assert.equal(f.width, 4); assert.ok(f.gray[0] > 100 && f.gray[0] < 160);
+});
+
+test("classifier: choice/title/nickname from real-frame layout", () => {
+  // Yes/no choice: dialogue box + bordered light box upper-right.
+  const choice = dialogueFrame();
+  fillRect(choice, 104, 56, 56, 40, 255); fillRect(choice, 104, 56, 3, 40, 0);
+  fillRect(choice, 104, 56, 56, 3, 0);
+  assert.equal(classify(choice).kind, "choice");
+  // Title: light field, dense logo band, light bottom, no dialogue.
+  const title = blankFrame(255);
+  for (let i = 0; i < 30; i++) fillRect(title, 16 + (i % 6) * 20, 16 + Math.floor(i / 6) * 12, 14, 8, 0);
+  assert.equal(classify(title).kind, "title");
+  // Nickname grid rules.
+  const nick = blankFrame(255);
+  fillRect(nick, 0, 34, 160, 3, 0); fillRect(nick, 0, 114, 160, 3, 0);
+  for (let i = 0; i < 45; i++) fillRect(nick, 16 + (i % 9) * 16, 40 + Math.floor(i / 9) * 16, 3, 3, 0);
+  assert.equal(classify(nick).kind, "nickname");
+});
+test("advanceDialogue stops at choice, never blind-A selects", async () => {
+  const serve = new MockServe();
+  const choice = dialogueFrame();
+  fillRect(choice, 104, 56, 56, 40, 255); fillRect(choice, 104, 56, 3, 40, 0);
+  fillRect(choice, 104, 56, 56, 3, 0);
+  serve.frame = choice;
+  let macros = 0;
+  const orig = serve.macro.bind(serve);
+  serve.macro = async (steps: unknown[], opts?: { async?: boolean }) => { macros++; return orig(steps, opts); };
+  const ex = new Executor(serve);
+  const o = await ex.advanceDialogue();
+  assert.equal(o.stopReason, "choice");
+  assert.equal(macros, 0); // no A pressed into the choice
+});
+test("executor step/sequence intent tools", async () => {
+  const ex = new Executor(new MockServe());
+  const o = await ex.step("down", 2);
+  assert.equal(o.stopReason, "stepped"); assert.equal(o.moved, 2);
+  const q = await ex.sequence([{ step: "left" }, { press: "a", frames: 12 }]);
+  assert.equal(q.stopReason, "sequence-done");
+  assert.match(q.requested, /step left/);
+});
+test("planner: title->options, flee wild, stray choice NO", async () => {
+  const planner = new PlannerModel();
+  const ex = new Executor(new MockServe());
+  const titleObs = ex.observeFrame((() => { const f = blankFrame(255);
+    for (let i = 0; i < 30; i++) fillRect(f, 16 + (i % 6) * 20, 16 + Math.floor(i / 6) * 12, 14, 8, 0);
+    return f; })());
+  const d1 = await planner.decide(titleObs, ex.toolDefinitions());
+  assert.equal(d1.tool, "sequence");
+  // Wild battle during navigation phase flees via RUN sequence.
+  const nav = new PlannerModel();
+  nav.phaseIndex = 8; // route1-a
+  const battle = blankFrame(255);
+  fillRect(battle, 8, 16, 60, 4, 0); fillRect(battle, 90, 64, 55, 4, 0);
+  fillRect(battle, 0, 96, 160, 48, 255); fillRect(battle, 0, 96, 160, 3, 0);
+  fillRect(battle, 72, 96, 2, 48, 0); // battle menu split
+  fillRect(battle, 110, 10, 30, 30, 120); fillRect(battle, 20, 55, 30, 30, 120);
+  const bObs = ex.observeFrame(battle);
+  assert.equal(bObs.screen, "battle");
+  const d2 = await nav.decide(bObs, ex.toolDefinitions());
+  assert.equal(d2.tool, "sequence");
+  assert.match(d2.thought ?? "", /RUN/);
+});
+
+test("sequence updates spatial pos/map, interrupts on dialogue, transition new map", async () => {
+  const over = blankFrame(170);
+  for (let i = 0; i < 40; i++) fillRect(over, (i * 37) % 150, (i * 53) % 130, 10, 10, i % 2 ? 90 : 210);
+  const serve = new MockServe(); serve.frame = over;
+  const ex = new Executor(serve);
+  ex.observeFrame(over);
+  const q = await ex.sequence([{ step: "left" }, { step: "left" }, { walk: "up", tiles: 2 }]);
+  assert.equal(q.stopReason, "sequence-done");
+  assert.deepEqual(ex.spatial.pos, [-2, -2]); // was stuck [0,0] all run (planner42)
+  assert.ok(ex.spatial.map.tiles.size > 80);
+  assert.match(ex.spatial.inspect().ascii, /@/);
+  // Interrupt: dialogue appears mid-sequence, remaining steps dropped.
+  const serve2 = new MockServe(); serve2.frame = over;
+  let macros = 0;
+  const orig2 = serve2.macro.bind(serve2);
+  serve2.macro = async (steps: unknown[], opts?: { async?: boolean }) => {
+    macros++; const r = await orig2(steps, opts); serve2.frame = dialogueFrame(); return r;
+  };
+  const ex2 = new Executor(serve2); ex2.observeFrame(over);
+  const qi = await ex2.sequence([{ step: "down" }, { step: "down" }, { step: "down" }]);
+  assert.match(qi.stopReason, /interrupted-dialogue/);
+  assert.equal(macros, 1);
+  // Transition: discontinuous overworld frame after movement = new map.
+  const other = blankFrame(90);
+  for (let i = 0; i < 40; i++) fillRect(other, (i * 29) % 150, (i * 41) % 130, 12, 12, i % 2 ? 230 : 30);
+  const serve3 = new MockServe(); serve3.frame = over;
+  const orig3 = serve3.macro.bind(serve3);
+  serve3.macro = async (steps: unknown[], opts?: { async?: boolean }) => {
+    const r = await orig3(steps, opts); serve3.frame = other; return r;
+  };
+  const ex3 = new Executor(serve3); ex3.observeFrame(over);
+  await ex3.sequence([{ step: "down" }]);
+  assert.equal(ex3.spatial.maps.length, 2);
+  assert.equal(ex3.spatial.edges[0].dir, "down");
+});
+test("planner budget abort + runAutonomous done-loop guard", async () => {
+  const ex = new Executor(new MockServe());
+  const planner = new PlannerModel();
+  planner.attempts = 6; // title budget
+  const obs = ex.observeFrame(blankFrame(255));
+  const d = await planner.decide(obs, ex.toolDefinitions());
+  assert.equal(d.tool, "done");
+  assert.match(String(d.args.reason), /planner-stuck:title/);
+  assert.equal(planner.metrics().title.outcome, "budget-stuck");
+  // Identical decision/screen/hash loops abort instead of burning budget.
+  const loopModel = { name: "loop", async decide() {
+    return { tool: "advanceDialogue", args: {}, thought: "planner: done" };
+  } };
+  const r = await runAutonomous(new Executor(new MockServe()), loopModel, { maxDecisions: 50 });
+  assert.equal(r.stopReason, "done-loop");
+  assert.ok(r.decisions <= 6);
 });

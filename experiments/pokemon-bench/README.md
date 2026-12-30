@@ -129,10 +129,27 @@ No ROM needed for CI.
 
 ## Limits (honest)
 
-- OCR built-in templates are a 5x7 pixel font; exact Gen-1 glyphs need
-  `learnGlyph` from labelled screenshot crops. Interface/dedupe done.
-- Classifier heuristics need tuning on real frames (battle/menu/dialogue
-  boundaries, animated tiles, NPCs).
+- OCR: Gen-1 A-Z glyph templates extracted from a real nickname-grid
+  screenshot; lowercase/digits still approximate, dialogue keyword
+  matching targets uppercase names/menus.
+- Classifier tuned on real frames: title/menu/choice/nickname/dialogue/
+  battle/transition. Indoor overworld with black bands can still
+  classify menu/choice; planner gates use dialogue text/mapId/features.
+- Scripted planner (`--model planner`, category scripted-planner, no
+  API key, no RAM/predefined maps): phase state machine over harness
+  observations with per-phase decision budgets (interrupts included),
+  gated abort on budget, waypoint march-on recorded in phase metrics,
+  terminal done/stuck, runAutonomous done-loop guard. Sequence executor
+  perceives between intents, updates spatial pos/map per step/walk,
+  interrupts on battle/dialogue/YES-NO, waits out warp transitions.
+- Live muse-vm fresh-start runs (strict DMG pace1, 2026-12-30):
+  planner68 reached Viridian Mart interior in 229 planner decisions /
+  325s (advanceDialogue 10, sequence 218; map map-2 pos [3,14],
+  boundaries 62, graph 2 edges, failed 4) vs planner42 baseline
+  1200 decisions / advanceDialogue 972 / pos [0,0] done-loop.
+  Autonomous Viridian Pokemon Centre heal not yet demonstrated:
+  centre-door enters Mart, centre-heal verification now requires
+  CENTER/HEAL dialogue and aborts stuck instead of false done.
 - Position is scroll/walk-estimated; drift possible, confidence exposed,
   relocalise on transition. Viewport stitching marks visible tiles free,
   dense dark tiles tentative obstacle; blocked walk is ground truth.

@@ -535,6 +535,10 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       s.gb.press(button); s.held.add(button);
       yield* advanceFrames(s, Math.min(frames, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
       s.gb.release(button); s.held.delete(button);
+      // Gap frames after release: back-to-back press steps otherwise
+      // merge into one held input (game polls once per frame and
+      // never sees the release), so menu sequences double-move.
+      yield* advanceFrames(s, Math.min(3, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
       results.push({ type: "press", frames: s.frame - stepStart });
     } else if ("step" in st) {
       const frames = checkFrames(st.step, 1, MACRO_MAX_FRAMES);
