@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pocketwright — play Game Boy in your browser</title>
+<meta name="description" content="Pocketwright: the most accurate TypeScript Game Boy / Color / Super Game Boy emulator (263/264 GBEmulatorShootout). Drop a ROM, play locally. Nothing is uploaded.">
+<style>
+  :root { color-scheme: dark; }
+  body { margin:0; font:15px/1.5 system-ui,sans-serif; background:#101418; color:#e8ecef;
+         display:flex; flex-direction:column; align-items:center; gap:14px; padding:24px 16px 40px; }
+  h1 { font-size:22px; margin:0; } h1 span { color:#8fd18b; }
+  p.sub { margin:0; color:#9fb0bc; max-width:560px; text-align:center; }
+  #screen-wrap { position:relative; }
+  canvas { width:min(92vw,640px); aspect-ratio:160/144; image-rendering:pixelated;
+           background:#0a0d10; border:1px solid #2a343d; border-radius:8px; }
+  canvas.sgb { aspect-ratio:256/224; }
+  #drop { position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+          text-align:center; color:#cfe3cf; background:rgba(10,13,16,.72); border-radius:8px;
+          border:2px dashed #3d5a3d; cursor:pointer; padding:16px; }
+  #drop.hidden { display:none; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; justify-content:center; }
+  button, select { background:#1b232b; color:#e8ecef; border:1px solid #33404c; border-radius:6px;
+                   padding:7px 12px; font:inherit; cursor:pointer; }
+  button:hover { background:#232e38; }
+  #status { color:#9fb0bc; min-height:1.5em; }
+  kbd { background:#232e38; border-radius:4px; padding:1px 6px; font-size:13px; }
+  footer { color:#71828f; font-size:13px; text-align:center; max-width:560px; }
+  a { color:#8fd18b; }
+</style>
+</head>
+<body>
+<h1>Pocket<span>wright</span></h1>
+<p class="sub">The most accurate TypeScript Game Boy emulator — 263/264 on GBEmulatorShootout.
+DMG, Game Boy Color and Super Game Boy. Your ROM never leaves this tab.</p>
+
+<div id="screen-wrap">
+  <canvas id="screen" width="160" height="144"></canvas>
+  <div id="drop">Drop a .gb / .gbc ROM here<br>or click to choose a file</div>
+</div>
+<input type="file" id="file" accept=".gb,.gbc,.sgb" hidden>
+
+<div class="row">
+  <button id="pause" disabled>Pause</button>
+  <button id="reset" disabled>Reset</button>
+  <button id="save-state" disabled>Save state</button>
+  <button id="load-state" disabled>Load state</button>
+  <button id="shot" disabled>Screenshot</button>
+  <button id="full">Fullscreen</button>
+  <select id="model" title="Model (applies on next ROM load)">
+    <option value="">Auto model</option><option>DMG</option><option>CGB</option><option>SGB</option>
+  </select>
+</div>
+<div id="status">No ROM loaded.</div>
+<footer>
+  Keys: <kbd>↑↓←→</kbd> D-pad · <kbd>Z</kbd> B · <kbd>X</kbd> A · <kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select.
+  Gamepad supported. Battery saves and save states persist in localStorage.
+  <a href="https://github.com/jeremychan/pocketwright">Source</a>
+</footer>
+
+<script type="module">
+import { GameBoy } from "../../packages/core/dist/index.js";
+
+const canvas = document.getElementById("screen");
+const ctx = canvas.getContext("2d");
+const status = document.getElementById("status");
+const drop = document.getElementById("drop");
+const fileInput = document.getElementById("file");
+let gb = null, romBytes = null, romName = "", paused = false, raf = 0, last = 0, acc = 0;
+let audioCtx = null, audioNext = 0;
+
+const KEYMAP = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
+                 KeyZ:"b", KeyX:"a", Enter:"start", ShiftLeft:"select", ShiftRight:"select" };
+addEventListener("keydown", (e) => { const b = KEYMAP[e.code]; if (b && gb) { gb.press(b); e.preventDefault(); } });
+addEventListener("keyup",   (e) => { const b = KEYMAP[e.code]; if (b && gb) gb.release(b); });
+
+function saveKey(kind) { return `pocketwright:${kind}:${gb?.cartridgeInfo().title || romName}`; }
+function persistRam() {
+  if (!gb || !gb.cartridgeInfo().hasBattery) return;
+  const ram = gb.exportSaveRam();
+  if (ram.length) localStorage.setItem(saveKey("sav"),
+    btoa(String.fromCharCode(...ram.subarray(0, 0x8000))) + (ram.length > 0x8000
+      ? "|" + btoa(String.fromCharCode(...ram.subarray(0x8000))) : ""));
+}
+function restoreRam() {
+  const saved = localStorage.getItem(saveKey("sav"));
+  if (!saved) return;
+  const bytes = saved.split("|").flatMap((part) => [...atob(part)].map((c) => c.charCodeAt(0)));
+  gb.importSaveRam(new Uint8Array(bytes));
+}
+
+function ensureAudio() {
+  if (audioCtx) { audioCtx.resume(); return; }
+  audioCtx = new AudioContext();
+  audioNext = audioCtx.currentTime + 0.05;
+  gb.setAudioCapture(audioCtx.sampleRate);
+}
+function pumpAudio() {
+  if (!audioCtx) return;
+  const samples = gb.drainAudio();
+  if (!samples.length) return;
+  const buf = audioCtx.createBuffer(2, samples.length / 2, audioCtx.sampleRate);
+  const l = buf.getChannelData(0), r = buf.getChannelData(1);
+  for (let i = 0; i < l.length; i++) { l[i] = samples[i * 2]; r[i] = samples[i * 2 + 1]; }
+  const src = audioCtx.createBufferSource();
+  src.buffer = buf; src.connect(audioCtx.destination);
+  audioNext = Math.max(audioNext, audioCtx.currentTime + 0.02);
+  src.start(audioNext);
+  audioNext += buf.duration;
+}
+
+const PADMAP = [[0,"a"],[1,"b"],[8,"select"],[9,"start"],[12,"up"],[13,"down"],[14,"left"],[15,"right"]];
+let padPrev = [];
+function pollGamepad() {
+  const pad = navigator.getGamepads?.().find(Boolean);
+  if (!pad || !gb) return;
+  for (const [i, b] of PADMAP) {
+    const down = !!pad.buttons[i]?.pressed;
+    if (down && !padPrev[i]) gb.press(b);
+    if (!down && padPrev[i]) gb.release(b);
+    padPrev[i] = down;
+  }
+}
+
+function draw() {
+  const sgb = gb.model === "SGB";
+  const w = sgb ? 256 : 160, h = sgb ? 224 : 144;
+  if (canvas.width !== w) { canvas.width = w; canvas.height = h; canvas.classList.toggle("sgb", sgb); }
+  const fb = sgb ? gb.framebufferSGB() : gb.framebuffer();
+  ctx.putImageData(new ImageData(new Uint8ClampedArray(fb), w, h), 0, 0);
+}
+
+function loop(t) {
+  raf = requestAnimationFrame(loop);
+  if (!gb || paused) { last = t; return; }
+  acc += Math.min(t - last, 100); last = t;
+  const frameMs = 1000 / 59.7275;
+  let ran = false;
+  while (acc >= frameMs) { pollGamepad(); gb.runFrame(); acc -= frameMs; ran = true; }
+  if (ran) { draw(); pumpAudio(); }
+}
+
+async function loadRom(bytes, name) {
+  persistRam();
+  romBytes = bytes; romName = name;
+  const chosen = document.getElementById("model").value;
+  const model = chosen || ((bytes[0x143] & 0x80) ? "CGB"
+    : (bytes[0x146] === 0x03 && bytes[0x14b] === 0x33) ? "SGB" : "DMG");
+  gb = new GameBoy({ model });
+  await gb.loadRom(bytes, name);
+  restoreRam();
+  ensureAudio();
+  drop.classList.add("hidden");
+  for (const id of ["pause","reset","save-state","load-state","shot"])
+    document.getElementById(id).disabled = false;
+  const info = gb.cartridgeInfo();
+  status.textContent = `${info.title || name} · ${model} · ${info.mapper}${info.hasBattery ? " · battery save on" : ""}`;
+  paused = false; acc = 0; last = performance.now();
+  cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
+  draw();
+}
+
+async function handleFile(file) {
+  if (file) loadRom(new Uint8Array(await file.arrayBuffer()), file.name);
+}
+drop.addEventListener("click", () => fileInput.click());
+fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
+addEventListener("dragover", (e) => e.preventDefault());
+addEventListener("drop", (e) => { e.preventDefault(); handleFile(e.dataTransfer.files[0]); });
+addEventListener("beforeunload", persistRam);
+setInterval(persistRam, 10000);
+
+document.getElementById("pause").onclick = (e) => {
+  paused = !paused; e.target.textContent = paused ? "Resume" : "Pause";
+  if (paused) persistRam();
+};
+document.getElementById("reset").onclick = () => romBytes && loadRom(romBytes, romName);
+document.getElementById("save-state").onclick = () => {
+  localStorage.setItem(saveKey("state"), JSON.stringify(gb.saveState()));
+  status.textContent = "State saved.";
+};
+document.getElementById("load-state").onclick = () => {
+  const s = localStorage.getItem(saveKey("state"));
+  if (s) { gb.loadState(JSON.parse(s)); draw(); status.textContent = "State loaded."; }
+  else status.textContent = "No saved state for this cartridge.";
+};
+document.getElementById("shot").onclick = () => {
+  const a = document.createElement("a");
+  a.download = `${romName.replace(/\.[^.]+$/, "") || "pocketwright"}.png`;
+  a.href = canvas.toDataURL("image/png"); a.click();
+};
+document.getElementById("full").onclick = () => canvas.requestFullscreen?.();
+</script>
+</body>
+</html>
