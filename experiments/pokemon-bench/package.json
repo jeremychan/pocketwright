@@ -1,0 +1,4 @@
+{"name":"pokemon-bench","private":true,"version":"0.1.0","type":"module",
+"description":"No-RAM Pokemon agent harness/benchmark on Pocketwright (experiment)",
+"scripts":{"test":"node --import tsx --test tests/*.test.ts","typecheck":"tsc --noEmit -p tsconfig.json","bench":"node --import tsx src/cli.ts"},
+"engines":{"node":">=18"}}

@@ -1,0 +1,8 @@
+*.gb
+*.gbc
+*.sgb
+*.sav
+checkpoints/
+runs/
+roms/
+.env
