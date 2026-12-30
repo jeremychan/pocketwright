@@ -1,58 +1,122 @@
-# Pocketwright — Playwright for Game Boy ROMs
+# Pocketwright
 
-> Most accurate browser-native Game Boy / Game Boy Color emulator + deterministic testing platform.
+**The most accurate TypeScript Game Boy emulator.** DMG, Game Boy Color and
+Super Game Boy, in the browser or headless in Node, with zero runtime
+dependencies.
 
-This repo is under active autonomous construction. Current state is scaffold.
+[![CI](https://github.com/jeremychan/pocketwright/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremychan/pocketwright/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-## Quick start (once implemented)
+## Accuracy
+
+**263/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
+manifest, measured locally with the upstream scoring basis (257 PASS + 3 INFO
+on DMG+CGB = 260/261, plus all 3 SGB rows). For scale, the official board's
+top entries are docboy 258/261 and SameBoy 255/264. Pocketwright is not yet
+listed upstream; the runner that produces this number is in
+[`tools/shootout-run.ts`](tools/shootout-run.ts) and the full methodology is in
+[`docs/accuracy.md`](docs/accuracy.md).
+
+| Suite | Result |
+|---|---|
+| Mooneye | 97/97 |
+| SameSuite | 68/68 |
+| Blargg | 51/51 |
+| Mealybug Tearoom | 24/24 pixel-exact |
+| CasualPokePlayer (cpp) | 4/4 |
+| ashiepaws | 3/3 |
+| ax6 | 3/3 |
+| daid | 7/9 (+1 INFO) |
+| acid | 3/5 (+2 INFO) |
+
+The single FAIL in the 264 is daid `ppu_scanline_bgp` on DMG, a
+hardware-unit phase variant: Pocketwright matches SameBoy's DMG-B exactly and
+the reference image came from a unit with different transition points. Tuning
+to it would break Mealybug exactness, so it stays.
+
+## Play in the browser
+
+Serve the repo root and open the player, then drop a ROM on it. Nothing is
+uploaded; battery saves and save states persist in localStorage.
 
 ```bash
-pnpm install
-pnpm build
-pnpm test
-pnpm test:accuracy
-pnpm benchmark
-pnpm dev:web
+git clone https://github.com/jeremychan/pocketwright
+cd pocketwright
+python3 -m http.server 8000
+# open http://localhost:8000/packages/web/
 ```
 
-## Goal hierarchy (per prompt)
+Keys: arrows = D-pad, `Z`/`X` = B/A, `Enter` = Start, `Shift` = Select.
+Gamepad, audio, pause, save states, screenshots and fullscreen included.
 
-1. correctness
-2. determinism
-3. testability
-4. compatibility
-5. performance
-6. DX
-7. UI polish
-
-## Structure
-
-- `packages/core` — emulator core `@pocketwright/core`
-- `packages/test` — Playwright-style ROM testing `@pocketwright/test`
-- `packages/web` — browser player
-- `packages/debugger` — browser debugger
-- `packages/cli` — CLI
-
-- `tests/accuracy` — accuracy suite harness
-- `tools/shootout` — GBEmulatorShootout fresh baselines
-- `docs/baseline.md` — competitive results (must be reproducible)
-- `docs/architecture.md`
-- `STATUS.md` — current progression
-- `metrics/accuracy.json` — history for graphing
-
-See `docs/third-party.md` for ROM licensing.
-
-No commercial ROMs. No boot ROMs.
-
-## API (intended)
+## Embed it
 
 ```ts
 import { GameBoy } from "@pocketwright/core";
-const gb = new GameBoy({ model: "DMG" });
-await gb.loadRom(romBytes);
-gb.press("START");
-gb.runFrame();
-const fb = gb.framebuffer(); // RGBA 160x144
+
+const gb = new GameBoy({ model: "CGB" });   // "DMG" | "CGB" | "SGB"
+await gb.loadRom(romBytes);                  // Uint8Array, no boot ROM needed
+gb.press("start");
+gb.runFrame();                               // advance 1/59.7s
+const rgba = gb.framebuffer();               // 160x144 RGBA, ready for canvas
 ```
 
-See `docs/baseline.md` for how we measure against SameBoy/mGBA/browser-native peers.
+That snippet is [`examples/headless.mjs`](examples/headless.mjs), verified
+against the built core. More in [`examples/`](examples/) and the full surface
+in [`docs/api.md`](docs/api.md): save states (JSON-safe), battery RAM
+import/export (`.sav`), stereo audio capture at any sample rate, cartridge
+header info, SGB border framebuffer, serial output for test ROMs.
+
+From source today:
+
+```bash
+pnpm install && pnpm build
+node examples/headless.mjs your-rom.gb 600
+```
+
+## CLI
+
+```bash
+pocketwright info game.gb                          # header facts as JSON
+pocketwright run game.gb --frames 600 --screenshot out.png
+pocketwright test instr_timing.gb                  # serial verdict, exit code
+pocketwright bench game.gb                         # frames/sec
+pocketwright run game.gb --press start@60,a@120 --save-ram game.sav
+```
+
+Model defaults from the cartridge header; `--model DMG|CGB|SGB` overrides.
+
+## Features
+
+- **Models:** DMG, CGB (including DMG-compat mode and double speed), SGB
+  (full command set, colorization, 256x224 border, multiplayer joypad)
+- **Mappers:** ROM-only, MBC1/MBC1M, MBC2, MBC3 (+RTC), MBC5, MBC6, MBC7,
+  MMM01, HuC1, HuC3
+- **Deterministic:** same ROM + same inputs = same framebuffer, every run.
+  Built for ROM testing the way Playwright is built for web testing
+- **Save states** that are plain JSON, **battery RAM** in/out as `.sav`
+- **Audio** capture as interleaved stereo Float32 at your sample rate
+- **Zero dependencies**, pure TypeScript, runs in browser, Node and Bun
+
+Known limits, honestly: no link-cable multiplayer between instances, no
+rewind, SGB BIOS border artwork/intro and SNES-side execution unmodelled,
+no cheat support. Current state and approximations are tracked in
+[`STATUS.md`](STATUS.md).
+
+## Develop
+
+```bash
+pnpm install
+pnpm build        # tsc, all packages
+pnpm test         # unit tests
+pnpm typecheck
+npx tsx tools/run-rom-hash.ts --focused   # Mealybug canonical hashes
+```
+
+Test ROMs are not committed; see [`docs/third-party.md`](docs/third-party.md)
+for provenance and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the accuracy
+rules (evidence-first, no ROM detection, no expected-output data).
+
+## License
+
+MIT. No commercial ROMs, no boot ROMs; bring your own.

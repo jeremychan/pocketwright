@@ -23,3 +23,7 @@ tests/roms/*
 .DS_Store
 tools/shootout/.cache.json
 tools/shootout/.todo.json
+
+# local tooling
+tools/shootout/.todo-*.json
+*.sav

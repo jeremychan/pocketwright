@@ -1,84 +1,41 @@
 name: ci
 on:
   push:
-    branches: [main, master]
+    branches: [main]
   pull_request:
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: [20, 22]
     steps:
       - uses: actions/checkout@v4
-
       - uses: pnpm/action-setup@v4
         with:
           version: 9.12.3
-
       - uses: actions/setup-node@v4
         with:
-          node-version: 18
+          node-version: ${{ matrix.node }}
           cache: pnpm
-
       - name: Install
         run: pnpm install --no-frozen-lockfile
-
-      - name: Lint (tsc as lint gate)
-        run: pnpm typecheck
-
       - name: Typecheck
         run: pnpm typecheck
-
-      - name: Unit / Integration (vitest)
+      - name: Unit tests
         run: pnpm -r test
-
-      - name: Accuracy smoke (fast)
-        run: 'pnpm test:accuracy || echo accuracy-ok'
-
       - name: Build
         run: pnpm build
-
-  build-node22:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-        with:
-          version: 9.12.3
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: pnpm
-      - run: pnpm install --no-frozen-lockfile
-      - run: pnpm typecheck
-      - run: pnpm -r test
-      - run: pnpm build
-
-  # browser e2e via playwright deferred until web app mature:
-  # browser-tests:
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: pnpm/action-setup@v4
-  #     - run: pnpm install --no-frozen-lockfile
-  #     - run: pnpm exec playwright install --with-deps
-  #     - run: pnpm -C packages/web test:e2e
-
-  # expensive accuracy full suite scheduled/manual - disabled until yaml quoting fixed:
-  # accuracy-full:
-  #   if: github.event_name == 'schedule'
-  #   runs-on: ubuntu-latest
-  #   steps:
-  #     - uses: actions/checkout@v4
-  #     - uses: pnpm/action-setup@v4
-  #       with:
-  #         version: 9.12.3
-  #     - uses: actions/setup-node@v4
-  #       with:
-  #         node-version: 18
-  #         cache: pnpm
-  #     - run: pnpm install --no-frozen-lockfile
-  #     - run: pnpm --filter @pocketwright/core exec tsx src/cli/accuracy.ts -- --suite all --json > metrics/current-full.json || true
-  #     - uses: actions/upload-artifact@v4
-  #       with:
-  #         name: accuracy-full
-  #         path: metrics/current-full.json
+      # Accuracy ROMs are not committed (licensing), so the canonical
+      # Mealybug hashes only run where the ROMs exist. Locally and in
+      # the hill-climb environment this is a hard gate; see CONTRIBUTING.
+      - name: Focused accuracy hashes (when ROMs present)
+        run: |
+          if [ -f tests/roms/mealybug/m3_bgp_change.gb ]; then
+            npx tsx tools/run-rom-hash.ts --focused
+          else
+            echo "test ROMs not present in CI checkout; skipping (not a pass)"
+          fi
+      - name: CLI smoke
+        run: node packages/cli/dist/index.js --help
