@@ -27,7 +27,7 @@ function parseArgs(argv: string[]) {
     if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq >= 0) flags.set(a.slice(2, eq), a.slice(eq + 1));
-      else if (["realtime", "copilot", "no-copilot", "chat", "resume"].includes(a.slice(2))) flags.set(a.slice(2), "true");
+      else if (["realtime", "copilot", "no-copilot", "chat", "resume", "strict"].includes(a.slice(2))) flags.set(a.slice(2), "true");
       else flags.set(a.slice(2), argv[++i] ?? "true");
     }
   }
@@ -115,7 +115,7 @@ Usage:
                                                (rom optional if exactly one
                                                 .gb/.gbc in current directory)
                              [--record session.jsonl] [--realtime]
-                            [--room code] [--copilot] [--chat] [--pace 1|max]
+                            [--room code] [--copilot] [--chat] [--pace 1|max] [--strict]
                             [--stun stun:host:port,...]
   pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
                                                verify frame hashes
@@ -135,6 +135,11 @@ Options:
   --chat                 serve: allow spectators to chat to the agent (hint channel; off by default)
   --pace N|max           serve: cap macro/step execution at Nx realtime
                          (1 = watchable game speed; default max = turbo)
+  --strict               serve: strict run category — forces --pace 1,
+                         one intent primitive per /macro call (press,
+                         walk, hold/repeat-until); multi-step macros
+                         and --pace >1 rejected. Copilot/chat still
+                         allowed but counted; clean run omits both
   --stun urls            serve: comma-separated STUN urls for WebRTC
                          spectators behind NAT (TURN not bundled)
   --autosave file        serve: periodically save whole-machine state
@@ -177,17 +182,22 @@ async function main() {
         console.log(`no autosave at ${autosave} yet; starting fresh`);
       }
     }
+    const pace = (() => {
+      const v = flags.get("pace");
+      if (v === undefined) return undefined;
+      if (v === "max") return Infinity;
+      const n = Number(v);
+      if (!Number.isFinite(n) || n <= 0 || n > 100) fail(`--pace must be a number 0-100 or max, got ${v}`);
+      return n;
+    })();
+    if (flags.has("strict") && pace !== undefined && pace !== 1)
+      fail(`--strict forces realtime pace 1; --pace ${flags.get("pace")} is assisted category (drop --strict or use --pace 1)`);
     serveAgent(session, Number(flags.get("port") ?? 8317), {
       realtime: flags.has("realtime"),
       copilot: flags.has("copilot") && !flags.has("no-copilot"),
       chat: flags.has("chat"),
-      pace: (() => {
-        const v = flags.get("pace");
-        if (v === undefined || v === "max") return Infinity;
-        const n = Number(v);
-        if (!Number.isFinite(n) || n <= 0 || n > 100) fail(`--pace must be a number 0-100 or max, got ${v}`);
-        return n;
-      })(),
+      strict: flags.has("strict"),
+      pace,
       room: flags.get("room"),
       stun: flags.get("stun")?.split(",").map((u) => u.trim()).filter(Boolean),
       autosave,

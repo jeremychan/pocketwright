@@ -180,6 +180,52 @@ results, optional base64 `screenshot`. A timed-out or blocked step
 stops the macro. Macros are recorded in the JSONL log as one
 command and replay deterministically.
 
+### Run categories: strict vs assisted
+
+Wall-clock claims need declared rules, because the boundary is not
+"macros vs buttons" — it is intent-level primitives with feedback
+vs blind scripting and turbo. A human holds a direction and watches
+tiles pass, feels the bump at a wall, and mashes A until dialogue
+ends. The primitives above model exactly that. What a human cannot
+do is execute a preplanned 40-step route while thinking about
+something else, or fast-forward the game. So two categories:
+
+**Strict** (`serve --strict --realtime`): realtime pace 1 forced,
+screenshot-only perception, one intent primitive per decision —
+`press`, `walk` N tiles, `hold`/`repeat` until a visible condition.
+Decision latency counts in full: while the agent looks at a
+screenshot, the game clock runs. No RAM reading, no pathfinder, no
+save-state reloads (`/load` is disabled), no blind multi-step
+routes (multi-step `/macro` calls are rejected), no turbo
+(`--pace` above 1 is rejected). Human interventions and chat
+messages are still possible with `--copilot`/`--chat`, but they are
+counted in run stats and declared; a clean strict run omits both.
+Publish the JSONL replay log — it records the run configuration
+(strict, pace, copilot, chat) and every command, so anyone can
+verify the category and reproduce the session frame-for-frame.
+`walk` is strict-legal: walking 3 tiles is something a human does
+with one held direction and eyes open; `blocked: true` is feeling
+the bump.
+
+Pipelining is strict-legal too, because a human thinks and
+executes at the same time: `POST /macro?async=1` queues the next
+intent primitive while the current one runs and returns
+`{queued, id, queueDepth, queueCap}` immediately; the server
+executes the queue sequentially at pace while the agent thinks,
+and `GET /queue` reports pending/running/last results (including
+`blocked`/`tilesMoved`). The depth cap keeps the feedback loop
+honest — strict allows current + next (2), assisted 8 — so the
+agent can overlap one decision with execution, not script a route
+blind. `/screen.png` always reads the current framebuffer,
+mid-execution included. Queued commands are recorded when
+executed, in queue order, so replay stays deterministic.
+
+**Assisted / SkyDive** (default serve): multi-step macros, turbo
+pace, drop-in co-pilot rescue, chat hints. Faster and more
+watchable, and the rescue is the show — but the claim is "agent
+plus tools plus audience", not "AI beats human". Declare the
+category and the intervention/chat counts with any time.
+
 The agent can narrate like a Twitch host: `POST /thought
 {"text":"..."}` posts reasoning to the spectator feed, recorded in
 the JSONL log alongside commands (replay skips thoughts). Thoughts

@@ -97,6 +97,18 @@ export interface ChatMessage {
   frame: number; hash: string; ts: string; run: ReturnType<typeof runStats>;
 }
 
+export interface QueuedCommand {
+  id: number;
+  cmd: Record<string, unknown>;
+  status: "pending" | "running" | "done" | "error";
+  queuedAtFrame: number;
+  result?: Record<string, unknown>;
+  error?: string;
+  screenshot?: ScreenOptions | true;
+  resolve: (r: Record<string, unknown>) => void;
+  reject: (e: Error) => void;
+}
+
 export interface AgentSession {
   gb: GameBoy;
   romPath: string;
@@ -121,6 +133,10 @@ export interface AgentSession {
   autosavePath?: string;
   commandRunning: boolean; // async command in flight: realtime pauses
   pace: number;            // macro speed cap, x realtime; Infinity = max
+  strict: boolean;         // strict run category: pace 1, one intent primitive per macro
+  queue: QueuedCommand[];  // intent pipeline: pending/running + recent results
+  nextQueueId: number;
+  queueRunning: boolean;
   lastAutosaveFrame: number;
 }
 
@@ -133,7 +149,8 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
     peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false,
     chatEnabled: false, chatInbox: [], nextChatId: 1, chatRate: new Map(), lastStreamHash: "",
     statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0, chatMessages: 0,
-    lastAutosaveFrame: -1, commandRunning: false, pace: Infinity,
+    lastAutosaveFrame: -1, commandRunning: false, pace: Infinity, strict: false,
+    queue: [], nextQueueId: 1, queueRunning: false,
   };
   if (recordPath) {
     // Append to an existing log (resume continues the same session
@@ -210,7 +227,8 @@ function stateOf(s: AgentSession) {
     pc: s.gb.cpu.pc, sp: s.gb.cpu.sp, held: [...s.held],
     room: s.room, peers: s.peers.size, copilot: s.copilot,
     chatEnabled: s.chatEnabled, chatLastId: s.nextChatId - 1,
-    pace: Number.isFinite(s.pace) ? s.pace : "max",
+    pace: Number.isFinite(s.pace) ? s.pace : "max", strict: s.strict,
+    queueDepth: queueDepth(s), queueCap: queueCap(s),
     run: runStats(s),
   };
 }
@@ -446,6 +464,11 @@ function* advanceFrames(s: AgentSession, frames: number): Generator<boolean> {
 }
 
 function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean, ReturnType<typeof macroResultOf>> {
+  // Strict category: one intent primitive per decision (press,
+  // walk N tiles, hold/repeat until a visible condition). Blind
+  // multi-step routes are assisted-category scripting.
+  if (s.strict && Array.isArray(rawSteps) && rawSteps.length > 1)
+    throw new Error(`strict mode: one primitive per /macro call, got ${rawSteps.length} steps (multi-step macros are assisted category)`);
   const steps = validateMacro(rawSteps);
   const startFrame = s.frame;
   const results: MacroStepResult[] = [];
@@ -691,6 +714,88 @@ export async function applyCommandAsync(s: AgentSession, cmd: Record<string, unk
   }
 }
 
+/** Intent pipelining: a human thinks while walking. The agent may
+ *  submit the next intent primitive while the current one executes;
+ *  the server runs the queue sequentially at pace, so decision
+ *  latency overlaps execution instead of adding to it. Depth is
+ *  capped to keep the feedback loop honest: strict allows current +
+ *  next (2), assisted 8. Deeper queues would be blind scripting.
+ *  Commands are recorded when executed, in queue order, so replay
+ *  is deterministic. Screenshot endpoints always read the current
+ *  framebuffer, mid-execution included. */
+export function queueCap(s: AgentSession): number { return s.strict ? 2 : 8; }
+export function queueDepth(s: AgentSession): number {
+  return s.queue.filter((q) => q.status === "pending" || q.status === "running").length;
+}
+export function enqueueCommand(s: AgentSession, cmd: Record<string, unknown>,
+  screenshot?: ScreenOptions | true): QueuedCommand {
+  // Validate now, not at execution: a queued command the agent
+  // believes in must not fail silently minutes later.
+  if (cmd.action === "macro") {
+    if (s.strict && Array.isArray(cmd.steps) && cmd.steps.length > 1)
+      throw new Error(`strict mode: one primitive per /macro call, got ${cmd.steps.length} steps (multi-step macros are assisted category)`);
+    validateMacro(cmd.steps);
+  }
+  const cap = queueCap(s);
+  if (queueDepth(s) >= cap)
+    throw new Error(`queue full: depth ${queueDepth(s)}/${cap}${s.strict ? " (strict cap is current+next; wait for a result before queueing more)" : ""}`);
+  let resolve!: (r: Record<string, unknown>) => void;
+  let reject!: (e: Error) => void;
+  const promise = new Promise<Record<string, unknown>>((res, rej) => { resolve = res; reject = rej; });
+  promise.catch(() => { /* async callers poll /queue instead */ });
+  const entry: QueuedCommand = {
+    id: s.nextQueueId++, cmd, status: "pending", queuedAtFrame: s.frame,
+    screenshot, resolve, reject,
+  };
+  (entry as unknown as { promise: Promise<Record<string, unknown>> }).promise = promise;
+  s.queue.push(entry);
+  void processQueue(s);
+  return entry;
+}
+async function processQueue(s: AgentSession) {
+  if (s.queueRunning) return;
+  s.queueRunning = true;
+  try {
+    for (;;) {
+      const entry = s.queue.find((q) => q.status === "pending");
+      if (!entry) break;
+      entry.status = "running";
+      try {
+        const result = await applyCommandAsync(s, entry.cmd) as Record<string, unknown>;
+        if (entry.screenshot) {
+          const opts: ScreenOptions = typeof entry.screenshot === "object" ? entry.screenshot : {};
+          result.screenshot = screenPng(s, opts).toString("base64");
+        }
+        entry.status = "done"; entry.result = result;
+        entry.resolve(result);
+      } catch (e) {
+        entry.status = "error";
+        entry.error = e instanceof Error ? e.message : String(e);
+        entry.reject(e instanceof Error ? e : new Error(entry.error));
+      }
+      // Keep recent results for /queue polling, drop the rest.
+      const done = s.queue.filter((q) => q.status === "done" || q.status === "error");
+      if (done.length > 20) s.queue = s.queue.filter((q) => !done.slice(0, done.length - 20).includes(q));
+    }
+  } finally {
+    s.queueRunning = false;
+  }
+}
+export function queueStatus(s: AgentSession) {
+  const pub = (q: QueuedCommand) => ({
+    id: q.id, status: q.status, action: q.cmd.action,
+    steps: q.cmd.steps, queuedAtFrame: q.queuedAtFrame,
+    ...(q.result ? { result: q.result } : {}),
+    ...(q.error ? { error: q.error } : {}),
+  });
+  return {
+    cap: queueCap(s), depth: queueDepth(s), strict: s.strict,
+    running: s.queue.filter((q) => q.status === "running").map(pub),
+    pending: s.queue.filter((q) => q.status === "pending").map(pub),
+    last: s.queue.filter((q) => q.status === "done" || q.status === "error").slice(-5).map(pub),
+  };
+}
+
 /** Agent narration: reasoning for spectators, Twitch-host style.
  *  Broadcast to the feed and recorded in the JSONL log (replay skips
  *  thoughts; they carry no frames). Not a decision, not an intervention. */
@@ -825,7 +930,7 @@ const feed=document.getElementById("feed"), chatlog=document.getElementById("cha
       ctx=canvas.getContext("2d"), meta=document.getElementById("meta"), runstats=document.getElementById("runstats");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
-let ws=null, dc=null, transport="connecting", pace="max";
+let ws=null, dc=null, transport="connecting", pace="max", strict=false;
 function onFrame(data){
   const buf=new Uint8Array(data);
   if(String.fromCharCode(...buf.subarray(0,4))!=="PWFR")return;
@@ -850,7 +955,7 @@ function onFrame(data){
   frames++;
   const now=performance.now();
   if(now-lastFpsT>=1000){fps=frames;frames=0;lastFpsT=now;}
-  meta.textContent=title+" · frame "+curFrame+" · "+transport+" "+fps+" fps · pace "+(pace==="max"?"max":pace+"x")+" · room "+room;
+  meta.textContent=title+" · frame "+curFrame+" · "+transport+" "+fps+" fps · pace "+(pace==="max"?"max":pace+"x")+(strict?" · strict":"")+" · room "+room;
 }
 function startWs(){
   if(ws)return;
@@ -919,7 +1024,7 @@ es.onmessage=(e)=>{
     const b=document.createElement("span"); b.textContent=ev.text;
     d.append(t,n,b); chatlog.prepend(d); showRun(ev.run);
   }
-  if(ev.type==="state"){title=ev.title+" · "+ev.model; pace=ev.pace??"max"; setChatEnabled(!!ev.chatEnabled);
+  if(ev.type==="state"){title=ev.title+" · "+ev.model; pace=ev.pace??"max"; strict=!!ev.strict; setChatEnabled(!!ev.chatEnabled);
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
 };
 function sendInput(button,action){
@@ -957,7 +1062,7 @@ document.getElementById("chatform").addEventListener("submit",async(e)=>{
     chatinput.value="";
   }catch(err){chathint.textContent="chat failed: "+err;}
 });
-setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);pace=st.pace??"max";setChatEnabled(!!st.chatEnabled);}catch(e){}},1000);
+setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);pace=st.pace??"max";strict=!!st.strict;setChatEnabled(!!st.chatEnabled);}catch(e){}},1000);
 document.getElementById("shot").onclick=()=>{
   const a=document.createElement("a");a.href="/screen.png";a.download="pocketwright-frame.png";a.click();
 };
@@ -1071,13 +1176,25 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
   return { type: "answer", sdp: pc.localDescription?.sdp ?? "" };
 }
 
-export interface ServeOptions { realtime?: boolean; copilot?: boolean; chat?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number; pace?: number }
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; chat?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number; pace?: number; strict?: boolean }
 export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
   const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
   const realtime = !!o.realtime;
   if (o.copilot !== undefined) session.copilot = o.copilot;
   if (o.chat !== undefined) session.chatEnabled = o.chat;
-  if (o.pace !== undefined) session.pace = o.pace;
+  if (o.strict) {
+    if (o.pace !== undefined && o.pace !== 1)
+      throw new Error(`--strict forces realtime pace 1; --pace ${Number.isFinite(o.pace) ? o.pace : "max"} is assisted category (drop --strict or use --pace 1)`);
+    session.strict = true;
+    session.pace = 1;
+  } else if (o.pace !== undefined) session.pace = o.pace;
+  if (session.recordPath)
+    appendFileSync(session.recordPath, JSON.stringify({
+      type: "run-config", strict: session.strict,
+      pace: Number.isFinite(session.pace) ? session.pace : "max",
+      copilot: session.copilot, chat: session.chatEnabled,
+      ts: new Date().toISOString(),
+    }) + "\n");
   if (o.room) session.room = o.room;
   let s = session;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -1135,16 +1252,21 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
       }
       if (req.method === "POST" && ["/press", "/release", "/step"].includes(url.pathname)) {
         const body = await readBody(req);
-        return json(res, 200, await applyCommandAsync(s, { action: url.pathname.slice(1), ...body }));
+        const entry = enqueueCommand(s, { action: url.pathname.slice(1), ...body });
+        return json(res, 200, await (entry as unknown as { promise: Promise<Record<string, unknown>> }).promise);
       }
       if (req.method === "POST" && url.pathname === "/macro") {
         const body = await readBody(req);
-        const result = await applyCommandAsync(s, { action: "macro", steps: body.steps }) as Record<string, unknown>;
-        if (body.screenshot) {
-          const opts: ScreenOptions = typeof body.screenshot === "object" ? body.screenshot as ScreenOptions : {};
-          result.screenshot = screenPng(s, opts).toString("base64");
-        }
-        return json(res, 200, result);
+        const shot = body.screenshot
+          ? (typeof body.screenshot === "object" ? body.screenshot as ScreenOptions : true)
+          : undefined;
+        const entry = enqueueCommand(s, { action: "macro", steps: body.steps }, shot);
+        if (url.searchParams.get("async") === "1" || body.async === true)
+          return json(res, 202, { queued: true, id: entry.id, queueDepth: queueDepth(s), queueCap: queueCap(s) });
+        return json(res, 200, await (entry as unknown as { promise: Promise<Record<string, unknown>> }).promise);
+      }
+      if (req.method === "GET" && url.pathname === "/queue") {
+        return json(res, 200, queueStatus(s));
       }
       if (req.method === "POST" && url.pathname === "/thought") {
         const body = await readBody(req);
@@ -1173,20 +1295,22 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         return json(res, 200, stateOf(s));
       }
       if (req.method === "POST" && url.pathname === "/load") {
+        if (s.strict) return json(res, 400, { error: "strict mode: /load disabled (no save-state reloads in a strict run)" });
+        if (queueDepth(s) > 0) return json(res, 409, { error: "queue busy: wait for queued commands before /load" });
         const body = await readBody(req);
         const path = String(body.path ?? "");
         if (!path || !existsSync(path)) return json(res, 400, { error: `no such ROM: ${path}` });
-        const { listeners, peers, room, copilot, chatEnabled, chatInbox, nextChatId, chatRate, chatMessages, autosavePath } = s;
+        const { listeners, peers, room, copilot, chatEnabled, chatInbox, nextChatId, chatRate, chatMessages, autosavePath, pace, strict } = s;
         s = await newSession(path, body.model ? String(body.model) : undefined, s.recordPath);
         s.listeners = listeners; s.peers = peers; s.room = room; s.copilot = copilot;
         s.chatEnabled = chatEnabled; s.chatInbox = chatInbox; s.nextChatId = nextChatId;
         s.chatRate = chatRate; s.chatMessages = chatMessages;
-        s.autosavePath = autosavePath;
+        s.autosavePath = autosavePath; s.pace = pace; s.strict = strict;
         broadcast(s, { type: "state", ...stateOf(s) });
         broadcastFrame(s);
         return json(res, 200, stateOf(s));
       }
-      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /screen.json", "GET /state", "GET /events", "GET /chat?since=", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /macro", "POST /thought", "POST /chat", "POST /run/reset-stats", "POST /load"] });
+      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /screen.json", "GET /state", "GET /events", "GET /chat?since=", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /macro", "POST /macro?async=1", "GET /queue", "POST /thought", "POST /chat", "POST /run/reset-stats", "POST /load"] });
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -1263,13 +1387,14 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
-    console.log(`  agent API: POST /press /release /step /macro /thought /chat /load /webrtc/offer · GET /screen.png /screen.json /state /events /chat · WS /stream?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /macro(?async=1) /thought /chat /load /webrtc/offer · GET /screen.png /screen.json /state /queue /events /chat · WS /stream?room=${s.room}`);
     console.log(`  spectator chat: ${s.chatEnabled ? "allowed (hint channel; counted as assistance)" : "disabled (enable with --chat)"}`);
     console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled (enable with --copilot)"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
     console.log(`  pace: ${Number.isFinite(s.pace) ? `${s.pace}x realtime (watchable)` : "max (turbo macro stepping)"}`);
+    if (s.strict) console.log(`  strict run category: realtime pace 1, one intent primitive per /macro call${s.copilot || s.chatEnabled ? " (copilot/chat on: assistance counted)" : " (clean: no copilot/chat)"}`);
   });
   server.on("close", () => {
     if (timer) clearInterval(timer);

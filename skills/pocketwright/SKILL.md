@@ -97,6 +97,29 @@ Response: `framesAdvanced`, `iterations`, `finalHash`,
 `{scale,region}`). Timed-out/blocked step stops the macro.
 Recorded as one JSONL command; replay reproduces it.
 
+Run categories (declare which one a timed run is):
+- **Strict** (`serve --strict --realtime`): pace 1 forced,
+  screenshot-only, ONE intent primitive per /macro call (press,
+  walk N tiles, hold/repeat until visible condition), decision
+  latency counts, no RAM/pathfinder/save-state reloads/blind
+  multi-step routes/turbo — server rejects multi-step macros,
+  `--pace >1` and `/load`. Copilot/chat allowed but counted in
+  run stats; clean run omits `--copilot --chat`. Publish JSONL
+  replay (records run-config + every command). Walk is legal:
+  a human holds a direction watching tiles pass; `blocked` is
+  feeling the bump.
+- Pipelining (both categories): `POST /macro?async=1` queues the
+  next intent while current executes, returns `{queued,id,
+  queueDepth,queueCap}`; poll `GET /queue` for pending/running/
+  last results (`blocked`/`tilesMoved`). Think during execution
+  like a human walking. Cap: strict 2 (current+next), assisted 8;
+  deeper = blind scripting, rejected. `/screen.png` is always
+  the current framebuffer. Recorded at execution, queue order,
+  replay deterministic.
+- **Assisted/SkyDive** (default): multi-step macros, turbo pace,
+  co-pilot rescue, chat hints. Claim is agent+tools+audience;
+  publish interventions/chatMessages with any time.
+
 Narrate for spectators: `POST /thought {"text":"..."}` posts
 reasoning to the feed + JSONL log. Do this before/after decisions
 so watchers follow the plan. Not counted as a decision.
