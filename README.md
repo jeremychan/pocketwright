@@ -36,8 +36,9 @@ to it would break Mealybug exactness, so it stays.
 
 ## Play in the browser
 
-Serve the repo root and open the player, then drop a ROM on it. Nothing is
-uploaded; battery saves and save states persist in localStorage.
+**[Play now](https://jeremychan.github.io/pocketwright/)** — drop a ROM on
+the player. Nothing is uploaded; battery saves and save states persist in
+localStorage. Or serve it yourself:
 
 ```bash
 git clone https://github.com/jeremychan/pocketwright
