@@ -115,7 +115,7 @@ Usage:
                                                (rom optional if exactly one
                                                 .gb/.gbc in current directory)
                              [--record session.jsonl] [--realtime]
-                            [--room code] [--copilot] [--chat]
+                            [--room code] [--copilot] [--chat] [--pace 1|max]
                             [--stun stun:host:port,...]
   pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
                                                verify frame hashes
@@ -133,6 +133,8 @@ Options:
   --room code            serve: drop-in room code for spectator link
   --copilot              serve: allow spectator joypad inputs (human intervention; off by default)
   --chat                 serve: allow spectators to chat to the agent (hint channel; off by default)
+  --pace N|max           serve: cap macro/step execution at Nx realtime
+                         (1 = watchable game speed; default max = turbo)
   --stun urls            serve: comma-separated STUN urls for WebRTC
                          spectators behind NAT (TURN not bundled)
   --autosave file        serve: periodically save whole-machine state
@@ -179,6 +181,13 @@ async function main() {
       realtime: flags.has("realtime"),
       copilot: flags.has("copilot") && !flags.has("no-copilot"),
       chat: flags.has("chat"),
+      pace: (() => {
+        const v = flags.get("pace");
+        if (v === undefined || v === "max") return Infinity;
+        const n = Number(v);
+        if (!Number.isFinite(n) || n <= 0 || n > 100) fail(`--pace must be a number 0-100 or max, got ${v}`);
+        return n;
+      })(),
       room: flags.get("room"),
       stun: flags.get("stun")?.split(",").map((u) => u.trim()).filter(Boolean),
       autosave,
