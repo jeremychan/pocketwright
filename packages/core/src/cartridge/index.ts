@@ -82,6 +82,19 @@ function ramBanksFromCode(code: number): number {
 // Header RAM size code -> bytes (SameBoy ram_sizes table).
 const RAM_SIZES = [0, 0x800, 0x2000, 0x8000, 0x20000, 0x10000];
 
+export interface CartridgeInfo {
+  title: string;
+  /** Raw header byte $0147. */
+  type: number;
+  mapper: string;
+  romSizeBytes: number;
+  ramSizeBytes: number;
+  hasBattery: boolean;
+  hasRtc: boolean;
+  cgbEnhanced: boolean;
+  sgbEnhanced: boolean;
+}
+
 export class Cartridge {
   private rom = new Uint8Array(0x8000);
   private romSizeBytes = 0x8000;
@@ -545,6 +558,35 @@ export class Cartridge {
       if (this.category === 'MBC2') this.mbc2Ram.set(s.ram);
       else this.ram.set(s.ram);
     }
+  }
+
+  /** Header facts about the loaded cartridge, for UIs and save-file naming. */
+  info(): CartridgeInfo {
+    const title = new TextDecoder().decode(this.rom.slice(0x134, 0x144)).replace(/\0.*$/, "").trim();
+    const batteryTypes = [0x03,0x06,0x09,0x0d,0x0f,0x10,0x13,0x1b,0x1e,0x22,0xff];
+    return {
+      title,
+      type: this.type,
+      mapper: this.category,
+      romSizeBytes: this.romSizeBytes,
+      ramSizeBytes: this.ramSizeBytes,
+      hasBattery: batteryTypes.includes(this.type),
+      hasRtc: this.hasRtc,
+      cgbEnhanced: ((this.rom[0x143] ?? 0) & 0x80) !== 0,
+      sgbEnhanced: this.rom[0x146] === 0x03 && this.rom[0x14b] === 0x33,
+    };
+  }
+
+  /** Copy of battery-backed RAM (the .sav file contents). Empty if none. */
+  exportSaveRam(): Uint8Array {
+    if (this.category === 'MBC2') return this.mbc2Ram.slice(0, 512);
+    return this.ram.slice(0, this.ramSizeBytes);
+  }
+
+  /** Restore battery-backed RAM from a .sav image. Extra bytes are ignored. */
+  importSaveRam(data: Uint8Array): void {
+    if (this.category === 'MBC2') { this.mbc2Ram.set(data.subarray(0, 512)); return; }
+    this.ram.set(data.subarray(0, this.ramSizeBytes));
   }
 
   getWarnings(): string[] { return this.warnings; }

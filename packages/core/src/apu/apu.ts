@@ -113,6 +113,11 @@ export class APU {
   duringDivWrite = false;
 
   private globalEnable = false;
+  // Opt-in audio capture for frontends. Off by default; when off the
+  // tick path is untouched, so accuracy runs pay nothing.
+  private captureRate = 0; // samples/sec, 0 = disabled
+  private captureCarry = 0; // T-cycles toward next output sample
+  private captureBuf: number[] = [];
   private samples = [0, 0, 0, 0];
   private isActive = [false, false, false, false];
   private divDivider = 0;
@@ -695,6 +700,44 @@ export class APU {
         }
       }
       remaining -= chunk;
+    }
+    if (this.captureRate > 0) this.capture(tCycles);
+  }
+
+  /** Enable/disable stereo sample capture at the given rate (e.g. 48000). */
+  setAudioCapture(sampleRate: number): void {
+    this.captureRate = sampleRate > 0 ? sampleRate : 0;
+    this.captureCarry = 0;
+    this.captureBuf = [];
+  }
+
+  /** Drain captured interleaved stereo samples in [-1, 1]. */
+  drainAudio(): Float32Array {
+    const out = Float32Array.from(this.captureBuf);
+    this.captureBuf = [];
+    return out;
+  }
+
+  private capture(tCycles: number): void {
+    const cyclesPerSample = 4194304 / this.captureRate;
+    this.captureCarry += tCycles;
+    while (this.captureCarry >= cyclesPerSample) {
+      this.captureCarry -= cyclesPerSample;
+      const nr50 = this.regs[NR50], nr51 = this.regs[NR51];
+      let left = 0, right = 0, leftCount = 0, rightCount = 0;
+      if (this.globalEnable) {
+        for (let i = 0; i < 4; i++) {
+          if (!this.dacEnabled(i)) continue;
+          const v = this.samples[i] / 7.5 - 1;
+          if (nr51 & (0x10 << i)) { left += v; leftCount++; }
+          if (nr51 & (0x01 << i)) { right += v; rightCount++; }
+        }
+      }
+      const lVol = ((nr50 >> 4) & 7) + 1, rVol = (nr50 & 7) + 1;
+      this.captureBuf.push(
+        leftCount ? (left / 4) * (lVol / 8) : 0,
+        rightCount ? (right / 4) * (rVol / 8) : 0,
+      );
     }
   }
 

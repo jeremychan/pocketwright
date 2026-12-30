@@ -42,3 +42,6 @@ export interface InputRecording {
     inputs: Array<{ type: "press" | "release"; button: string; durationFrames?: number }>;
   }>;
 }
+
+/** Joypad buttons accepted by GameBoy.press/release (case-insensitive). */
+export type Button = "a" | "b" | "start" | "select" | "up" | "down" | "left" | "right";

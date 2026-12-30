@@ -1,4 +1,5 @@
-import type { GameBoyModel, SerializedState } from "./types/index.js";
+import type { Button, GameBoyModel, SerializedState } from "./types/index.js";
+import type { CartridgeInfo } from "./cartridge/index.js";
 import { CPU } from "./cpu/cpu.js";
 import { Bus } from "./bus/bus.js";
 import { PPU } from "./ppu/ppu.js";
@@ -12,10 +13,22 @@ import { SGB } from "./sgb/sgb.js";
 export type { GameBoyModel };
 
 export interface GameBoyOptions {
+  /** Hardware model to emulate. Default "DMG". */
   model?: GameBoyModel;
   bootRom?: Uint8Array | null;
   seed?: number;
 }
+
+/**
+ * A Game Boy / Game Boy Color / Super Game Boy.
+ *
+ * @example
+ * const gb = new GameBoy({ model: "CGB" });
+ * await gb.loadRom(romBytes);
+ * gb.press("start");
+ * gb.runFrame();
+ * const rgba = gb.framebuffer(); // 160x144 RGBA
+ */
 
 export class GameBoy {
   readonly model: GameBoyModel;
@@ -81,6 +94,7 @@ export class GameBoy {
     this.cpu = new CPU({ bus: this.bus, model: this.model });
   }
 
+  /** Load a ROM image (.gb/.gbc bytes) and reset to post-boot state. No boot ROM needed. */
   async loadRom(rom: Uint8Array, romPath?: string): Promise<void> {
     this.cartridge.load(rom);
     // Header $0143 bit 7: CGB-enhanced cartridge. A DMG cartridge on a
@@ -215,6 +229,7 @@ export class GameBoy {
   }
 
   // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
+  /** Advance one video frame (70224 dots, ~59.7 fps). */
   runFrame(): void {
     const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
     const baseTarget = 70224;
@@ -318,6 +333,7 @@ export class GameBoy {
     return false;
   }
 
+  /** Current frame as 160x144 RGBA bytes (SGB: colorized inner area). */
   framebuffer(): Uint8Array {
     // SGB: 160x144 colorized inner area (the crop upstream SGB
     // screenshots are compared on). Use framebufferSGB() for the
@@ -326,6 +342,7 @@ export class GameBoy {
     return this.ppu.framebuffer();
   }
 
+  /** Full 256x224 SGB frame including border. SGB model only. */
   framebufferSGB(): Uint8Array {
     return this.sgb.renderBorder(this.ppu.framebuffer());
   }
@@ -334,14 +351,46 @@ export class GameBoy {
     return this.serial.getOutput() || this.bus.getSerialOutput();
   }
 
-  press(button: string): void {
-    this.joypad.press(button);
+  /** Hold a joypad button down. Player index is SGB multiplayer only. */
+  press(button: Button | (string & {}), player = 0): void {
+    this.joypad.press(button, player);
   }
 
-  release(button: string): void {
-    this.joypad.release(button);
+  release(button: Button | (string & {}), player = 0): void {
+    this.joypad.release(button, player);
   }
 
+  /** Header facts about the loaded cartridge. */
+  cartridgeInfo(): CartridgeInfo {
+    return this.cartridge.info();
+  }
+
+  /** Battery-backed RAM contents (the .sav image). Empty if the cart has none. */
+  exportSaveRam(): Uint8Array {
+    return this.cartridge.exportSaveRam();
+  }
+
+  /** Restore battery-backed RAM from a .sav image. Call after loadRom. */
+  importSaveRam(data: Uint8Array): void {
+    this.cartridge.importSaveRam(data);
+  }
+
+  /**
+   * Capture stereo audio at the given sample rate (e.g. 48000).
+   * Drain with drainAudio() after runFrame(). Pass 0 to disable.
+   * Capture is opt-in and does not affect emulation accuracy.
+   */
+  setAudioCapture(sampleRate: number): void {
+    this.apu.setAudioCapture(sampleRate);
+  }
+
+  /** Interleaved stereo samples in [-1, 1] captured since the last drain. */
+  drainAudio(): Float32Array {
+    this.flushApu();
+    return this.apu.drainAudio();
+  }
+
+  /** Serializable snapshot of the whole machine. JSON-safe. */
   saveState(): SerializedState {
     this.flushApu();
     return {
