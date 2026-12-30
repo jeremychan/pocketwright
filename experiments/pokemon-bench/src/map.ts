@@ -35,10 +35,20 @@ export class SpatialMemory {
         const v = f.gray[y * f.width + x]; sum += v; if (v < 90) darkPx++;
       }
       const mean = Math.round(sum / 64);
+      // Signature: mean + quadrant darkness pattern, so stitching
+      // can tell tree/grass/wall tiles apart (mean alone collides).
+      let sig = `m${mean}:`;
+      for (let qy = 0; qy < 2; qy++) for (let qx = 0; qx < 2; qx++) {
+        let d = 0;
+        for (let y = ty * 16 + qy * 8; y < ty * 16 + qy * 8 + 8; y += 2)
+          for (let x = tx * 16 + qx * 8; x < tx * 16 + qx * 8 + 8; x += 2)
+            if (f.gray[y * f.width + x] < 90) d++;
+        sig += d.toString(36);
+      }
       const wx = this.pos[0] + tx - 4, wy = this.pos[1] + ty - 4;
       // Very dark dense tile likely tree/wall: tentative obstacle, low conf.
-      if (darkPx > 52) this.map.set(wx, wy, "obstacle", 0.45, `m${mean}`);
-      else this.map.set(wx, wy, "free", 0.6, `m${mean}`);
+      if (darkPx > 52) this.map.set(wx, wy, "obstacle", 0.45, sig);
+      else this.map.set(wx, wy, "free", 0.6, sig);
     }
     const here = this.map.get(...this.pos);
     if (here) { here.kind = "free"; here.confidence = 1; here.visits++; }
@@ -58,6 +68,18 @@ export class SpatialMemory {
       const ex = this.failed.find(e => e.dir === dir && e.at[0] === this.pos[0] && e.at[1] === this.pos[1]);
       if (ex) ex.count++; else this.failed.push({ dir, at: [...this.pos], count: 1 });
     }
+    if (this.trail.length > 500) this.trail = this.trail.slice(-500);
+  }
+  /** Timed-press step indoors: movement assumed (no scroll feedback
+   * on small maps), so position advances but confidence decays.
+   * Blocked steps drift; walk outcomes and transitions re-anchor. */
+  applyStep(dir: Dir) {
+    const [dx, dy] = DELTA[dir];
+    this.pos = [this.pos[0] + dx, this.pos[1] + dy];
+    this.trail.push([...this.pos]);
+    this.map.set(...this.pos, "free", 0.7);
+    const t = this.map.get(...this.pos); if (t) t.visits++;
+    this.confidence = Math.max(0.3, this.confidence * 0.98);
     if (this.trail.length > 500) this.trail = this.trail.slice(-500);
   }
   /** Scene transition: new local map, graph edge, position resets. */
