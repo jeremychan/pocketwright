@@ -23,6 +23,9 @@
   button, select { background:#1b232b; color:#e8ecef; border:1px solid #33404c; border-radius:6px;
                    padding:7px 12px; font:inherit; cursor:pointer; }
   button:hover { background:#232e38; }
+  button.down { background:#3d5a3d; }
+  .pad button { min-width:48px; touch-action:none; user-select:none; }
+  canvas:focus { outline:2px solid #8fd18b; outline-offset:2px; }
   #status { color:#9fb0bc; min-height:1.5em; }
   kbd { background:#232e38; border-radius:4px; padding:1px 6px; font-size:13px; }
   footer { color:#71828f; font-size:13px; text-align:center; max-width:560px; }
@@ -35,7 +38,7 @@
 Pure TypeScript. Your ROM never leaves this tab.</p>
 
 <div id="screen-wrap">
-  <canvas id="screen" width="160" height="144"></canvas>
+  <canvas id="screen" width="160" height="144" tabindex="0" aria-label="Game screen. Click, then use arrow keys, Z, X, Enter, Shift."></canvas>
   <div id="drop">Drop a .gb / .gbc ROM here<br>or click to choose a file</div>
 </div>
 <input type="file" id="file" accept=".gb,.gbc,.sgb" hidden>
@@ -50,6 +53,12 @@ Pure TypeScript. Your ROM never leaves this tab.</p>
   <select id="model" title="Model (applies on next ROM load)">
     <option value="">Auto model</option><option>DMG</option><option>CGB</option><option>SGB</option>
   </select>
+</div>
+<div class="row pad" aria-label="On-screen controls">
+  <button data-btn="left">◀</button><button data-btn="up">▲</button>
+  <button data-btn="down">▼</button><button data-btn="right">▶</button>
+  <button data-btn="b">B</button><button data-btn="a">A</button>
+  <button data-btn="select">Select</button><button data-btn="start">Start</button>
 </div>
 <div id="status">No ROM loaded.</div>
 <footer>
@@ -77,8 +86,31 @@ let audioCtx = null, audioNext = 0;
 
 const KEYMAP = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
                  KeyZ:"b", KeyX:"a", Enter:"start", ShiftLeft:"select", ShiftRight:"select" };
-addEventListener("keydown", (e) => { const b = KEYMAP[e.code]; if (b && gb) { gb.press(b); e.preventDefault(); } });
-addEventListener("keyup",   (e) => { const b = KEYMAP[e.code]; if (b && gb) gb.release(b); });
+addEventListener("keydown", (e) => {
+  const b = KEYMAP[e.code]; if (!b) return;
+  e.preventDefault();
+  if (gb && !e.repeat) { gb.press(b); flash(b); }
+}, true);
+addEventListener("keyup", (e) => {
+  const b = KEYMAP[e.code]; if (!b) return;
+  e.preventDefault();
+  if (gb) gb.release(b);
+}, true);
+function flash(b) {
+  const el = document.querySelector(`[data-btn="${b}"]`);
+  if (el) { el.classList.add("down"); setTimeout(() => el.classList.remove("down"), 150); }
+}
+for (const el of document.querySelectorAll("[data-btn]")) {
+  const b = el.dataset.btn;
+  const down = (e) => { e.preventDefault(); canvas.focus(); if (gb) gb.press(b); el.classList.add("down"); };
+  const up = () => { if (gb) gb.release(b); el.classList.remove("down"); };
+  el.addEventListener("pointerdown", down);
+  el.addEventListener("pointerup", up);
+  el.addEventListener("pointerleave", up);
+  el.addEventListener("pointercancel", up);
+}
+canvas.addEventListener("click", () => canvas.focus());
+document.getElementById("model").addEventListener("change", (e) => e.target.blur());
 
 function saveKey(kind) { return `pocketwright:${kind}:${gb?.cartridgeInfo().title || romName}`; }
 function persistRam() {
@@ -161,7 +193,7 @@ async function loadRom(bytes, name) {
     document.getElementById(id).disabled = false;
   const info = gb.cartridgeInfo();
   status.textContent = `${info.title || name} · ${model} · ${info.mapper}${info.hasBattery ? " · battery save on" : ""}`;
-  paused = false; acc = 0; last = performance.now();
+  paused = false; acc = 0; last = performance.now(); canvas.focus();
   cancelAnimationFrame(raf); raf = requestAnimationFrame(loop);
   draw();
 }
