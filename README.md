@@ -95,7 +95,7 @@ node examples/agent-demo.mjs   # demo agent: boots, presses start, walks around
 Share the room link and anyone on the network can drop in and spectate;
 multiple spectators can watch at once. Spectators can also co-pilot:
 on-screen pad and keyboard on the spectator page send joypad inputs
-over the same socket (disable with `--no-copilot`). Human inputs are
+over the same socket (human intervention is off by default; enable with `--copilot`). Human inputs are
 recorded in the session log alongside agent commands, so replay
 reproduces the whole session, whoever pressed what.
 

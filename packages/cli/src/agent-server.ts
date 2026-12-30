@@ -117,7 +117,7 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
   await gb.loadRom(rom, romPath);
   const s: AgentSession = {
     gb, romPath, frame: 0, held: new Set(), recordPath, listeners: new Set(),
-    peers: new Set(), room: randomBytes(3).toString("hex"), copilot: true, lastStreamHash: "",
+    peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false, lastStreamHash: "",
     statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0,
     lastAutosaveFrame: -1,
   };
@@ -923,7 +923,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
     console.log(`  agent API: POST /press /release /step /macro /load /webrtc/offer · GET /screen.png /screen.json /state /events · WS /stream?room=${s.room}`);
-    console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled"}`);
+    console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled (enable with --copilot)"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
