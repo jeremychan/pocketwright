@@ -43,8 +43,11 @@ node packages/cli/dist/index.js run game.gb --frames 600 --screenshot out.png
 pocketwright serve game.gb --record session.jsonl   # spectator at http://localhost:8317/
 curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
 curl -X POST localhost:8317/step  -d '{"frames":60}'
-curl localhost:8317/state        # frame, hash, title, model, pc/sp, held buttons
+curl localhost:8317/state        # frame, hash, title, model, pc/sp, held, run stats
 curl -o frame.png localhost:8317/screen.png
+curl -o big.png 'localhost:8317/screen.png?scale=3'             # 1-4x nearest
+curl -o crop.png 'localhost:8317/screen.png?region=0,96,160,48' # x,y,w,h
+curl 'localhost:8317/screen.json?changedSince=<hash>'   # cheap changed poll
 curl -N localhost:8317/events    # SSE command feed, human/agent tagged
 # WS ws://localhost:8317/stream?room=<code>  binary palette-RLE frame stream
 #    send {"type":"input","button":"a","action":"press"} to co-pilot
@@ -54,6 +57,32 @@ curl -N localhost:8317/events    # SSE command feed, human/agent tagged
 #    Headless check: node tools/webrtc-check.mjs http://localhost:8317 <room>
 pocketwright replay game.gb session.jsonl   # deterministic re-execution, hash-verified
 ```
+
+### Macros (prefer these: one decision buys many frames)
+
+Game-agnostic primitives executed server-side; conditions are checked
+per frame against the screen hash. No game knowledge in the server.
+
+```bash
+# dialogue mash: repeat A until screen stable
+curl -X POST localhost:8317/macro -d '{"steps":[{"repeat":{"press":"a","frames":6,"gapFrames":30},"until":{"stableFrames":30},"maxIterations":50}],"screenshot":true}'
+# walk until screen changes
+curl -X POST localhost:8317/macro -d '{"steps":[{"hold":"up","until":{"hashChanges":true},"maxFrames":600}]}'
+```
+
+Steps: `{press,frames}` `{step}` `{repeat:{press,frames,gapFrames},
+until,maxIterations}` `{hold,until,maxFrames}`. Conditions:
+`stableFrames`, `hashChanges`, `hashEquals`, `regionChanges:{x,y,w,h}`,
+`framesElapsed`. Response: `framesAdvanced`, `iterations`,
+`finalHash`, `conditionMet`/`timedOut`, per-step `results`, optional
+base64 `screenshot` (`true` or `{scale,region}`). Timed-out step stops
+the macro. Recorded as one JSONL command; replay reproduces it.
+
+Run stats in `/state.run` and on the spectator page: `elapsedMs`,
+`decisions` (agent press/macro calls), `interventions` (human
+co-pilot presses), `frames`, `fps`. `POST /run/reset-stats` zeroes
+them. Timed runs: `serve game.gb --autosave state.json` saves state
++ stats periodically; add `--resume` on restart to continue.
 
 Frames advance only on command (deterministic); `--realtime` advances
 at 59.7fps. `POST /release {button}` and `POST /load {path}` also

@@ -105,14 +105,59 @@ Agent API (deterministic: frames advance only on command, unless
 ```bash
 curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
 curl -X POST localhost:8317/step  -d '{"frames":60}'
-curl localhost:8317/state        # frame, hash, title, model, pc/sp, held, room, peers
+curl localhost:8317/state        # frame, hash, title, model, pc/sp, held, room, peers, run stats
 curl -o frame.png localhost:8317/screen.png
+curl -o big.png 'localhost:8317/screen.png?scale=3'            # nearest-neighbour 1-4x
+curl -o crop.png 'localhost:8317/screen.png?region=0,96,160,48' # x,y,w,h crop
+curl 'localhost:8317/screen.json?changedSince=<hash>'  # cheap {hash,frame,changed} poll
 curl -N localhost:8317/events    # SSE: command feed (human/agent tagged)
 # WS ws://localhost:8317/stream?room=<code>  binary frame stream;
 #    send {"type":"input","button":"a","action":"press"} to co-pilot
 # POST /webrtc/offer {room, sdp}  bundled-ICE signaling; datachannel
 #    carries the same frames/inputs (spectator page tries it first)
 ```
+
+### Macros: one decision, many frames
+
+Wall-clock agent runs are bottlenecked by decision latency, not
+emulation. `POST /macro` executes a list of game-agnostic primitives
+server-side and returns once: the server knows buttons, frames and
+screen hashes, never what they mean in a game. Game knowledge stays
+in the agent, exactly like Playwright actions vs a test script.
+
+```bash
+# Advance dialogue in any game: mash A until the screen stops changing
+curl -X POST localhost:8317/macro -d '{"steps":[
+  {"repeat":{"press":"a","frames":6,"gapFrames":30},
+   "until":{"stableFrames":30},"maxIterations":50}],"screenshot":true}'
+
+# Walk until the screen changes (wall, door, encounter, ...)
+curl -X POST localhost:8317/macro -d '{"steps":[
+  {"hold":"up","until":{"hashChanges":true},"maxFrames":600}]}'
+
+# Sequence: step, press, step, screenshot inline as base64 PNG
+curl -X POST localhost:8317/macro -d '{"steps":[
+  {"step":120},{"press":"start","frames":12},{"step":60}],
+  "screenshot":{"scale":2}}'
+```
+
+Primitives: `{press, frames}`, `{step}`, `{repeat:{press, frames,
+gapFrames}, until, maxIterations}`, `{hold, until, maxFrames}`.
+Conditions, checked every frame: `stableFrames` (hash unchanged N
+frames), `hashChanges`, `hashEquals`, `regionChanges:{x,y,w,h}`,
+`framesElapsed`. Response: `framesAdvanced`, `iterations`,
+`finalHash`, `conditionMet`/`timedOut`, per-step results, optional
+base64 `screenshot`. A timed-out conditional step stops the macro.
+Macros are recorded in the JSONL log as one command and replay
+deterministically.
+
+Run management for timed attempts: `/state` and the spectator page
+show wall-clock elapsed, agent decisions (press/macro calls), human
+interventions (co-pilot presses), frames and fps.
+`POST /run/reset-stats` zeroes the clock and counters at the start
+line. `--autosave state.json` periodically writes whole-machine
+state plus run stats (atomic); restart with `--autosave state.json
+--resume` to continue the same run after a crash.
 
 Every command is recorded with its frame number to the JSONL log, and
 replay re-executes it deterministically, verifying each frame hash:
