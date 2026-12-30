@@ -347,6 +347,29 @@ export class GameBoy {
     return this.sgb.renderBorder(this.ppu.framebuffer());
   }
 
+  /**
+   * Link cable to another Pocketwright instance in the same process
+   * (bit-level, like hardware). Pass null to unplug.
+   */
+  linkTo(other: GameBoy | null): void {
+    if (this.serial.linkPeer && this.serial.linkPeer !== other?.serial)
+      this.serial.linkPeer.linkPeer = null;
+    this.serial.linkPeer = other ? other.serial : null;
+    if (other) other.serial.linkPeer = this.serial;
+  }
+
+  /**
+   * Link cable over a byte transport (network): internal-clock
+   * transfers hand their byte to `transport` and stall until the peer
+   * byte comes back through the callback. Pair with
+   * `serial.receiveByte` on the receiving side. Pass null to unplug.
+   */
+  setSerialTransport(
+    transport: ((byte: number, done: (inByte: number) => void) => void) | null,
+  ): void {
+    this.serial.byteTransport = transport;
+  }
+
   serialOutput(): string {
     return this.serial.getOutput() || this.bus.getSerialOutput();
   }

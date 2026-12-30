@@ -23,6 +23,8 @@
   button, select { background:#1b232b; color:#e8ecef; border:1px solid #33404c; border-radius:6px;
                    padding:7px 12px; font:inherit; cursor:pointer; }
   button:hover { background:#232e38; }
+  input { background:#1b232b; color:#e8ecef; border:1px solid #33404c; border-radius:6px; padding:7px 10px; font:inherit; }
+  .meta { color:#9fb0bc; }
   button.down { background:#3d5a3d; }
   .pad button { min-width:48px; touch-action:none; user-select:none; }
   canvas:focus { outline:2px solid #8fd18b; outline-offset:2px; }
@@ -64,6 +66,12 @@ Pure TypeScript. Your ROM never leaves this tab.</p>
   <button data-btn="down">▼</button><button data-btn="right">▶</button>
   <button data-btn="b">B</button><button data-btn="a">A</button>
   <button data-btn="select">Select</button><button data-btn="start">Start</button>
+</div>
+<div class="row">
+  <input id="link-server" value="ws://localhost:8317" size="22" aria-label="Link relay server">
+  <input id="link-room" placeholder="link room code" size="14" aria-label="Link room code">
+  <button id="link-connect">Connect link cable</button>
+  <span id="link-status" class="meta"></span>
 </div>
 <div id="remap" hidden>
   <p>Click a binding, then press a key. Esc cancels. Saved in this browser.</p>
@@ -240,6 +248,40 @@ function loop(t) {
   if (ran) { draw(); pumpAudio(); }
 }
 
+// Link cable over the internet: byte transport via the agent server
+// relay (pocketwright serve ... then ws://host:8317/link?room=<code>).
+// Both players open this page, enter the same room code, connect.
+let linkWs = null, linkDone = null;
+function attachLinkTransport() {
+  if (!gb) return;
+  gb.setSerialTransport(linkWs ? (byte, done) => {
+    linkDone = done;
+    linkWs.send(JSON.stringify({ type: "serial", byte }));
+  } : null);
+}
+document.getElementById("link-connect").onclick = () => {
+  const server = document.getElementById("link-server").value.replace(/\/$/, "");
+  const room = document.getElementById("link-room").value.trim();
+  const ls = document.getElementById("link-status");
+  if (!room) { ls.textContent = "enter a room code (same on both sides)"; return; }
+  if (linkWs) { linkWs.close(); linkWs = null; attachLinkTransport(); ls.textContent = "link disconnected"; return; }
+  linkWs = new WebSocket(server + "/link?room=" + encodeURIComponent(room));
+  linkWs.onopen = () => { ls.textContent = "link: waiting for peer…"; attachLinkTransport(); };
+  linkWs.onmessage = (e) => {
+    const msg = JSON.parse(e.data);
+    if (msg.type === "link") ls.textContent = msg.peers >= 2 ? "link: connected to peer" : "link: waiting for peer…";
+    if (msg.type === "serial" && gb) {
+      if (linkDone) { const d = linkDone; linkDone = null; d(msg.byte); }
+      else {
+        const reply = gb.serial.receiveByte(msg.byte);
+        if (reply !== null) linkWs.send(JSON.stringify({ type: "serial", byte: reply }));
+      }
+    }
+  };
+  linkWs.onclose = () => { ls.textContent = "link: closed"; linkWs = null; attachLinkTransport(); };
+  linkWs.onerror = () => { ls.textContent = "link: cannot reach relay (is pocketwright serve running?)"; };
+};
+
 async function loadRom(bytes, name) {
   persistRam();
   romBytes = bytes; romName = name;
@@ -248,6 +290,7 @@ async function loadRom(bytes, name) {
     : (bytes[0x146] === 0x03 && bytes[0x14b] === 0x33) ? "SGB" : "DMG");
   gb = new GameBoy({ model });
   await gb.loadRom(bytes, name);
+  attachLinkTransport();
   restoreRam();
   ensureAudio();
   drop.classList.add("hidden");

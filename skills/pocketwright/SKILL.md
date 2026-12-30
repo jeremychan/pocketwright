@@ -64,3 +64,12 @@ zero dependencies: `new GameBoy({model})`, `loadRom(bytes)`, `press()`,
 `runFrame()`, `framebuffer()` (160x144 RGBA), save states as JSON,
 battery RAM in/out, stereo audio capture. See `docs/api.md` and
 `examples/` in the repo.
+
+## Link cable
+
+- Same process: `gbA.linkTo(gbB)` (bit-level, hardware semantics).
+- Over network: `gb.setSerialTransport((byte, done) => ...)` on the
+  master side; receiving side calls `gb.serial.receiveByte(byte)` and
+  sends the returned reply byte back. Relay endpoint:
+  `ws://localhost:8317/link?room=<code>` pairs two peers and forwards
+  `{type:"serial",byte}` messages between them.

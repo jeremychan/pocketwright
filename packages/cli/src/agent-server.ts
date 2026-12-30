@@ -431,10 +431,42 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
   });
+  // Link-cable / signaling rendezvous: two peers join /link?room=<code>,
+  // messages are relayed verbatim to the other peer. Serial bytes
+  // ({type:"serial",byte}) for link-over-internet today; WebRTC
+  // offer/answer ({type:"signal",...}) can ride the same relay later.
+  const linkRooms = new Map<string, Set<Socket>>();
   server.on("upgrade", (req, socket: Socket) => {
     const url = new URL(req.url ?? "/", "http://localhost");
     const key = req.headers["sec-websocket-key"];
-    if (url.pathname !== "/stream" || typeof key !== "string") { socket.destroy(); return; }
+    if (typeof key !== "string") { socket.destroy(); return; }
+    if (url.pathname === "/link") {
+      const room = url.searchParams.get("room") ?? "";
+      if (!room) { socket.write("HTTP/1.1 400 Bad Request\r\n\r\n"); socket.destroy(); return; }
+      const peers = linkRooms.get(room) ?? new Set<Socket>();
+      if (peers.size >= 2) { socket.write("HTTP/1.1 409 Conflict\r\n\r\n"); socket.destroy(); return; }
+      socket.write(
+        "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+        `Sec-WebSocket-Accept: ${wsAcceptKey(key)}\r\n\r\n`);
+      peers.add(socket); linkRooms.set(room, peers);
+      const notify = () => {
+        for (const p of peers)
+          p.write(wsFrame(0x1, Buffer.from(JSON.stringify({ type: "link", peers: peers.size }))));
+      };
+      notify();
+      let buf: Buffer = Buffer.alloc(0);
+      socket.on("data", (chunk: Buffer) => {
+        buf = wsParse(Buffer.concat([buf, chunk]), (text) => {
+          for (const p of peers)
+            if (p !== socket) p.write(wsFrame(0x1, Buffer.from(text)));
+        }, () => socket.destroy(), (b) => socket.write(b));
+      });
+      const leave = () => { peers.delete(socket); if (!peers.size) linkRooms.delete(room); else notify(); };
+      socket.on("close", leave);
+      socket.on("error", leave);
+      return;
+    }
+    if (url.pathname !== "/stream") { socket.destroy(); return; }
     const room = url.searchParams.get("room");
     if (room && room !== s.room) {
       socket.write("HTTP/1.1 404 Not Found\r\n\r\n"); socket.destroy(); return;
