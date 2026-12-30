@@ -689,6 +689,69 @@ function macroResultOf(s: AgentSession, startFrame: number, iterations: number,
   };
 }
 
+
+// --- Human-readable command labels for the spectator Commands feed ---
+// Spectators should see intent, not API shape: "walk ↓ 3 tiles",
+// "press A", "repeat A until stable", with the outcome annotated.
+const BUTTON_GLYPH: Record<string, string> = {
+  up: "↑ (up)", down: "↓ (down)", left: "← (left)", right: "→ (right)",
+  a: "A", b: "B", start: "Start", select: "Select",
+};
+function buttonLabel(b: unknown): string {
+  const name = String(b ?? "").toLowerCase();
+  return BUTTON_GLYPH[name] ?? name;
+}
+function conditionLabel(c: unknown): string {
+  if (!c || typeof c !== "object") return "";
+  const cond = c as Record<string, unknown>;
+  if ("stableFrames" in cond) return "stable";
+  if ("hashChanges" in cond) return "screen changes";
+  if ("hashEquals" in cond) return "target frame";
+  if ("regionChanges" in cond) return "region changes";
+  if ("framesElapsed" in cond) return `${cond.framesElapsed} frames`;
+  return "";
+}
+export function stepLabel(st: Record<string, unknown>): string {
+  if ("press" in st) return `press ${buttonLabel(st.press)}`;
+  if ("step" in st) return `step ${st.step} frames`;
+  if ("hold" in st) return `hold ${buttonLabel(st.hold)} until ${conditionLabel(st.until)}`;
+  if ("repeat" in st) {
+    const r = st.repeat as Record<string, unknown>;
+    return `repeat ${buttonLabel(r?.press)} until ${conditionLabel(st.until)}`;
+  }
+  if ("walk" in st) {
+    const dir = buttonLabel(st.walk).split(" ")[0];
+    if (st.untilBlocked === true)
+      return `walk ${dir} until blocked (max ${st.maxTiles ?? st.tiles ?? 10})`;
+    if (st.until !== undefined)
+      return `walk ${dir} until ${conditionLabel(st.until)} (max ${st.maxTiles ?? st.tiles ?? 10})`;
+    const tiles = Number(st.tiles ?? 1);
+    return `walk ${dir} ${tiles} tile${tiles === 1 ? "" : "s"}`;
+  }
+  return "command";
+}
+export function commandLabel(cmd: Record<string, unknown>,
+  result?: ReturnType<typeof macroResultOf>): string {
+  const action = String(cmd.action ?? "");
+  let label: string;
+  if (action === "macro" && Array.isArray(cmd.steps))
+    label = (cmd.steps as Record<string, unknown>[]).map(stepLabel).join(" → ");
+  else if (action === "press" || action === "release")
+    label = `${action} ${buttonLabel(cmd.button)}`;
+  else if (action === "step") label = `step ${cmd.frames ?? 1} frames`;
+  else label = action || "command";
+  if (result) {
+    const notes: string[] = [];
+    if (result.tilesMoved) notes.push(`moved ${result.tilesMoved} tile${result.tilesMoved === 1 ? "" : "s"}`);
+    if (result.blockedStep !== undefined) notes.push(`blocked at step ${result.blockedStep + 1}`);
+    else if (result.blocked) notes.push("blocked");
+    else if (result.conditionMet && (cmd.steps as unknown[])?.length) notes.push("condition met");
+    if (result.timedOut) notes.push("timed out");
+    if (notes.length) label += ` · ${notes.join(", ")}`;
+  }
+  return label;
+}
+
 export function executeMacro(s: AgentSession, rawSteps: unknown) {
   const gen = executeMacroGen(s, rawSteps);
   let r = gen.next();
@@ -727,7 +790,12 @@ function* applyCommandGen(s: AgentSession, cmd: Record<string, unknown>,
   if (source === "agent" && (action === "press" || action === "macro")) s.decisions++;
   if (source === "human" && action === "press") s.interventions++;
   const { screenshot: _shot, ...recorded } = cmd;
-  const entry = { type: "command", source, at, ...recorded, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString(), run: runStats(s) };
+  const entry = { type: "command", source, at, ...recorded,
+    label: commandLabel(cmd, macroResult),
+    ...(macroResult ? { result: { tilesMoved: macroResult.tilesMoved, blocked: macroResult.blocked,
+      ...(macroResult.blockedStep !== undefined ? { blockedStep: macroResult.blockedStep } : {}),
+      conditionMet: macroResult.conditionMet, timedOut: macroResult.timedOut } } : {}),
+    frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString(), run: runStats(s) };
   if (s.recordPath) appendFileSync(s.recordPath, JSON.stringify(entry) + "\n");
   broadcast(s, entry);
   broadcastFrame(s);
@@ -1069,10 +1137,15 @@ es.onmessage=(e)=>{
   const ev=JSON.parse(e.data);
   if(ev.type==="command"){
     const d=document.createElement("div");
-    const what=ev.action==="macro"?"macro ×"+((ev.steps||[]).length)+" steps · "+(ev.frame-ev.at)+"f"
-      :ev.action+(ev.button?" "+ev.button:"")+(ev.frames?" ×"+ev.frames+"f":"");
+    const what=ev.label||(ev.action==="macro"?"macro ×"+((ev.steps||[]).length)+" steps"
+      :ev.action+(ev.button?" "+ev.button:""));
     const who=ev.source==="human"?"human":"agent";
-    d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="'+(who==="human"?"human":"cmd")+'">'+who+': '+what+'</span> <span class="meta">'+ev.hash+'</span>';
+    const m1=document.createElement("span"); m1.className="meta";
+    m1.textContent=ev.ts.slice(11,19)+" f"+ev.at+"→"+ev.frame+" ";
+    const m2=document.createElement("span"); m2.className=who==="human"?"human":"cmd";
+    m2.textContent=who+": "+what+" ";
+    const m3=document.createElement("span"); m3.className="meta"; m3.textContent=ev.hash;
+    d.append(m1,m2,m3);
     feed.querySelector("h2").after(d);
     showRun(ev.run);
   }
@@ -1479,7 +1552,7 @@ export async function replayLog(romPath: string, logPath: string) {
   let commands = 0, mismatches = 0;
   for (const entry of lines) {
     if (entry.type !== "command") continue;
-    const { type, at, frame, hash, ts, source, run, ...cmd } = entry;
+    const { type, at, frame, hash, ts, source, run, label: _label, result: _result, ...cmd } = entry;
     // Realtime sessions log commands at wall-clock frame offsets;
     // step the gap so replay lands on the same frame as the original.
     if (typeof at === "number" && at > s.frame) {
