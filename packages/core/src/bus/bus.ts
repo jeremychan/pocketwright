@@ -15,16 +15,16 @@ export class Bus {
   public readonly serial: Serial;
   // CGB
   private key1Prep = false;
-  private key1Double = false;
+  key1Double = false; // read per T-cycle by GameBoy callback
   // Speed-switch timing (SameBoy timing.c): single->double toggles
   // after 6 CPU T-cycles; PPU/APU freeze for 5 T-cycles (1 if an
   // interrupt was pending at STOP). Timers keep running.
-  private speedSwitchCountdown = 0;
-  private speedSwitchFreeze = 0;
+  speedSwitchCountdown = 0;
+  speedSwitchFreeze = 0;
   private wramBank = 1; // 1-7, 0->1
   // HDMA/GDMA
   private hdma1 = 0; private hdma2 = 0; private hdma3 = 0; private hdma4 = 0; private hdma5 = 0xff;
-  private hdmaActive = false;
+  hdmaActive = false; // read per T-cycle by GameBoy callback
   private hdmaSrc = 0;
   private hdmaDst = 0;
   private hdmaLenBlocks = 0;

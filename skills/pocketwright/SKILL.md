@@ -60,8 +60,10 @@ pocketwright replay game.gb session.jsonl   # deterministic re-execution, hash-v
 
 ### Macros (prefer these: one decision buys many frames)
 
-Game-agnostic primitives executed server-side; conditions are checked
-per frame against the screen hash. No game knowledge in the server.
+Game-agnostic primitives executed server-side. Turbo stepping skips
+rendering intermediate frames, renders/streams every 6th frame and
+checks conditions there (`hashEquals` every frame). No game
+knowledge in the server.
 
 ```bash
 # dialogue mash: repeat A until screen stable

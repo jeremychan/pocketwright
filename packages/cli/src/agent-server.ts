@@ -118,6 +118,7 @@ export interface AgentSession {
   interventions: number;  // human co-pilot presses
   chatMessages: number;   // human chat messages (assistance, not interventions)
   autosavePath?: string;
+  commandRunning: boolean; // async command in flight: realtime pauses
   lastAutosaveFrame: number;
 }
 
@@ -130,7 +131,7 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
     peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false,
     chatEnabled: false, chatInbox: [], nextChatId: 1, chatRate: new Map(), lastStreamHash: "",
     statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0, chatMessages: 0,
-    lastAutosaveFrame: -1,
+    lastAutosaveFrame: -1, commandRunning: false,
   };
   if (recordPath) {
     // Append to an existing log (resume continues the same session
@@ -268,9 +269,14 @@ export function encodeStreamFrame(s: AgentSession): Buffer {
 
 function streamFrame(s: AgentSession, force = false) {
   if (!s.peers.size) return;
-  const hash = frameHash(s.gb);
-  if (!force && hash === s.lastStreamHash) return;
-  s.lastStreamHash = hash;
+  if (!force) {
+    // Cheap dedupe for realtime idle frames; forced frames (macro
+    // intermediates, command results) always stream so spectators
+    // see movement even when consecutive frames hash alike.
+    const hash = String(fastHash(s));
+    if (hash === s.lastStreamHash) return;
+    s.lastStreamHash = hash;
+  }
   const data = encodeStreamFrame(s);
   for (const peer of s.peers) {
     if (peer.buffered() > 512 * 1024) continue; // slow peer: drop, never block
@@ -332,22 +338,33 @@ function validateCondition(c: unknown): MacroCondition {
   }
 }
 
-/** Per-frame condition checker; baselines captured at step start. */
+/** Cheap internal hash for condition checks (FNV-1a over the red
+ *  channel). Recorded/replay hashes stay SHA-1 via frameHash. */
+function fastHash(s: AgentSession): number {
+  const fb = s.gb.framebuffer();
+  let h = 0x811c9dc5;
+  for (let i = 0; i < fb.length; i += 4) { h ^= fb[i]; h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
+}
+
+/** Condition checker. Checked on rendered frames only: every
+ *  RENDER_EVERY frames during conditional steps (hashEquals checks
+ *  every frame, since an exact frame could be skipped past).
+ *  stableFrames measures frames since the hash last changed. */
 function makeChecker(s: AgentSession, cond: MacroCondition) {
-  const baseHash = frameHash(s.gb);
+  const baseHash = fastHash(s);
   const baseRegion = "regionChanges" in cond ? regionHash(s, cond.regionChanges) : "";
-  let prevHash = baseHash, stable = 0;
+  let prevHash = baseHash, lastChangeFrame = 0;
   return {
-    /** Call once before stepping (framesInStep=0) and after each frame. */
     check(framesInStep: number): boolean {
-      const hash = frameHash(s.gb);
-      stable = hash === prevHash ? stable + 1 : 0;
-      prevHash = hash;
-      if ("stableFrames" in cond) return framesInStep > 0 && stable >= cond.stableFrames;
+      if ("framesElapsed" in cond) return framesInStep >= cond.framesElapsed;
+      if ("hashEquals" in cond) return frameHash(s.gb) === cond.hashEquals;
+      const hash = fastHash(s);
+      if (hash !== prevHash) { prevHash = hash; lastChangeFrame = framesInStep; }
+      if ("stableFrames" in cond) return framesInStep > 0 && framesInStep - lastChangeFrame >= cond.stableFrames;
       if ("hashChanges" in cond) return hash !== baseHash;
-      if ("hashEquals" in cond) return hash === cond.hashEquals;
       if ("regionChanges" in cond) return regionHash(s, cond.regionChanges) !== baseRegion;
-      return framesInStep >= cond.framesElapsed;
+      return false;
     },
   };
 }
@@ -381,13 +398,36 @@ function validateMacro(steps: unknown): Record<string, unknown>[] {
   return steps as Record<string, unknown>[];
 }
 
-export function executeMacro(s: AgentSession, rawSteps: unknown) {
+// Turbo stepping: intermediate frames skip scanline rendering
+// (PPU timing stays exact, framebuffer stale). Every RENDER_EVERY-th
+// frame renders so spectators see movement and condition checks have
+// a fresh frame; the final frame of a command always renders.
+// Deterministic: sync (replay) and async (live) drivers share this
+// generator, so frame counts and hashes match exactly.
+const RENDER_EVERY = 6;
+
+function* advanceFrames(s: AgentSession, frames: number): Generator<boolean> {
+  for (let i = 0; i < frames; i++) {
+    const render = i % RENDER_EVERY === RENDER_EVERY - 1 || i === frames - 1;
+    s.gb.setSkipRender(!render);
+    s.gb.runFrame(); s.frame++;
+    yield render;
+  }
+  s.gb.setSkipRender(false);
+}
+
+function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean, ReturnType<typeof macroResultOf>> {
   const steps = validateMacro(rawSteps);
   const startFrame = s.frame;
   const results: MacroStepResult[] = [];
   let iterations = 0, conditionMet = true, timedOut = false;
   const budget = () => s.frame - startFrame < MACRO_MAX_FRAMES;
-  const advance = () => { s.gb.runFrame(); s.frame++; };
+  // One frame; render decides skipRender for that frame.
+  const advance = function* (render: boolean): Generator<boolean> {
+    s.gb.setSkipRender(!render);
+    s.gb.runFrame(); s.frame++;
+    yield render;
+  };
 
   for (const st of steps) {
     const stepStart = s.frame;
@@ -395,22 +435,26 @@ export function executeMacro(s: AgentSession, rawSteps: unknown) {
       const button = checkButton(st.press);
       const frames = checkFrames(st.frames, 12);
       s.gb.press(button); s.held.add(button);
-      for (let i = 0; i < frames && budget(); i++) advance();
+      yield* advanceFrames(s, Math.min(frames, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
       s.gb.release(button); s.held.delete(button);
       results.push({ type: "press", frames: s.frame - stepStart });
     } else if ("step" in st) {
       const frames = checkFrames(st.step, 1, MACRO_MAX_FRAMES);
-      for (let i = 0; i < frames && budget(); i++) advance();
+      yield* advanceFrames(s, Math.min(frames, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
       results.push({ type: "step", frames: s.frame - stepStart });
     } else if ("hold" in st) {
       const button = checkButton(st.hold);
       const maxFrames = checkFrames(st.maxFrames, 3600, MACRO_MAX_FRAMES);
-      const checker = makeChecker(s, validateCondition(st.until));
+      const cond = validateCondition(st.until);
+      const checker = makeChecker(s, cond);
+      const everyFrame = "hashEquals" in cond;
       let met = checker.check(0);
       s.gb.press(button); s.held.add(button);
       while (!met && s.frame - stepStart < maxFrames && budget()) {
-        advance();
-        met = checker.check(s.frame - stepStart);
+        const next = s.frame - stepStart + 1;
+        const checkNow = everyFrame || next % RENDER_EVERY === 0 || next === maxFrames;
+        yield* advance(checkNow);
+        if (checkNow) met = checker.check(s.frame - stepStart);
       }
       s.gb.release(button); s.held.delete(button);
       results.push({ type: "hold", frames: s.frame - stepStart, conditionMet: met, timedOut: !met });
@@ -421,32 +465,56 @@ export function executeMacro(s: AgentSession, rawSteps: unknown) {
       const pressFrames = checkFrames(r.frames, 6);
       const gapFrames = checkFrames(r.gapFrames, 30);
       const maxIterations = st.maxIterations === undefined ? 100 : Number(st.maxIterations);
-      const checker = makeChecker(s, validateCondition(st.until));
+      const cond = validateCondition(st.until);
+      const checker = makeChecker(s, cond);
+      const everyFrame = "hashEquals" in cond;
       let met = checker.check(0), iters = 0;
+      const advanceChecked = function* (finalFrame: boolean): Generator<boolean> {
+        const next = s.frame - stepStart + 1;
+        const checkNow = everyFrame || next % RENDER_EVERY === 0;
+        yield* advance(checkNow || finalFrame);
+        if (checkNow) met = checker.check(s.frame - stepStart);
+      };
       while (!met && iters < maxIterations && budget()) {
         iters++;
         s.gb.press(button); s.held.add(button);
-        for (let i = 0; i < pressFrames && !met && budget(); i++) {
-          advance(); met = checker.check(s.frame - stepStart);
-        }
+        for (let i = 0; i < pressFrames && !met && budget(); i++)
+          yield* advanceChecked(false);
         s.gb.release(button); s.held.delete(button);
-        for (let i = 0; i < gapFrames && !met && budget(); i++) {
-          advance(); met = checker.check(s.frame - stepStart);
-        }
+        for (let i = 0; i < gapFrames && !met && budget(); i++)
+          yield* advanceChecked(iters === maxIterations && i === gapFrames - 1);
       }
       iterations += iters;
       results.push({ type: "repeat", frames: s.frame - stepStart, iterations: iters, conditionMet: met, timedOut: !met });
       if (!met) { conditionMet = false; timedOut = true; break; }
     }
   }
+  s.gb.setSkipRender(false);
+  return macroResultOf(s, startFrame, iterations, conditionMet, timedOut, results);
+}
+
+function macroResultOf(s: AgentSession, startFrame: number, iterations: number,
+  conditionMet: boolean, timedOut: boolean, results: MacroStepResult[]) {
   return {
     framesAdvanced: s.frame - startFrame, iterations,
     finalHash: frameHash(s.gb), conditionMet, timedOut, results,
   };
 }
 
-/** Apply one agent command, log it, broadcast it. Returns result state. */
-export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, source: "agent" | "human" = "agent") {
+export function executeMacro(s: AgentSession, rawSteps: unknown) {
+  const gen = executeMacroGen(s, rawSteps);
+  let r = gen.next();
+  while (!r.done) r = gen.next();
+  return r.value;
+}
+
+/** Apply one agent command, log it, broadcast it. Generator form:
+ *  yields after each frame (rendered or skipped) so the live driver
+ *  can stream intermediate frames and yield to the event loop;
+ *  the sync driver (replay, human inputs) runs it straight through.
+ *  Frame/input semantics are identical either way. */
+function* applyCommandGen(s: AgentSession, cmd: Record<string, unknown>,
+  source: "agent" | "human"): Generator<boolean, Record<string, unknown>> {
   const at = s.frame;
   let macroResult: ReturnType<typeof executeMacro> | undefined;
   const action = String(cmd.action ?? "");
@@ -457,19 +525,17 @@ export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, sour
     else { s.gb.release(button); s.held.delete(button); }
     const frames = Math.max(0, Math.min(36000, Number(cmd.frames ?? 0) | 0));
     if (action === "press" && frames > 0) {
-      for (let i = 0; i < frames; i++) { s.gb.runFrame(); s.frame++; }
+      yield* advanceFrames(s, frames);
       s.gb.release(button); s.held.delete(button);
     }
   } else if (action === "step") {
     const frames = Math.max(0, Math.min(36000, Number(cmd.frames ?? 1) | 0));
-    for (let i = 0; i < frames; i++) { s.gb.runFrame(); s.frame++; }
+    yield* advanceFrames(s, frames);
   } else if (action === "macro") {
-    macroResult = executeMacro(s, cmd.steps);
+    macroResult = yield* executeMacroGen(s, cmd.steps);
   } else {
     throw new Error(`unknown action ${action} (press/release/step/macro)`);
   }
-  // Decision economy: one agent press/macro call = one decision,
-  // however many frames it bought. Human co-pilot press = intervention.
   if (source === "agent" && (action === "press" || action === "macro")) s.decisions++;
   if (source === "human" && action === "press") s.interventions++;
   const { screenshot: _shot, ...recorded } = cmd;
@@ -478,6 +544,40 @@ export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, sour
   broadcast(s, entry);
   broadcastFrame(s);
   return macroResult ? { ...stateOf(s), ...macroResult } : stateOf(s);
+}
+
+export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, source: "agent" | "human" = "agent") {
+  const gen = applyCommandGen(s, cmd, source);
+  let r = gen.next();
+  while (!r.done) r = gen.next();
+  return r.value;
+}
+
+/** Live driver: stream rendered intermediate frames and yield to the
+ *  event loop every ~8ms so spectators see movement during long
+ *  macros instead of a snapshot at the end, and realtime/chat/SSE
+ *  stay responsive. Realtime ticking pauses while a command runs
+ *  (commandRunning) so frames/inputs stay deterministic for replay. */
+export async function applyCommandAsync(s: AgentSession, cmd: Record<string, unknown>,
+  source: "agent" | "human" = "agent") {
+  const gen = applyCommandGen(s, cmd, source);
+  s.commandRunning = true;
+  try {
+    let r = gen.next();
+    let lastYield = Date.now();
+    while (!r.done) {
+      if (r.value) streamFrame(s, true); // rendered frame: push to spectators
+      if (Date.now() - lastYield >= 8) {
+        await new Promise((resolve) => setImmediate(resolve));
+        lastYield = Date.now();
+      }
+      r = gen.next();
+    }
+    return r.value;
+  } finally {
+    s.commandRunning = false;
+    s.gb.setSkipRender(false);
+  }
 }
 
 /** Agent narration: reasoning for spectators, Twitch-host style.
@@ -870,13 +970,13 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
   let s = session;
   let timer: ReturnType<typeof setInterval> | undefined;
   if (realtime) {
-    timer = setInterval(() => { s.gb.runFrame(); s.frame++; streamFrame(s); }, 1000 / 59.7275);
+    timer = setInterval(() => { if (s.commandRunning) return; s.gb.runFrame(); s.frame++; streamFrame(s); }, 1000 / 59.7275);
   }
   let autosaveTimer: ReturnType<typeof setInterval> | undefined;
   if (o.autosave) {
     s.autosavePath = o.autosave;
     autosaveTimer = setInterval(() => {
-      if (s.frame !== s.lastAutosaveFrame) {
+      if (!s.commandRunning && s.frame !== s.lastAutosaveFrame) {
         try { writeAutosave(s, o.autosave!); } catch (e) { console.error(`autosave failed: ${e instanceof Error ? e.message : e}`); }
       }
     }, o.autosaveIntervalMs ?? 30000);
@@ -923,11 +1023,11 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
       }
       if (req.method === "POST" && ["/press", "/release", "/step"].includes(url.pathname)) {
         const body = await readBody(req);
-        return json(res, 200, applyCommand(s, { action: url.pathname.slice(1), ...body }));
+        return json(res, 200, await applyCommandAsync(s, { action: url.pathname.slice(1), ...body }));
       }
       if (req.method === "POST" && url.pathname === "/macro") {
         const body = await readBody(req);
-        const result = applyCommand(s, { action: "macro", steps: body.steps }) as Record<string, unknown>;
+        const result = await applyCommandAsync(s, { action: "macro", steps: body.steps }) as Record<string, unknown>;
         if (body.screenshot) {
           const opts: ScreenOptions = typeof body.screenshot === "object" ? body.screenshot as ScreenOptions : {};
           result.screenshot = screenPng(s, opts).toString("base64");

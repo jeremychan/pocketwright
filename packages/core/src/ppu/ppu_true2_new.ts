@@ -22,12 +22,12 @@ class Fifo {
     let l = low & 0xff, h = high & 0xff;
     if (!flipX) {
       for (let i = 0; i < 8; i++) {
-        this.fifo[i] = { pixel: ((l >> 7) & 1) | (((h >> 7) & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        const it = this.fifo[i]; it.pixel = ((l >> 7) & 1) | (((h >> 7) & 1) << 1); it.pal = pal; it.pri = false; it.bgPri = bgPri; it.priority = 0;
         l = (l << 1) & 0xff; h = (h << 1) & 0xff;
       }
     } else {
       for (let i = 0; i < 8; i++) {
-        this.fifo[i] = { pixel: (l & 1) | ((h & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        const it = this.fifo[i]; it.pixel = (l & 1) | ((h & 1) << 1); it.pal = pal; it.pri = false; it.bgPri = bgPri; it.priority = 0;
         l >>= 1; h >>= 1;
       }
     }
@@ -36,7 +36,7 @@ class Fifo {
   overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
     while (this.size < GB_FIFO_LENGTH) {
       const idx = (this.readEnd + this.size) & 7;
-      this.fifo[idx] = { pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 };
+      const it = this.fifo[idx]; it.pixel = 0; it.pal = 0; it.pri = false; it.bgPri = false; it.priority = 0;
       this.size++;
     }
     const xor = flipX ? 0 : 0x7;
@@ -73,12 +73,12 @@ class OamFifo {
     let l = low & 0xff, h = high & 0xff;
     if (!flipX) {
       for (let i = 0; i < 8; i++) {
-        this.fifo[(this.readEnd + i) & 15] = { pixel: ((l >> 7) & 1) | (((h >> 7) & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        const it = this.fifo[(this.readEnd + i) & 15]; it.pixel = ((l >> 7) & 1) | (((h >> 7) & 1) << 1); it.pal = pal; it.pri = false; it.bgPri = bgPri; it.priority = 0;
         l = (l << 1) & 0xff; h = (h << 1) & 0xff;
       }
     } else {
       for (let i = 0; i < 8; i++) {
-        this.fifo[(this.readEnd + i) & 15] = { pixel: (l & 1) | ((h & 1) << 1), pal, pri: false, bgPri, priority: 0 };
+        const it = this.fifo[(this.readEnd + i) & 15]; it.pixel = (l & 1) | ((h & 1) << 1); it.pal = pal; it.pri = false; it.bgPri = bgPri; it.priority = 0;
         l >>= 1; h >>= 1;
       }
     }
@@ -87,7 +87,7 @@ class OamFifo {
   overlaySpriteRow(low: number, high: number, pal: number, bgPri: boolean, priority: number, flipX: boolean) {
     while (this.size < 16) {
       const idx = (this.readEnd + this.size) & 15;
-      this.fifo[idx] = { pixel: 0, pal: 0, pri: false, bgPri: false, priority: 0 };
+      const it = this.fifo[idx]; it.pixel = 0; it.pal = 0; it.pri = false; it.bgPri = false; it.priority = 0;
       this.size++;
     }
     const xor = flipX ? 0 : 0x7;
