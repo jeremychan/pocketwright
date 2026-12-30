@@ -6,7 +6,7 @@ import { Ocr, DialogueLog } from "../src/ocr.js";
 import { SpatialMemory } from "../src/map.js";
 import { EpisodicMemory } from "../src/memory.js";
 import { LoopDetector } from "../src/loops.js";
-import { Executor, type ServeClient } from "../src/executor.js";
+import { Executor, queueDepthOf, queueCapOf, isQueueFullError, type ServeClient } from "../src/executor.js";
 import { MockModel, runAutonomous } from "../src/model.js";
 import { TASKS, summarise } from "../src/eval.js";
 import { deflateSync } from "node:zlib";
@@ -110,6 +110,50 @@ test("executor walk outcome, strict navigate forbidden, nav category A*", async 
   const n = await nav.navigateTo(2, 0);
   assert.equal(n.stopReason, "arrived");
   assert.throws(() => new Executor(new MockServe(), "ram"), /never reads RAM/);
+});
+/** Live muse-vm regression: strict serve queue full (depth 2/2) made
+ * macro 400 and killed runAutonomous at decision 1. Real /queue shape
+ * is {cap, depth, last}; executor must wait for a slot, retry on
+ * queue-full race, wait for its own result id, and never crash. */
+class QueueFullServe implements ServeClient {
+  frame = blankFrame(200);
+  queuePolls = 0; macroAttempts = 0; submitted = false;
+  async screenshot() { return this.frame; }
+  async macro(steps: unknown[], opts?: { async?: boolean }) {
+    this.macroAttempts++;
+    if (this.macroAttempts <= 2) throw new Error('macro 400: {"error":"queue full: depth 2/2 (strict cap is current+next; wait for a result before queueing more)"}');
+    this.submitted = true;
+    const step = steps[0] as Record<string, unknown>;
+    if (opts?.async) return { queued: true, id: 7, queueDepth: 1, queueCap: 2 };
+    return { tilesMoved: step.tiles ?? 0, blocked: false };
+  }
+  async queue() {
+    this.queuePolls++;
+    if (!this.submitted && this.queuePolls <= 2) return { cap: 2, depth: 2, strict: true, running: [{}], pending: [{}], last: [] };
+    if (this.submitted) return { cap: 2, depth: 0, strict: true, running: [], pending: [], last: [{ id: 7, status: "done", result: { tilesMoved: 3, blocked: false } }] };
+    return { cap: 2, depth: 0, strict: true, running: [], pending: [], last: [] };
+  }
+  async state() { return { title: "POKEMON RED", model: "DMG", strict: true, queueDepth: 2, queueCap: 2 }; }
+  async thought() { return { ok: true }; }
+}
+test("queue-full: waits for slot, retries, walk completes; autonomous survives", async () => {
+  assert.equal(queueDepthOf({ depth: 2, cap: 2 }), 2);
+  assert.equal(queueCapOf({ depth: 2, cap: 2 }), 2);
+  assert.equal(queueDepthOf({ queueDepth: 1 }), 1);
+  assert.ok(isQueueFullError(new Error("macro 400: queue full: depth 2/2")));
+  const serve = new QueueFullServe();
+  const ex = new Executor(serve, "strict-vision", { queuePollMs: 1, queueWaitMs: 5000 });
+  const o = await ex.walk("up", 3);
+  assert.equal(o.moved, 3);
+  assert.equal(o.stopReason, "arrived");
+  assert.equal(serve.macroAttempts, 3); // two queue-full rejections, then success
+  assert.ok(serve.queuePolls >= 3); // waited while depth == cap
+  // Autonomous loop: queue-full on first dispatches is logged/retried, not fatal.
+  const serve2 = new QueueFullServe();
+  const ex2 = new Executor(serve2, "strict-vision", { queuePollMs: 1, queueWaitMs: 5000 });
+  const r = await runAutonomous(ex2, new MockModel(), { maxDecisions: 3, objective: "north" });
+  assert.equal(r.decisions, 3);
+  assert.equal(r.stopReason, "max-decisions");
 });
 test("autonomous mock run + eval summary", async () => {
   const ex = new Executor(new MockServe());
