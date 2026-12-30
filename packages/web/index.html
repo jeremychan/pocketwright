@@ -26,6 +26,10 @@
   button.down { background:#3d5a3d; }
   .pad button { min-width:48px; touch-action:none; user-select:none; }
   canvas:focus { outline:2px solid #8fd18b; outline-offset:2px; }
+  #remap { border:1px solid #2a343d; border-radius:8px; padding:12px 16px; }
+  #remap p { margin:0 0 10px; color:#9fb0bc; }
+  #remap-rows { display:grid; grid-template-columns:auto auto; gap:6px 14px; align-items:center; margin-bottom:10px; }
+  #remap-rows button.listening { background:#3d5a3d; }
   #status { color:#9fb0bc; min-height:1.5em; }
   kbd { background:#232e38; border-radius:4px; padding:1px 6px; font-size:13px; }
   footer { color:#71828f; font-size:13px; text-align:center; max-width:560px; }
@@ -50,6 +54,7 @@ Pure TypeScript. Your ROM never leaves this tab.</p>
   <button id="load-state" disabled>Load state</button>
   <button id="shot" disabled>Screenshot</button>
   <button id="full">Fullscreen</button>
+  <button id="remap-toggle">Remap keys</button>
   <select id="model" title="Model (applies on next ROM load)">
     <option value="">Auto model</option><option>DMG</option><option>CGB</option><option>SGB</option>
   </select>
@@ -60,9 +65,14 @@ Pure TypeScript. Your ROM never leaves this tab.</p>
   <button data-btn="b">B</button><button data-btn="a">A</button>
   <button data-btn="select">Select</button><button data-btn="start">Start</button>
 </div>
+<div id="remap" hidden>
+  <p>Click a binding, then press a key. Esc cancels. Saved in this browser.</p>
+  <div id="remap-rows"></div>
+  <button id="remap-reset">Reset defaults</button>
+</div>
 <div id="status">No ROM loaded.</div>
 <footer>
-  Keys: <kbd>↑↓←→</kbd> D-pad · <kbd>Z</kbd> B · <kbd>X</kbd> A · <kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select.
+  Default keys: <kbd>↑↓←→</kbd> D-pad · <kbd>Z</kbd> B · <kbd>X</kbd> A · <kbd>Enter</kbd> Start · <kbd>Shift</kbd> Select. Remappable above.
   Gamepad supported. Battery saves and save states persist in localStorage.
   <a href="https://github.com/jeremychan/pocketwright">Source</a>
 </footer>
@@ -84,18 +94,70 @@ const fileInput = document.getElementById("file");
 let gb = null, romBytes = null, romName = "", paused = false, raf = 0, last = 0, acc = 0;
 let audioCtx = null, audioNext = 0;
 
-const KEYMAP = { ArrowUp:"up", ArrowDown:"down", ArrowLeft:"left", ArrowRight:"right",
-                 KeyZ:"b", KeyX:"a", Enter:"start", ShiftLeft:"select", ShiftRight:"select" };
+const BUTTONS = ["up","down","left","right","a","b","start","select"];
+const DEFAULT_KEYS = { up:["ArrowUp"], down:["ArrowDown"], left:["ArrowLeft"], right:["ArrowRight"],
+                       a:["KeyX"], b:["KeyZ"], start:["Enter"], select:["ShiftLeft","ShiftRight"] };
+let keyBindings = structuredClone(DEFAULT_KEYS);
+try {
+  const saved = JSON.parse(localStorage.getItem("pocketwright:keymap") || "null");
+  if (saved) for (const b of BUTTONS) if (Array.isArray(saved[b])) keyBindings[b] = saved[b];
+} catch {}
+let codeToButton = {};
+function rebuildKeymap() {
+  codeToButton = {};
+  for (const b of BUTTONS) for (const code of keyBindings[b]) codeToButton[code] = b;
+  renderRemapRows();
+}
+function saveKeymap() { localStorage.setItem("pocketwright:keymap", JSON.stringify(keyBindings)); }
+let listeningFor = null;
+function prettyCode(code) {
+  return code.replace(/^Key/, "").replace(/^Digit/, "").replace("Arrow", "")
+             .replace("ShiftLeft", "Shift").replace("ShiftRight", "RShift");
+}
+function renderRemapRows() {
+  const rows = document.getElementById("remap-rows");
+  if (!rows) return;
+  rows.innerHTML = "";
+  for (const b of BUTTONS) {
+    const label = document.createElement("span");
+    label.textContent = b[0].toUpperCase() + b.slice(1);
+    const btn = document.createElement("button");
+    btn.textContent = listeningFor === b ? "press a key..." : keyBindings[b].map(prettyCode).join(" / ") || "(unbound)";
+    btn.classList.toggle("listening", listeningFor === b);
+    btn.onclick = () => { listeningFor = listeningFor === b ? null : b; renderRemapRows(); };
+    rows.append(label, btn);
+  }
+}
+document.getElementById("remap-toggle").onclick = () => {
+  const panel = document.getElementById("remap");
+  panel.hidden = !panel.hidden;
+  if (!panel.hidden) renderRemapRows();
+};
+document.getElementById("remap-reset").onclick = () => {
+  keyBindings = structuredClone(DEFAULT_KEYS); listeningFor = null;
+  saveKeymap(); rebuildKeymap();
+};
 addEventListener("keydown", (e) => {
-  const b = KEYMAP[e.code]; if (!b) return;
+  if (listeningFor) {
+    e.preventDefault();
+    if (e.code !== "Escape") {
+      for (const b of BUTTONS) keyBindings[b] = keyBindings[b].filter((c) => c !== e.code);
+      keyBindings[listeningFor] = [e.code];
+      saveKeymap();
+    }
+    listeningFor = null; rebuildKeymap(); canvas.focus();
+    return;
+  }
+  const b = codeToButton[e.code]; if (!b) return;
   e.preventDefault();
   if (gb && !e.repeat) { gb.press(b); flash(b); }
 }, true);
 addEventListener("keyup", (e) => {
-  const b = KEYMAP[e.code]; if (!b) return;
+  const b = codeToButton[e.code]; if (!b) return;
   e.preventDefault();
   if (gb) gb.release(b);
 }, true);
+rebuildKeymap();
 function flash(b) {
   const el = document.querySelector(`[data-btn="${b}"]`);
   if (el) { el.classList.add("down"); setTimeout(() => el.classList.remove("down"), 150); }
