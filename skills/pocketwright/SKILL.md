@@ -45,7 +45,9 @@ curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
 curl -X POST localhost:8317/step  -d '{"frames":60}'
 curl localhost:8317/state        # frame, hash, title, model, pc/sp, held buttons
 curl -o frame.png localhost:8317/screen.png
-curl -N localhost:8317/events    # SSE live frames + command feed
+curl -N localhost:8317/events    # SSE command feed, human/agent tagged
+# WS ws://localhost:8317/stream?room=<code>  binary palette-RLE frame stream
+#    send {"type":"input","button":"a","action":"press"} to co-pilot
 pocketwright replay game.gb session.jsonl   # deterministic re-execution, hash-verified
 ```
 

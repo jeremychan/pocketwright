@@ -15,13 +15,26 @@
  *   POST /load    {path}             load a ROM from a server-local path (resets session)
  *   GET  /screen.png                 current frame
  *   GET  /state                      frame, hash, title, model, pc/sp, held buttons
- *   GET  /events                     SSE: {type:"frame"|"command"|"state", ...}
- *   GET  /                           spectator page
+ *   GET  /events                     SSE: command feed + state (human/agent tagged)
+ *   WS   /stream?room=<id>           binary RLE frame stream; peers may
+ *                                    send {type:"input",button,action}
+ *                                    co-pilot inputs if enabled
+ *   GET  /?room=<id>                 spectator page (shareable drop-in link)
+ *
+ * Transport note: WebRTC was evaluated first (werift, pure TS). A real
+ * video track needs a VP8/H264 encoder, which has no maintained pure/
+ * wasm option for Node; datachannel frames would work but UDP is
+ * unavailable in some sandboxes/CI, making it unverifiable there and
+ * flaky behind NAT without TURN. The peer layer below is therefore
+ * transport-agnostic (peers, rooms, input messages) over WebSocket
+ * binary frames today; a WebRTC datachannel can slot in as another
+ * peer transport without changing session/co-pilot/link semantics.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, appendFileSync, writeFileSync, existsSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { createHash } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
+import type { Socket } from "node:net";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
 
 const BUTTONS = ["up", "down", "left", "right", "a", "b", "start", "select"];
@@ -64,6 +77,13 @@ export function pickModel(rom: Uint8Array, override?: string): GameBoyModel {
   return "DMG";
 }
 
+export interface StreamPeer {
+  id: string;
+  send(data: Buffer): void;
+  buffered(): number;
+  close(): void;
+}
+
 export interface AgentSession {
   gb: GameBoy;
   romPath: string;
@@ -71,13 +91,20 @@ export interface AgentSession {
   held: Set<string>;
   recordPath?: string;
   listeners: Set<ServerResponse>;
+  peers: Set<StreamPeer>;
+  room: string;
+  copilot: boolean;
+  lastStreamHash: string;
 }
 
 export async function newSession(romPath: string, model?: string, recordPath?: string): Promise<AgentSession> {
   const rom = new Uint8Array(readFileSync(romPath));
   const gb = new GameBoy({ model: pickModel(rom, model) });
   await gb.loadRom(rom, romPath);
-  const s: AgentSession = { gb, romPath, frame: 0, held: new Set(), recordPath, listeners: new Set() };
+  const s: AgentSession = {
+    gb, romPath, frame: 0, held: new Set(), recordPath, listeners: new Set(),
+    peers: new Set(), room: randomBytes(3).toString("hex"), copilot: true, lastStreamHash: "",
+  };
   if (recordPath) {
     writeFileSync(recordPath, JSON.stringify({
       type: "session", rom: romPath, model: gb.model,
@@ -101,7 +128,75 @@ function stateOf(s: AgentSession) {
     frame: s.frame, hash: frameHash(s.gb), model: s.gb.model,
     title: s.gb.cartridgeInfo().title, rom: s.romPath,
     pc: s.gb.cpu.pc, sp: s.gb.cpu.sp, held: [...s.held],
+    room: s.room, peers: s.peers.size, copilot: s.copilot,
   };
+}
+
+// --- Binary frame stream ---
+// Header 14 bytes: "PWFR" | frame u32le | width u16le | height u16le |
+// encoding u8 (0=raw RGBA, 2=palette+RLE indices, 3=palette+raw indices) |
+// RGBA pixel. GB frames are mostly flat colour, so this is typically
+// 1-5 KB vs 92 KB raw RGBA at 160x144, and decodes trivially to canvas.
+export function encodeStreamFrame(s: AgentSession): Buffer {
+  const sgb = s.gb.model === "SGB";
+  const w = sgb ? 256 : 160, h = sgb ? 224 : 144;
+  const fb = sgb ? s.gb.framebufferSGB() : s.gb.framebuffer();
+  const px = w * h;
+  const head = Buffer.alloc(14);
+  head.write("PWFR", 0, "ascii");
+  head.writeUInt32LE(s.frame >>> 0, 4);
+  head.writeUInt16LE(w, 8); head.writeUInt16LE(h, 10);
+  // Palette-index the frame: GB frames use few colours, so indices
+  // (1 byte/px) + RLE over indices beats RGBA RLE almost always.
+  const palette = new Map<number, number>();
+  const indices = new Uint8Array(px);
+  for (let i = 0; i < px; i++) {
+    const o = i * 4;
+    const key = ((fb[o] << 24) | (fb[o + 1] << 16) | (fb[o + 2] << 8) | fb[o + 3]) >>> 0;
+    let idx = palette.get(key);
+    if (idx === undefined) { idx = palette.size; palette.set(key, idx); }
+    indices[i] = idx;
+  }
+  if (palette.size <= 256) {
+    const pal = Buffer.alloc(2 + palette.size * 4);
+    pal.writeUInt16LE(palette.size, 0);
+    let n = 0;
+    for (const key of palette.keys()) {
+      pal[2 + n * 4] = key >>> 24; pal[3 + n * 4] = key >>> 16;
+      pal[4 + n * 4] = key >>> 8; pal[5 + n * 4] = key;
+      n++;
+    }
+    const runs: number[] = [];
+    let i = 0;
+    while (i < px) {
+      let run = 1;
+      while (i + run < px && run < 0xffff && indices[i + run] === indices[i]) run++;
+      runs.push(run & 0xff, run >> 8, indices[i]);
+      i += run;
+    }
+    const rle = Buffer.from(runs);
+    // encoding 2: palette + RLE indices; 3: palette + raw indices
+    if (rle.length < indices.length) {
+      head[12] = 2;
+      return Buffer.concat([head, pal, rle]);
+    }
+    head[12] = 3;
+    return Buffer.concat([head, pal, Buffer.from(indices)]);
+  }
+  head[12] = 0; // >256 colours (rare): raw RGBA
+  return Buffer.concat([head, Buffer.from(fb)]);
+}
+
+function streamFrame(s: AgentSession, force = false) {
+  if (!s.peers.size) return;
+  const hash = frameHash(s.gb);
+  if (!force && hash === s.lastStreamHash) return;
+  s.lastStreamHash = hash;
+  const data = encodeStreamFrame(s);
+  for (const peer of s.peers) {
+    if (peer.buffered() > 512 * 1024) continue; // slow peer: drop, never block
+    try { peer.send(data); } catch { s.peers.delete(peer); }
+  }
 }
 
 function broadcast(s: AgentSession, event: unknown) {
@@ -109,17 +204,10 @@ function broadcast(s: AgentSession, event: unknown) {
   for (const res of s.listeners) res.write(line);
 }
 
-function broadcastFrame(s: AgentSession) {
-  if (!s.listeners.size) return;
-  broadcast(s, {
-    type: "frame", frame: s.frame, hash: frameHash(s.gb),
-    width: s.gb.model === "SGB" ? 256 : 160, height: s.gb.model === "SGB" ? 224 : 144,
-    png: screenPng(s).toString("base64"),
-  });
-}
+function broadcastFrame(s: AgentSession) { streamFrame(s, true); }
 
 /** Apply one agent command, log it, broadcast it. Returns result state. */
-export function applyCommand(s: AgentSession, cmd: Record<string, unknown>) {
+export function applyCommand(s: AgentSession, cmd: Record<string, unknown>, source: "agent" | "human" = "agent") {
   const at = s.frame;
   const action = String(cmd.action ?? "");
   if (action === "press" || action === "release") {
@@ -138,7 +226,7 @@ export function applyCommand(s: AgentSession, cmd: Record<string, unknown>) {
   } else {
     throw new Error(`unknown action ${action} (press/release/step)`);
   }
-  const entry = { type: "command", at, ...cmd, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString() };
+  const entry = { type: "command", source, at, ...cmd, frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString() };
   if (s.recordPath) appendFileSync(s.recordPath, JSON.stringify(entry) + "\n");
   broadcast(s, entry);
   broadcastFrame(s);
@@ -153,36 +241,92 @@ const SPECTATOR = `<!doctype html>
   :root{color-scheme:dark} body{margin:0;font:15px/1.5 system-ui,sans-serif;background:#101418;color:#e8ecef}
   header{padding:16px 20px 0} h1{font-size:20px;margin:0} h1 span{color:#8fd18b}
   main{display:flex;gap:16px;padding:16px 20px;flex-wrap:wrap}
-  #screen{width:min(92vw,560px);image-rendering:pixelated;background:#0a0d10;border:1px solid #2a343d;border-radius:8px}
+  #screen{width:min(92vw,560px);aspect-ratio:160/144;image-rendering:pixelated;background:#0a0d10;border:1px solid #2a343d;border-radius:8px}
   #feed{flex:1;min-width:300px;max-height:75vh;overflow:auto;background:#0a0d10;border:1px solid #2a343d;border-radius:8px;padding:10px 14px;font-family:ui-monospace,monospace;font-size:13px}
   #feed div{padding:2px 0;border-bottom:1px solid #1b232b}
-  .cmd{color:#8fd18b}.meta{color:#9fb0bc}
+  .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}
   button{background:#1b232b;color:#e8ecef;border:1px solid #33404c;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
+  .pad button{min-width:48px;touch-action:none;user-select:none}
 </style></head><body>
 <header><h1>Pocket<span>wright</span> — agent spectator</h1>
 <p class="meta" id="meta">connecting…</p></header>
 <main>
-  <div><img id="screen" alt="live emulator screen"><br><br>
-  <button id="shot">Grab screenshot</button></div>
+  <div><canvas id="screen" width="160" height="144"></canvas><br><br>
+  <div class="pad" id="pad">
+    <button data-btn="left">◀</button><button data-btn="up">▲</button>
+    <button data-btn="down">▼</button><button data-btn="right">▶</button>
+    <button data-btn="b">B</button><button data-btn="a">A</button>
+    <button data-btn="select">Select</button><button data-btn="start">Start</button>
+  </div><br>
+  <button id="shot">Grab screenshot</button>
+  <button id="share">Copy drop-in link</button></div>
   <div id="feed" aria-live="polite"></div>
 </main>
 <script>
-const feed=document.getElementById("feed"), img=document.getElementById("screen"), meta=document.getElementById("meta");
+const feed=document.getElementById("feed"), canvas=document.getElementById("screen"),
+      ctx=canvas.getContext("2d"), meta=document.getElementById("meta");
+const room=new URLSearchParams(location.search).get("room")||"";
+let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
+const ws=new WebSocket("ws://"+location.host+"/stream"+(room?"?room="+encodeURIComponent(room):""));
+ws.binaryType="arraybuffer";
+ws.onmessage=(e)=>{
+  const buf=new Uint8Array(e.data);
+  if(String.fromCharCode(...buf.subarray(0,4))!=="PWFR")return;
+  const dv=new DataView(e.data);
+  curFrame=dv.getUint32(4,true);
+  const w=dv.getUint16(8,true), h=dv.getUint16(10,true);
+  if(canvas.width!==w){canvas.width=w;canvas.height=h;canvas.style.aspectRatio=w+"/"+h;}
+  const img=ctx.createImageData(w,h), out=img.data;
+  if(buf[12]===0){out.set(buf.subarray(14,14+w*h*4));}
+  else{
+    const palCount=buf[14]|(buf[15]<<8), palOff=16, dataOff=palOff+palCount*4;
+    let px=0;
+    const put=(idx)=>{const o=px*4,q=palOff+idx*4;
+      out[o]=buf[q];out[o+1]=buf[q+1];out[o+2]=buf[q+2];out[o+3]=buf[q+3];px++;};
+    if(buf[12]===3){for(let i=0;i<w*h;i++)put(buf[dataOff+i]);}
+    else{let p=dataOff;while(p<buf.length){
+      const run=buf[p]|(buf[p+1]<<8), idx=buf[p+2]; p+=3;
+      for(let i=0;i<run;i++)put(idx);
+    }}
+  }
+  ctx.putImageData(img,0,0);
+  frames++;
+  const now=performance.now();
+  if(now-lastFpsT>=1000){fps=frames;frames=0;lastFpsT=now;}
+  meta.textContent=title+" · frame "+curFrame+" · stream "+fps+" fps · room "+room;
+};
+ws.onclose=()=>{meta.textContent="stream closed";};
 const es=new EventSource("/events");
 es.onmessage=(e)=>{
   const ev=JSON.parse(e.data);
-  if(ev.type==="frame"){ img.src="data:image/png;base64,"+ev.png;
-    meta.textContent="frame "+ev.frame+" · hash "+ev.hash; }
   if(ev.type==="command"){
     const d=document.createElement("div");
     const what=ev.action+(ev.button?" "+ev.button:"")+(ev.frames?" ×"+ev.frames+"f":"");
-    d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="cmd">'+what+'</span> <span class="meta">'+ev.hash+'</span>';
+    const who=ev.source==="human"?"human":"agent";
+    d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="'+(who==="human"?"human":"cmd")+'">'+who+': '+what+'</span> <span class="meta">'+ev.hash+'</span>';
     feed.prepend(d);
   }
-  if(ev.type==="state") meta.textContent=ev.title+" · "+ev.model+" · frame "+ev.frame+" · hash "+ev.hash;
+  if(ev.type==="state"){title=ev.title+" · "+ev.model;
+    if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
 };
+function sendInput(button,action){
+  if(ws.readyState===1)ws.send(JSON.stringify({type:"input",button,action}));
+}
+for(const el of document.querySelectorAll("[data-btn]")){
+  const b=el.dataset.btn;
+  el.addEventListener("pointerdown",(e)=>{e.preventDefault();sendInput(b,"press");});
+  for(const t of ["pointerup","pointerleave","pointercancel"])
+    el.addEventListener(t,()=>sendInput(b,"release"));
+}
+const KEYMAP={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",KeyZ:"b",KeyX:"a",Enter:"start",ShiftLeft:"select",ShiftRight:"select"};
+addEventListener("keydown",(e)=>{const b=KEYMAP[e.code];if(b&&!e.repeat){e.preventDefault();sendInput(b,"press");}});
+addEventListener("keyup",(e)=>{const b=KEYMAP[e.code];if(b){e.preventDefault();sendInput(b,"release");}});
 document.getElementById("shot").onclick=()=>{
-  const a=document.createElement("a"); a.href="/screen.png"; a.download="pocketwright-frame.png"; a.click();
+  const a=document.createElement("a");a.href="/screen.png";a.download="pocketwright-frame.png";a.click();
+};
+document.getElementById("share").onclick=async()=>{
+  await navigator.clipboard.writeText(location.href);
+  meta.textContent="drop-in link copied: "+location.href;
 };
 </script></body></html>`;
 
@@ -203,11 +347,51 @@ function json(res: ServerResponse, code: number, obj: unknown) {
   res.end(JSON.stringify(obj));
 }
 
-export function serveAgent(session: AgentSession, port: number, realtime = false) {
+
+// --- WebSocket (RFC6455, server side, stdlib only) ---
+function wsAcceptKey(key: string): string {
+  return createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
+}
+function wsFrame(opcode: number, payload: Buffer): Buffer {
+  const len = payload.length;
+  let head: Buffer;
+  if (len < 126) { head = Buffer.alloc(2); head[1] = len; }
+  else if (len < 65536) { head = Buffer.alloc(4); head[1] = 126; head.writeUInt16BE(len, 2); }
+  else { head = Buffer.alloc(10); head[1] = 127; head.writeBigUInt64BE(BigInt(len), 2); }
+  head[0] = 0x80 | opcode;
+  return Buffer.concat([head, payload]);
+}
+/** Parse masked client frames; returns leftover buffer. */
+function wsParse(buf: Buffer, onText: (t: string) => void, onClose: () => void, send: (b: Buffer) => void): Buffer {
+  for (;;) {
+    if (buf.length < 2) return buf;
+    const opcode = buf[0] & 0x0f;
+    const masked = (buf[1] & 0x80) !== 0;
+    let len = buf[1] & 0x7f, off = 2;
+    if (len === 126) { if (buf.length < off + 2) return buf; len = buf.readUInt16BE(off); off += 2; }
+    else if (len === 127) { if (buf.length < off + 8) return buf; len = Number(buf.readBigUInt64BE(off)); off += 8; }
+    const maskOff = off;
+    if (masked) off += 4;
+    if (buf.length < off + len) return buf;
+    const payload = Buffer.from(buf.subarray(off, off + len));
+    if (masked) for (let i = 0; i < len; i++) payload[i] ^= buf[maskOff + (i & 3)];
+    buf = buf.subarray(off + len);
+    if (opcode === 0x8) { onClose(); return Buffer.alloc(0); }
+    if (opcode === 0x9) { send(wsFrame(0xa, payload)); continue; }
+    if (opcode === 0x1) onText(payload.toString("utf8"));
+  }
+}
+
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string }
+export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
+  const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
+  const realtime = !!o.realtime;
+  if (o.copilot !== undefined) session.copilot = o.copilot;
+  if (o.room) session.room = o.room;
   let s = session;
   let timer: ReturnType<typeof setInterval> | undefined;
   if (realtime) {
-    timer = setInterval(() => { s.gb.runFrame(); s.frame++; broadcastFrame(s); }, 1000 / 59.7275);
+    timer = setInterval(() => { s.gb.runFrame(); s.frame++; streamFrame(s); }, 1000 / 59.7275);
   }
   const server = createServer(async (req, res) => {
     try {
@@ -235,22 +419,59 @@ export function serveAgent(session: AgentSession, port: number, realtime = false
         const body = await readBody(req);
         const path = String(body.path ?? "");
         if (!path || !existsSync(path)) return json(res, 400, { error: `no such ROM: ${path}` });
-        const listeners = s.listeners;
+        const { listeners, peers, room, copilot } = s;
         s = await newSession(path, body.model ? String(body.model) : undefined, s.recordPath);
-        s.listeners = listeners;
+        s.listeners = listeners; s.peers = peers; s.room = room; s.copilot = copilot;
         broadcast(s, { type: "state", ...stateOf(s) });
         broadcastFrame(s);
         return json(res, 200, stateOf(s));
       }
-      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /state", "GET /events", "POST /press", "POST /release", "POST /step", "POST /load"] });
+      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /state", "GET /events", "WS /stream?room=", "POST /press", "POST /release", "POST /step", "POST /load"] });
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
   });
+  server.on("upgrade", (req, socket: Socket) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const key = req.headers["sec-websocket-key"];
+    if (url.pathname !== "/stream" || typeof key !== "string") { socket.destroy(); return; }
+    const room = url.searchParams.get("room");
+    if (room && room !== s.room) {
+      socket.write("HTTP/1.1 404 Not Found\r\n\r\n"); socket.destroy(); return;
+    }
+    socket.write(
+      "HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+      `Sec-WebSocket-Accept: ${wsAcceptKey(key)}\r\n\r\n`);
+    const peer: StreamPeer = {
+      id: randomBytes(3).toString("hex"),
+      send: (data) => { socket.write(wsFrame(0x2, data)); },
+      buffered: () => socket.writableLength,
+      close: () => socket.destroy(),
+    };
+    s.peers.add(peer);
+    streamFrame(s, true);
+    let buf: Buffer = Buffer.alloc(0);
+    socket.on("data", (chunk: Buffer) => {
+      buf = wsParse(Buffer.concat([buf, chunk]), (text) => {
+        try {
+          const msg = JSON.parse(text);
+          if (msg.type === "input" && s.copilot &&
+              (msg.action === "press" || msg.action === "release")) {
+            applyCommand(s, { action: msg.action, button: String(msg.button ?? "") }, "human");
+          }
+        } catch { /* ignore malformed peer messages */ }
+      }, () => { s.peers.delete(peer); socket.destroy(); },
+      (b) => socket.write(b));
+    });
+    socket.on("close", () => s.peers.delete(peer));
+    socket.on("error", () => s.peers.delete(peer));
+  });
   server.listen(port, () => {
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
-    console.log(`  agent API: POST /press /release /step /load · GET /screen.png /state /events`);
+    console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /load · GET /screen.png /state /events · WS /stream?room=${s.room}`);
+    console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
   });
@@ -266,8 +487,15 @@ export async function replayLog(romPath: string, logPath: string) {
   let commands = 0, mismatches = 0;
   for (const entry of lines) {
     if (entry.type !== "command") continue;
-    const { type, at, frame, hash, ts, ...cmd } = entry;
-    if (at !== s.frame) { mismatches++; console.error(`frame drift: log at=${at} replay frame=${s.frame}`); }
+    const { type, at, frame, hash, ts, source, ...cmd } = entry;
+    // Realtime sessions log commands at wall-clock frame offsets;
+    // step the gap so replay lands on the same frame as the original.
+    if (typeof at === "number" && at > s.frame) {
+      for (let i = s.frame; i < at; i++) s.gb.runFrame();
+      s.frame = at;
+    } else if (at !== s.frame) {
+      mismatches++; console.error(`frame drift: log at=${at} replay frame=${s.frame}`);
+    }
     applyCommand(s, cmd);
     commands++;
     if (frameHash(s.gb) !== hash) { mismatches++; console.error(`hash mismatch after command ${commands}: log ${hash} replay ${frameHash(s.gb)}`); }

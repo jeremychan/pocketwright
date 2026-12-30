@@ -27,6 +27,7 @@ function parseArgs(argv: string[]) {
     if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq >= 0) flags.set(a.slice(2, eq), a.slice(eq + 1));
+      else if (["realtime", "no-copilot"].includes(a.slice(2))) flags.set(a.slice(2), "true");
       else flags.set(a.slice(2), argv[++i] ?? "true");
     }
   }
@@ -112,6 +113,7 @@ Usage:
   pocketwright bench <rom> [--frames N]        frames/sec
   pocketwright serve <rom> [--port 8317]       agent server + spectator page
                              [--record session.jsonl] [--realtime]
+                            [--room code] [--no-copilot]
   pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
                                                verify frame hashes
 
@@ -125,6 +127,8 @@ Options:
   --port N               serve port (default 8317)
   --record file.jsonl    serve: log every agent command for replay
   --realtime             serve: advance at 59.7fps instead of on command
+  --room code            serve: drop-in room code for spectator link
+  --no-copilot           serve: spectators cannot send joypad inputs
 `;
 
 async function main() {
@@ -138,7 +142,11 @@ async function main() {
   if (cmd === "serve") {
     if (!existsSync(romPath)) fail(`no such ROM: ${romPath}`);
     const session = await newSession(romPath, flags.get("model"), flags.get("record"));
-    serveAgent(session, Number(flags.get("port") ?? 8317), flags.has("realtime"));
+    serveAgent(session, Number(flags.get("port") ?? 8317), {
+      realtime: flags.has("realtime"),
+      copilot: !flags.has("no-copilot"),
+      room: flags.get("room"),
+    });
     return;
   }
   if (cmd === "replay") {
