@@ -14,7 +14,7 @@
  *   POST /step    {frames}           advance N frames (default 1)
  *   POST /load    {path}             load a ROM from a server-local path (resets session)
  *   POST /macro   {steps, screenshot?}  game-agnostic macro primitives
- *                                    (press/step/repeat-until/hold-until)
+ *                                    (press/step/repeat-until/hold-until/walk)
  *   POST /run/reset-stats            zero run clock + decision counters
  *   GET  /screen.png?scale=&region=  current frame, scaled/cropped
  *   GET  /screen.json?changedSince=  cheap {hash, frame, changed} poll
@@ -43,6 +43,7 @@ import { deflateSync } from "node:zlib";
 import { createHash, randomBytes } from "node:crypto";
 import type { Socket } from "node:net";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
+import { toGray, estimateShift } from "./scroll.js";
 
 const BUTTONS = ["up", "down", "left", "right", "a", "b", "start", "select"];
 
@@ -119,6 +120,7 @@ export interface AgentSession {
   chatMessages: number;   // human chat messages (assistance, not interventions)
   autosavePath?: string;
   commandRunning: boolean; // async command in flight: realtime pauses
+  pace: number;            // macro speed cap, x realtime; Infinity = max
   lastAutosaveFrame: number;
 }
 
@@ -131,7 +133,7 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
     peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false,
     chatEnabled: false, chatInbox: [], nextChatId: 1, chatRate: new Map(), lastStreamHash: "",
     statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0, chatMessages: 0,
-    lastAutosaveFrame: -1, commandRunning: false,
+    lastAutosaveFrame: -1, commandRunning: false, pace: Infinity,
   };
   if (recordPath) {
     // Append to an existing log (resume continues the same session
@@ -208,6 +210,7 @@ function stateOf(s: AgentSession) {
     pc: s.gb.cpu.pc, sp: s.gb.cpu.sp, held: [...s.held],
     room: s.room, peers: s.peers.size, copilot: s.copilot,
     chatEnabled: s.chatEnabled, chatLastId: s.nextChatId - 1,
+    pace: Number.isFinite(s.pace) ? s.pace : "max",
     run: runStats(s),
   };
 }
@@ -306,6 +309,15 @@ type MacroCondition =
   | { framesElapsed: number };
 
 const MACRO_MAX_FRAMES = 360000;
+const DIRECTIONS = ["up", "down", "left", "right"];
+/** Directional hold/walk: screen hash unchanged this many frames
+ *  (checked on rendered frames, every RENDER_EVERY) = blocked.
+ *  36 frames is ~0.6s: longer than a tile step or a turn-in-place,
+ *  short enough to stop burning hundreds of frames into a wall. */
+const STALL_FRAMES = 36;
+/** Walk: no background scroll for this many frames = blocked even
+ *  if the screen animates (water, NPCs). Covers turn-in-place. */
+const NO_SCROLL_FRAMES = 72;
 
 function checkButton(b: unknown): string {
   const button = String(b ?? "").toLowerCase();
@@ -372,6 +384,12 @@ function makeChecker(s: AgentSession, cond: MacroCondition) {
 export interface MacroStepResult {
   type: string; frames: number; iterations?: number;
   conditionMet?: boolean; timedOut?: boolean;
+  /** hold/walk ended early: screen stopped changing (collision). */
+  blocked?: boolean;
+  /** walk: whole tiles of background scroll achieved. */
+  tilesMoved?: number;
+  /** walk: total background scroll, px (16px = 1 tile). */
+  scrollPx?: number;
 }
 
 /** Validate the whole macro before executing any of it. */
@@ -381,11 +399,22 @@ function validateMacro(steps: unknown): Record<string, unknown>[] {
   for (const step of steps) {
     if (!step || typeof step !== "object") throw new Error("macro step must be an object");
     const st = step as Record<string, unknown>;
-    const kinds = ["press", "step", "repeat", "hold"].filter((k) => k in st);
-    if (kinds.length !== 1) throw new Error(`macro step needs exactly one of press/step/repeat/hold, got ${Object.keys(st).join(",")}`);
+    const kinds = ["press", "step", "repeat", "hold", "walk"].filter((k) => k in st);
+    if (kinds.length !== 1) throw new Error(`macro step needs exactly one of press/step/repeat/hold/walk, got ${Object.keys(st).join(",")}`);
     if ("press" in st) { checkButton(st.press); checkFrames(st.frames, 12); }
     if ("step" in st) checkFrames(st.step, 1, MACRO_MAX_FRAMES);
-    if ("hold" in st) { checkButton(st.hold); validateCondition(st.until); checkFrames(st.maxFrames, 3600, MACRO_MAX_FRAMES); }
+    if ("hold" in st) {
+      checkButton(st.hold); validateCondition(st.until);
+      checkFrames(st.maxFrames, 3600, MACRO_MAX_FRAMES);
+      checkFrames(st.stallFrames, 0, 3600);
+    }
+    if ("walk" in st) {
+      const dir = checkButton(st.walk);
+      if (!DIRECTIONS.includes(dir)) throw new Error(`walk needs a direction (up/down/left/right), got ${dir}`);
+      const tiles = st.tiles === undefined ? 1 : Number(st.tiles);
+      if (!Number.isInteger(tiles) || tiles < 1 || tiles > 128) throw new Error("walk tiles must be 1-128");
+      checkFrames(st.maxFrames, 0, MACRO_MAX_FRAMES);
+    }
     if ("repeat" in st) {
       const r = st.repeat as Record<string, unknown>;
       if (!r || typeof r !== "object") throw new Error("repeat needs {press, frames, gapFrames}");
@@ -448,17 +477,84 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       const cond = validateCondition(st.until);
       const checker = makeChecker(s, cond);
       const everyFrame = "hashEquals" in cond;
+      // Stall detection: a directional hold into a wall leaves the
+      // screen hash unchanged; end early and report blocked instead
+      // of burning maxFrames. Default on for directions only, so
+      // dialogue/animation holds keep their exact semantics;
+      // stallFrames overrides (0 disables).
+      const stallFrames = st.stallFrames !== undefined
+        ? checkFrames(st.stallFrames, 0, 3600)
+        : DIRECTIONS.includes(button) ? STALL_FRAMES : 0;
+      let stallHash = fastHash(s), lastChange = 0, blocked = false;
       let met = checker.check(0);
       s.gb.press(button); s.held.add(button);
-      while (!met && s.frame - stepStart < maxFrames && budget()) {
+      while (!met && !blocked && s.frame - stepStart < maxFrames && budget()) {
         const next = s.frame - stepStart + 1;
         const checkNow = everyFrame || next % RENDER_EVERY === 0 || next === maxFrames;
         yield* advance(checkNow);
-        if (checkNow) met = checker.check(s.frame - stepStart);
+        if (checkNow) {
+          met = checker.check(s.frame - stepStart);
+          if (!met && stallFrames > 0) {
+            const hash = fastHash(s);
+            if (hash !== stallHash) { stallHash = hash; lastChange = s.frame - stepStart; }
+            else if (s.frame - stepStart - lastChange >= stallFrames) blocked = true;
+          }
+        }
       }
       s.gb.release(button); s.held.delete(button);
-      results.push({ type: "hold", frames: s.frame - stepStart, conditionMet: met, timedOut: !met });
-      if (!met) { conditionMet = false; timedOut = true; break; }
+      results.push({ type: "hold", frames: s.frame - stepStart, conditionMet: met, timedOut: !met && !blocked, blocked });
+      if (!met) { conditionMet = false; timedOut = !blocked; break; }
+    } else if ("walk" in st) {
+      // Walk N tiles: hold the direction, count background scroll
+      // (16px = 1 tile) via generic shift estimation between
+      // rendered frames. Deterministic in the frames, so replay
+      // reproduces the same stopping point. Blocked (collision)
+      // ends early with tilesMoved < tiles.
+      const dir = checkButton(st.walk);
+      const tiles = st.tiles === undefined ? 1 : Number(st.tiles);
+      const maxFrames = st.maxFrames !== undefined
+        ? checkFrames(st.maxFrames, 0, MACRO_MAX_FRAMES)
+        : tiles * 64 + 120;
+      const axis = dir === "left" || dir === "right" ? "x" : "y";
+      // Walking right/up scrolls the background left/down.
+      const sign = (dir === "right" || dir === "down" ? -1 : 1) as 1 | -1;
+      const { fb, w, h } = displayFrame(s);
+      let prevGray = toGray(fb, w, h);
+      let scrollPx = 0, blocked = false;
+      let stallHash = fastHash(s), lastHashChange = 0, lastScroll = 0;
+      const targetPx = tiles * 16 - 3; // release just shy; settle completes the tile
+      s.gb.press(dir); s.held.add(dir);
+      while (scrollPx < targetPx && !blocked
+        && s.frame - stepStart < maxFrames && budget()) {
+        const next = s.frame - stepStart + 1;
+        const checkNow = next % 2 === 0; // render every 2nd: ~2px scroll per check
+        yield* advance(checkNow);
+        if (!checkNow) continue;
+        const at = s.frame - stepStart;
+        const cur = displayFrame(s);
+        const gray = toGray(cur.fb, cur.w, cur.h);
+        const est = estimateShift(prevGray, gray, w, h, axis, sign);
+        prevGray = gray;
+        if (est.shift !== 0) { scrollPx += Math.abs(est.shift); lastScroll = at; }
+        const hash = fastHash(s);
+        if (hash !== stallHash) { stallHash = hash; lastHashChange = at; }
+        if (at - lastHashChange >= STALL_FRAMES) blocked = true;
+        else if (at - lastScroll >= NO_SCROLL_FRAMES) blocked = true;
+      }
+      s.gb.release(dir); s.held.delete(dir);
+      const met = scrollPx >= targetPx;
+      if (met) {
+        // Settle: let the final tile step finish so the screenshot
+        // is tile-aligned, without holding into the next tile.
+        yield* advanceFrames(s, Math.min(12, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
+      }
+      const tilesMoved = met ? tiles : Math.min(tiles, Math.floor((scrollPx + 8) / 16));
+      results.push({
+        type: "walk", frames: s.frame - stepStart,
+        conditionMet: met, timedOut: !met && !blocked, blocked,
+        tilesMoved, scrollPx,
+      });
+      if (!met) { conditionMet = false; timedOut = !blocked; break; }
     } else { // repeat
       const r = st.repeat as Record<string, unknown>;
       const button = checkButton(r.press);
@@ -497,7 +593,10 @@ function macroResultOf(s: AgentSession, startFrame: number, iterations: number,
   conditionMet: boolean, timedOut: boolean, results: MacroStepResult[]) {
   return {
     framesAdvanced: s.frame - startFrame, iterations,
-    finalHash: frameHash(s.gb), conditionMet, timedOut, results,
+    finalHash: frameHash(s.gb), conditionMet, timedOut,
+    blocked: results.some((r) => r.blocked),
+    tilesMoved: results.reduce((n, r) => n + (r.tilesMoved ?? 0), 0),
+    results,
   };
 }
 
@@ -565,9 +664,21 @@ export async function applyCommandAsync(s: AgentSession, cmd: Record<string, unk
   try {
     let r = gen.next();
     let lastYield = Date.now();
+    // Pacing is wall-clock only: --pace 1 caps execution at realtime
+    // 59.7fps so spectators watch movement at game speed, --pace 2
+    // double, default max runs turbo. Frames/inputs (and therefore
+    // replay) are identical at any pace.
+    const paceStart = Date.now();
+    let framesDone = 0;
     while (!r.done) {
       if (r.value) streamFrame(s, true); // rendered frame: push to spectators
-      if (Date.now() - lastYield >= 8) {
+      framesDone++;
+      if (Number.isFinite(s.pace)) {
+        const targetMs = framesDone / (59.7275 * s.pace) * 1000;
+        const wait = targetMs - (Date.now() - paceStart);
+        if (wait > 1) await new Promise((resolve) => setTimeout(resolve, wait));
+        lastYield = Date.now();
+      } else if (Date.now() - lastYield >= 8) {
         await new Promise((resolve) => setImmediate(resolve));
         lastYield = Date.now();
       }
@@ -714,7 +825,7 @@ const feed=document.getElementById("feed"), chatlog=document.getElementById("cha
       ctx=canvas.getContext("2d"), meta=document.getElementById("meta"), runstats=document.getElementById("runstats");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
-let ws=null, dc=null, transport="connecting";
+let ws=null, dc=null, transport="connecting", pace="max";
 function onFrame(data){
   const buf=new Uint8Array(data);
   if(String.fromCharCode(...buf.subarray(0,4))!=="PWFR")return;
@@ -739,7 +850,7 @@ function onFrame(data){
   frames++;
   const now=performance.now();
   if(now-lastFpsT>=1000){fps=frames;frames=0;lastFpsT=now;}
-  meta.textContent=title+" · frame "+curFrame+" · "+transport+" "+fps+" fps · room "+room;
+  meta.textContent=title+" · frame "+curFrame+" · "+transport+" "+fps+" fps · pace "+(pace==="max"?"max":pace+"x")+" · room "+room;
 }
 function startWs(){
   if(ws)return;
@@ -808,7 +919,7 @@ es.onmessage=(e)=>{
     const b=document.createElement("span"); b.textContent=ev.text;
     d.append(t,n,b); chatlog.prepend(d); showRun(ev.run);
   }
-  if(ev.type==="state"){title=ev.title+" · "+ev.model; setChatEnabled(!!ev.chatEnabled);
+  if(ev.type==="state"){title=ev.title+" · "+ev.model; pace=ev.pace??"max"; setChatEnabled(!!ev.chatEnabled);
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
 };
 function sendInput(button,action){
@@ -846,7 +957,7 @@ document.getElementById("chatform").addEventListener("submit",async(e)=>{
     chatinput.value="";
   }catch(err){chathint.textContent="chat failed: "+err;}
 });
-setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);setChatEnabled(!!st.chatEnabled);}catch(e){}},1000);
+setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);pace=st.pace??"max";setChatEnabled(!!st.chatEnabled);}catch(e){}},1000);
 document.getElementById("shot").onclick=()=>{
   const a=document.createElement("a");a.href="/screen.png";a.download="pocketwright-frame.png";a.click();
 };
@@ -960,12 +1071,13 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
   return { type: "answer", sdp: pc.localDescription?.sdp ?? "" };
 }
 
-export interface ServeOptions { realtime?: boolean; copilot?: boolean; chat?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number }
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; chat?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number; pace?: number }
 export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
   const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
   const realtime = !!o.realtime;
   if (o.copilot !== undefined) session.copilot = o.copilot;
   if (o.chat !== undefined) session.chatEnabled = o.chat;
+  if (o.pace !== undefined) session.pace = o.pace;
   if (o.room) session.room = o.room;
   let s = session;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -1157,6 +1269,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
+    console.log(`  pace: ${Number.isFinite(s.pace) ? `${s.pace}x realtime (watchable)` : "max (turbo macro stepping)"}`);
   });
   server.on("close", () => {
     if (timer) clearInterval(timer);

@@ -131,9 +131,9 @@ curl -X POST localhost:8317/macro -d '{"steps":[
   {"repeat":{"press":"a","frames":6,"gapFrames":30},
    "until":{"stableFrames":30},"maxIterations":50}],"screenshot":true}'
 
-# Walk until the screen changes (wall, door, encounter, ...)
+# Walk 3 tiles north; stops early and reports blocked at a wall
 curl -X POST localhost:8317/macro -d '{"steps":[
-  {"hold":"up","until":{"hashChanges":true},"maxFrames":600}]}'
+  {"walk":"up","tiles":3}],"screenshot":true}'
 
 # Sequence: step, press, step, screenshot inline as base64 PNG
 curl -X POST localhost:8317/macro -d '{"steps":[
@@ -142,17 +142,43 @@ curl -X POST localhost:8317/macro -d '{"steps":[
 ```
 
 Primitives: `{press, frames}`, `{step}`, `{repeat:{press, frames,
-gapFrames}, until, maxIterations}`, `{hold, until, maxFrames}`.
-Conditions: `stableFrames` (hash unchanged N frames), `hashChanges`,
-`hashEquals`, `regionChanges:{x,y,w,h}`, `framesElapsed`. Turbo
-stepping skips scanline rendering on intermediate frames (PPU timing
-stays exact), renders every 6th frame for spectators and condition
-checks (`hashEquals` checks every frame), and streams those frames
-during the macro, so movement is continuous, not snapshots. Response: `framesAdvanced`, `iterations`,
-`finalHash`, `conditionMet`/`timedOut`, per-step results, optional
-base64 `screenshot`. A timed-out conditional step stops the macro.
-Macros are recorded in the JSONL log as one command and replay
-deterministically.
+gapFrames}, until, maxIterations}`, `{hold, until, maxFrames}`,
+`{walk, tiles}`. Conditions: `stableFrames` (hash unchanged N
+frames), `hashChanges`, `hashEquals`, `regionChanges:{x,y,w,h}`,
+`framesElapsed`.
+
+Prefer `walk` over `hold` + `framesElapsed` for movement: frames are
+time, not steps, and a character facing a wall burns them all.
+`walk` holds the direction and counts background scroll (16px = 1
+tile, generic shift estimation between rendered frames, centred
+sprite excluded), stops after N tiles, and reports `tilesMoved`.
+Directional `hold` and `walk` both detect stalls: screen hash
+unchanged for 36 frames (or no scroll for 72 frames on `walk`, for
+animated screens) ends the step early with `blocked: true` in the
+step result and the macro response, and stops the macro so the
+agent replans from the screenshot instead of executing blind.
+`blocked` means collision: you moved `tilesMoved` tiles, no more.
+Non-directional holds keep exact semantics; `stallFrames` on a hold
+overrides the threshold (`0` disables). Walk assumes a scrolling
+background with a roughly centred character (top-down RPGs); games
+where the character moves across a static screen report blocked
+with `tilesMoved: 0`.
+
+Turbo stepping skips scanline rendering on intermediate frames (PPU
+timing stays exact), renders every 6th frame for spectators and
+condition checks (`hashEquals` checks every frame; `walk` renders
+every 2nd), and streams those frames during the macro, so movement
+is continuous, not snapshots. Turbo is ~3x realtime, which looks
+too fast to watch: serve with `--pace 1` to cap macro/step
+execution at realtime 59.7fps (`--pace 2` double, default
+`--pace max`). Watchable trial: `--realtime --pace 1`. Record
+speed: pace max. Pacing is wall-clock only; frames, inputs and
+replay are identical at any pace, and the spectator meta line shows
+the pace. Response: `framesAdvanced`, `iterations`, `finalHash`,
+`conditionMet`/`timedOut`, `blocked`, `tilesMoved`, per-step
+results, optional base64 `screenshot`. A timed-out or blocked step
+stops the macro. Macros are recorded in the JSONL log as one
+command and replay deterministically.
 
 The agent can narrate like a Twitch host: `POST /thought
 {"text":"..."}` posts reasoning to the spectator feed, recorded in

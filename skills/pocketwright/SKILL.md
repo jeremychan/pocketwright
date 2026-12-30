@@ -68,17 +68,34 @@ knowledge in the server.
 ```bash
 # dialogue mash: repeat A until screen stable
 curl -X POST localhost:8317/macro -d '{"steps":[{"repeat":{"press":"a","frames":6,"gapFrames":30},"until":{"stableFrames":30},"maxIterations":50}],"screenshot":true}'
-# walk until screen changes
-curl -X POST localhost:8317/macro -d '{"steps":[{"hold":"up","until":{"hashChanges":true},"maxFrames":600}]}'
+# walk 3 tiles (prefer walk over hold+framesElapsed for movement)
+curl -X POST localhost:8317/macro -d '{"steps":[{"walk":"up","tiles":3}],"screenshot":true}'
 ```
 
 Steps: `{press,frames}` `{step}` `{repeat:{press,frames,gapFrames},
-until,maxIterations}` `{hold,until,maxFrames}`. Conditions:
-`stableFrames`, `hashChanges`, `hashEquals`, `regionChanges:{x,y,w,h}`,
-`framesElapsed`. Response: `framesAdvanced`, `iterations`,
-`finalHash`, `conditionMet`/`timedOut`, per-step `results`, optional
-base64 `screenshot` (`true` or `{scale,region}`). Timed-out step stops
-the macro. Recorded as one JSONL command; replay reproduces it.
+until,maxIterations}` `{hold,until,maxFrames}` `{walk,tiles}`.
+Conditions: `stableFrames`, `hashChanges`, `hashEquals`,
+`regionChanges:{x,y,w,h}`, `framesElapsed`.
+
+Movement: use `walk`, not `hold`+`framesElapsed` (frames are time,
+not steps; facing a wall burns them all). `walk` counts background
+scroll (16px/tile) and stops after N tiles. Directional hold/walk
+stall-detect: hash unchanged 36 frames (walk: no scroll 72) ends
+early, `blocked:true` + `tilesMoved` in step result and macro
+response, macro stops. Blocked = collision; replan from screenshot.
+Hold `stallFrames:0` disables. Walk assumes scrolling background,
+centred character.
+
+Serve pace: default `--pace max` turbo (~3x realtime, too fast to
+watch). `--pace 1` caps macros at realtime; watchable trial =
+`--realtime --pace 1`, record speed = pace max. Wall-clock only,
+replay unchanged.
+
+Response: `framesAdvanced`, `iterations`, `finalHash`,
+`conditionMet`/`timedOut`, `blocked`, `tilesMoved`, per-step
+`results`, optional base64 `screenshot` (`true` or
+`{scale,region}`). Timed-out/blocked step stops the macro.
+Recorded as one JSONL command; replay reproduces it.
 
 Narrate for spectators: `POST /thought {"text":"..."}` posts
 reasoning to the feed + JSONL log. Do this before/after decisions
