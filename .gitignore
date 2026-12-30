@@ -18,6 +18,7 @@ tests/roms/*
 !tests/roms/**/manifest.json
 *.gb
 *.gbc
+*.sgb
 !tests/fixtures/**/*.gb
 !fixtures/**/*.gb
 .DS_Store

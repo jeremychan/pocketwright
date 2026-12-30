@@ -9,7 +9,7 @@
  *   pocketwright test <rom> [--frames N] [--model ...]
  *   pocketwright bench <rom> [--frames N]
  */
-import { readFileSync, writeFileSync, existsSync } from "node:fs";
+import { readFileSync, writeFileSync, existsSync, readdirSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
@@ -111,7 +111,9 @@ Usage:
   pocketwright run <rom> [options]             run headless, print frame hash
   pocketwright test <rom> [options]            run, report serial test verdict
   pocketwright bench <rom> [--frames N]        frames/sec
-  pocketwright serve <rom> [--port 8317]       agent server + spectator page
+  pocketwright serve [rom] [--port 8317]       agent server + spectator page
+                                               (rom optional if exactly one
+                                                .gb/.gbc in current directory)
                              [--record session.jsonl] [--realtime]
                             [--room code] [--copilot] [--chat]
                             [--stun stun:host:port,...]
@@ -141,7 +143,19 @@ Options:
 `;
 
 async function main() {
-  const [cmd, romPath, ...rest] = process.argv.slice(2);
+  const [cmd, maybeRom, ...rest0] = process.argv.slice(2);
+  // serve with no ROM: use the only .gb/.gbc/.sgb in the current
+  // directory, so `pocketwright serve --realtime` just works where
+  // the ROM lives. Ambiguity is an error listing candidates.
+  let romPath = maybeRom;
+  let rest = rest0;
+  if (cmd === "serve" && (!maybeRom || maybeRom.startsWith("--"))) {
+    rest = maybeRom ? [maybeRom, ...rest0] : rest0;
+    const roms = readdirSync(process.cwd()).filter((f) => /\.(gb|gbc|sgb)$/i.test(f)).sort();
+    if (roms.length === 1) romPath = roms[0];
+    else if (roms.length === 0) fail("no ROM given and no .gb/.gbc file in current directory");
+    else fail(`multiple ROMs in current directory, name one:\n  ${roms.join("\n  ")}`);
+  }
   if (!cmd || cmd === "--help" || cmd === "-h" || cmd === "help") {
     console.log(HELP);
     return;
