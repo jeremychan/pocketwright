@@ -583,7 +583,7 @@ async function startWebRtc(){
       setTimeout(()=>rej(new Error("webrtc timeout")),4000);
     });
     chan.onmessage=(e)=>onFrame(e.data);
-    chan.onclose=()=>{meta.textContent="stream closed";};
+    chan.onclose=()=>{if(frames===0&&!ws){console.warn("webrtc closed before frames, falling back to websocket");dc=null;startWs();}else meta.textContent="stream closed";};
     await pc.setLocalDescription(await pc.createOffer());
     await new Promise((res)=>{
       if(pc.iceGatheringState==="complete")return res();
@@ -600,7 +600,10 @@ async function startWebRtc(){
     setTimeout(()=>{if(frames===0){console.warn("webrtc open but no frames, falling back to websocket");dc=null;startWs();}},2500);
   }catch(e){ console.warn("webrtc unavailable, falling back to websocket",e); startWs(); }
 }
-startWebRtc();
+// Localhost: WebSocket is strictly better (no ICE, no UDP). WebRTC is
+// for drop-in spectators on other machines. ?transport=webrtc forces it.
+const forceRtc=new URLSearchParams(location.search).get("transport")==="webrtc";
+if(forceRtc||!["localhost","127.0.0.1","::1"].includes(location.hostname))startWebRtc();else startWs();
 const es=new EventSource("/events");
 es.onmessage=(e)=>{
   const ev=JSON.parse(e.data);
