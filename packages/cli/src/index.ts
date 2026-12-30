@@ -13,6 +13,7 @@ import { readFileSync, writeFileSync, existsSync } from "node:fs";
 import { deflateSync } from "node:zlib";
 import { createHash } from "node:crypto";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
+import { newSession, serveAgent, replayLog } from "./agent-server.js";
 
 function fail(msg: string): never {
   console.error(`pocketwright: ${msg}`);
@@ -109,6 +110,10 @@ Usage:
   pocketwright run <rom> [options]             run headless, print frame hash
   pocketwright test <rom> [options]            run, report serial test verdict
   pocketwright bench <rom> [--frames N]        frames/sec
+  pocketwright serve <rom> [--port 8317]       agent server + spectator page
+                             [--record session.jsonl] [--realtime]
+  pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
+                                               verify frame hashes
 
 Options:
   --model DMG|CGB|SGB    default: from cartridge header
@@ -117,6 +122,9 @@ Options:
   --press start@60,a@90  press buttons at given frames
   --load-ram file.sav    restore battery RAM before running
   --save-ram file.sav    write battery RAM after running
+  --port N               serve port (default 8317)
+  --record file.jsonl    serve: log every agent command for replay
+  --realtime             serve: advance at 59.7fps instead of on command
 `;
 
 async function main() {
@@ -127,6 +135,20 @@ async function main() {
   }
   if (!romPath) fail(`usage: pocketwright ${cmd} <rom>`);
   const flags = parseArgs(rest);
+  if (cmd === "serve") {
+    if (!existsSync(romPath)) fail(`no such ROM: ${romPath}`);
+    const session = await newSession(romPath, flags.get("model"), flags.get("record"));
+    serveAgent(session, Number(flags.get("port") ?? 8317), flags.has("realtime"));
+    return;
+  }
+  if (cmd === "replay") {
+    const logPath = rest.find((a) => !a.startsWith("--"));
+    if (!logPath) fail("usage: pocketwright replay <rom> <session.jsonl>");
+    const r = await replayLog(romPath, logPath);
+    console.log(`replayed ${r.commands} commands to frame ${r.frame}, final hash ${r.hash}, mismatches ${r.mismatches}`);
+    if (r.mismatches) process.exit(1);
+    return;
+  }
   const gb = await load(flags, romPath);
 
   if (cmd === "info") {

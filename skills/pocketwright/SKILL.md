@@ -37,6 +37,24 @@ cd pocketwright && pnpm install && pnpm build
 node packages/cli/dist/index.js run game.gb --frames 600 --screenshot out.png
 ```
 
+## Watch / be watched: agent server
+
+```bash
+pocketwright serve game.gb --record session.jsonl   # spectator at http://localhost:8317/
+curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
+curl -X POST localhost:8317/step  -d '{"frames":60}'
+curl localhost:8317/state        # frame, hash, title, model, pc/sp, held buttons
+curl -o frame.png localhost:8317/screen.png
+curl -N localhost:8317/events    # SSE live frames + command feed
+pocketwright replay game.gb session.jsonl   # deterministic re-execution, hash-verified
+```
+
+Frames advance only on command (deterministic); `--realtime` advances
+at 59.7fps. `POST /release {button}` and `POST /load {path}` also
+exist. A human opening the spectator page sees the screen and every
+command you send, side by side. Demo driver: `examples/agent-demo.mjs`.
+No auth: localhost/trusted network only.
+
 ## Embed instead
 
 For programmatic use, `@pocketwright/core` is a pure TypeScript library,

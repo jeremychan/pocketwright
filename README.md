@@ -77,6 +77,41 @@ Model defaults from the cartridge header; `--model DMG|CGB|SGB` overrides.
 There is a ready-made agent skill in
 [`skills/pocketwright/SKILL.md`](skills/pocketwright/SKILL.md).
 
+## Watch an agent play
+
+An agent drives, a human observes. `serve` hosts the emulator with an
+HTTP API for the agent and a spectator page for you: live screen on the
+left, the agent's command feed on the right, frame number and hash on
+every command.
+
+```bash
+pocketwright serve game.gb --record session.jsonl
+# open http://localhost:8317/  (spectator)
+node examples/agent-demo.mjs   # demo agent: boots, presses start, walks around
+```
+
+Agent API (deterministic: frames advance only on command, unless
+`--realtime`):
+
+```bash
+curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
+curl -X POST localhost:8317/step  -d '{"frames":60}'
+curl localhost:8317/state        # frame, hash, title, model, pc/sp, held
+curl -o frame.png localhost:8317/screen.png
+curl -N localhost:8317/events    # SSE: frame PNGs + command log, live
+```
+
+Every command is recorded with its frame number to the JSONL log, and
+replay re-executes it deterministically, verifying each frame hash:
+
+```bash
+pocketwright replay game.gb session.jsonl
+```
+
+That is the capture story: share the log, anyone can reproduce the
+exact session frame-for-frame. No auth yet, so serve on localhost or a
+trusted network only.
+
 ## Features
 
 - **Models:** DMG, CGB (including DMG-compat mode and double speed), SGB
