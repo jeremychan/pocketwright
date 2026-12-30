@@ -81,8 +81,9 @@ There is a ready-made agent skill in
 
 An agent drives, humans observe — and can grab the pad. `serve` hosts
 the emulator with an HTTP API for the agent and a spectator page for
-you: live streamed screen on the left (binary WebSocket frames,
-palette-indexed RLE, typically ~4 KB/frame), the command feed on the
+you: live streamed screen on the left (WebRTC datachannel first,
+WebSocket fallback; binary palette-indexed RLE frames, typically
+~4 KB/frame), the command feed on the
 right with human and agent inputs tagged distinctly.
 
 ```bash
@@ -109,6 +110,8 @@ curl -o frame.png localhost:8317/screen.png
 curl -N localhost:8317/events    # SSE: command feed (human/agent tagged)
 # WS ws://localhost:8317/stream?room=<code>  binary frame stream;
 #    send {"type":"input","button":"a","action":"press"} to co-pilot
+# POST /webrtc/offer {room, sdp}  bundled-ICE signaling; datachannel
+#    carries the same frames/inputs (spectator page tries it first)
 ```
 
 Every command is recorded with its frame number to the JSONL log, and
@@ -130,16 +133,15 @@ enter the same link room code, and connect — serial bytes swap through
 `ws://<server>:8317/link?room=<code>`. Headless/embedder side, the core
 exposes `gb.linkTo(otherGb)` for same-process bit-level link and
 `gb.setSerialTransport(fn)` + `gb.serial.receiveByte(byte)` for byte
-transport over any channel. The relay forwards messages verbatim, so
-WebRTC signaling can ride it later for direct peer-to-peer sessions.
+transport over any channel. The relay forwards messages verbatim.
 
-Transport note: WebRTC was evaluated first. A real video track needs a
-VP8/H264 encoder with no maintained pure/wasm option for Node, and
-datachannel frames need UDP, which is blocked in some sandboxes and
-needs TURN behind NAT. The peer layer (rooms, peers, input messages)
-is transport-agnostic over WebSocket today; a WebRTC datachannel can
-slot in as another peer transport for internet drop-in sessions
-without changing session semantics.
+Transport note: spectator frames ride a WebRTC datachannel (werift,
+pure TypeScript, cli package only) with WebSocket fallback when UDP is
+blocked. Behind NAT pass `--stun stun:host:port` (comma-separated for
+several); TURN is not bundled, so symmetric-NAT peers fall back to
+WebSocket through the server. A real video track would need a
+VP8/H264 encoder with no maintained pure/wasm option for Node, so
+frames ride the datachannel in the same palette-RLE encoding.
 
 ## Features
 
