@@ -53,7 +53,7 @@ export class OpenAICompatibleModel implements ModelAdapter {
 export interface RunResult {
   decisions: number; elapsedMs: number; stopReason: string;
   usage: { inputTokens: number; outputTokens: number; costUsd: number };
-  log: { observation: number; screen: string; tool: string; args: Record<string, unknown>; thought?: string }[];
+  log: { observation: number; screen: string; tool: string; args: Record<string, unknown>; thought?: string; error?: string }[];
 }
 /** Autonomous loop: observe -> decide -> dispatch, pipelined by executor.
  * successCheck is evaluator-side (may inspect observation/memory only here;
@@ -71,8 +71,18 @@ export async function runAutonomous(
     if (opts.successCheck?.(obs, executor)) { stopReason = "success"; break; }
     const decision = await model.decide(obs, executor.toolDefinitions());
     if (decision.thought) { try { await executor.client.thought(decision.thought); } catch { /* spectator optional */ } }
-    log.push({ observation: obs.id, screen: obs.screen, tool: decision.tool, args: decision.args, thought: decision.thought });
-    await executor.dispatch(decision.tool, decision.args);
+    const entry: RunResult["log"][number] = { observation: obs.id, screen: obs.screen, tool: decision.tool, args: decision.args, thought: decision.thought };
+    log.push(entry);
+    try {
+      await executor.dispatch(decision.tool, decision.args);
+    } catch (e) {
+      // Transient serve errors (queue full above all) must not kill a
+      // long autonomous run. Executor already waits/retries queue-full;
+      // this is the belt: log, brief pause, re-observe and continue.
+      // maxDecisions bounds a permanently failing dispatch.
+      entry.error = e instanceof Error ? e.message : String(e);
+      await new Promise(r => setTimeout(r, 250));
+    }
   }
   return { decisions: log.length, elapsedMs: Date.now() - start, stopReason, usage: model.usage ?? { inputTokens: 0, outputTokens: 0, costUsd: 0 }, log };
 }

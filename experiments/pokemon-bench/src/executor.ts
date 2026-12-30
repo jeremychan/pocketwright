@@ -34,6 +34,27 @@ export class HttpServeClient implements ServeClient {
     return await (await fetch(`${this.base}/thought`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text }) })).json();
   }
 }
+/** Serve /queue shape: {cap, depth, running, pending, last}. Older
+ * mocks used {queueCap, queueDepth, results}; accept both. Reading
+ * only queueDepth was the live bug: walk saw depth 0 instantly,
+ * returned before executing, and follow-up macros filled the strict
+ * cap (current+next) until serve rejected with 400 queue full. */
+export function queueDepthOf(q: Record<string, unknown>): number {
+  if (typeof q.depth === "number") return q.depth;
+  if (typeof q.queueDepth === "number") return q.queueDepth;
+  const running = Array.isArray(q.running) ? q.running.length : 0;
+  const pending = Array.isArray(q.pending) ? q.pending.length : 0;
+  return running + pending;
+}
+export function queueCapOf(q: Record<string, unknown>): number {
+  if (typeof q.cap === "number") return q.cap;
+  if (typeof q.queueCap === "number") return q.queueCap;
+  return Number.POSITIVE_INFINITY;
+}
+export function isQueueFullError(e: unknown): boolean {
+  return /queue full/i.test(e instanceof Error ? e.message : String(e));
+}
+const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
 export interface Observation {
   id: number; screen: ScreenKind; confidence: number; hash: string;
   dialogue?: string; validDirections: Dir[]; pos: [number, number];
@@ -57,8 +78,32 @@ export class Executor {
   dialogueLog = new DialogueLog();
   lastFrame?: Frame;
   lastPerception?: Perception;
-  constructor(public client: ServeClient, public category: Category = "strict-vision") {
+  constructor(
+    public client: ServeClient,
+    public category: Category = "strict-vision",
+    public opts: { queuePollMs?: number; queueWaitMs?: number } = {},
+  ) {
     if (category === "ram") throw new Error("ram category is evaluator/baseline only; pokemon-bench agent never reads RAM");
+  }
+  /** Submit a macro respecting the serve queue cap. Polls /queue and
+   * waits for a slot before submitting; on a queue-full rejection
+   * (race: slot taken between poll and POST) backs off and retries.
+   * Transient queue-full must never crash the autonomous loop. */
+  async submitMacro(steps: unknown[], opts?: { async?: boolean }): Promise<Record<string, unknown>> {
+    const pollMs = this.opts.queuePollMs ?? 120;
+    const deadline = Date.now() + (this.opts.queueWaitMs ?? 120_000);
+    let backoff = pollMs;
+    for (;;) {
+      try {
+        const q = await this.client.queue();
+        if (queueDepthOf(q) < queueCapOf(q)) return await this.client.macro(steps, opts);
+      } catch (e) {
+        if (!isQueueFullError(e)) throw e;
+      }
+      if (Date.now() >= deadline) throw new Error("queue full: no slot freed before queueWaitMs deadline");
+      await sleep(backoff);
+      backoff = Math.min(backoff * 2, 1000);
+    }
   }
   async observe(progress = false): Promise<Observation> {
     const frame = await this.client.screenshot();
@@ -86,38 +131,52 @@ export class Executor {
     return { requested, moved, stopReason, position: [...this.spatial.pos], screen: observation.screen, repeatedFailure, observation };
   }
   async press(button: string): Promise<ActionOutcome> {
-    await this.client.macro([{ press: button, frames: 12 }]);
+    await this.submitMacro([{ press: button, frames: 12 }]);
     return this.outcome(`press ${button}`, 0, "pressed");
   }
   async walk(dir: Dir, tiles: number): Promise<ActionOutcome> {
     // Async submit + perception polling = pipelining/interrupt surface.
-    await this.client.macro([{ walk: dir, tiles }], { async: true });
+    // submitMacro waits for a queue slot; then wait for THIS command's
+    // result (by id when serve provides one), not merely depth 0, so a
+    // pipelined next intent cannot be mistaken for ours or vice versa.
+    const submitted = await this.submitMacro([{ walk: dir, tiles }], { async: true });
+    const id = typeof submitted.id === "number" ? submitted.id : undefined;
     let interrupted = "";
-    for (let i = 0; i < 200; i++) {
+    const deadline = Date.now() + (this.opts.queueWaitMs ?? 120_000);
+    for (;;) {
       const q = await this.client.queue();
       const frame = await this.client.screenshot();
       const kind = classify(frame).kind;
       if (kind === "battle" || kind === "dialogue") { interrupted = kind === "battle" ? "battle_started" : "dialogue_started"; }
-      if (Number(q.queueDepth ?? 0) === 0) {
-        const results = (q.results as Record<string, unknown>[] | undefined) ?? (q.last as Record<string, unknown>[] | undefined) ?? [];
-        const last = results[results.length - 1] ?? {};
-        const moved = Number(last.tilesMoved ?? (last.result as Record<string, unknown> | undefined)?.tilesMoved ?? 0);
-        const blocked = Boolean(last.blocked ?? (last.result as Record<string, unknown> | undefined)?.blocked);
+      const results = (q.last as Record<string, unknown>[] | undefined) ?? (q.results as Record<string, unknown>[] | undefined) ?? [];
+      const entry = id !== undefined ? results.find(r => r.id === id) : undefined;
+      const done = entry !== undefined
+        || (id === undefined && queueDepthOf(q) === 0)
+        // Result aged out of serve's last-5 window: a later id finished.
+        || (id !== undefined && queueDepthOf(q) === 0 && results.some(r => typeof r.id === "number" && r.id > id));
+      if (done) {
+        const last = entry ?? results[results.length - 1] ?? {};
+        if (last.status === "error" || last.error) {
+          return this.outcome(`walk ${dir} ${tiles}`, 0, `error: ${String(last.error ?? "queued command failed")}`);
+        }
+        const result = (last.result as Record<string, unknown> | undefined) ?? last;
+        const moved = Number(result.tilesMoved ?? 0);
+        const blocked = Boolean(result.blocked);
         this.spatial.applyWalk(dir, moved, blocked);
         const warnings = this.loops.observe({ observation: this.observationId + 1, pos: this.spatial.pos, dir, blocked });
         return this.outcome(`walk ${dir} ${tiles}`, moved,
           interrupted || (blocked ? "blocked" : moved >= tiles ? "arrived" : "stopped"),
           warnings.some(w => w.kind === "repeated-block"));
       }
-      await new Promise(r => setTimeout(r, 120));
+      if (Date.now() >= deadline) return this.outcome(`walk ${dir} ${tiles}`, 0, "timeout");
+      await sleep(this.opts.queuePollMs ?? 120);
     }
-    return this.outcome(`walk ${dir} ${tiles}`, 0, "timeout");
   }
   async walkUntil(dir: Dir, condition: "screen-changes" | "blocked", maxTiles = 15): Promise<ActionOutcome> {
     const step = condition === "blocked"
       ? { walk: dir, untilBlocked: true, maxTiles }
       : { walk: dir, until: { hashChanges: true }, maxTiles };
-    const r = await this.client.macro([step]);
+    const r = await this.submitMacro([step]);
     const moved = Number(r.tilesMoved ?? 0), blocked = Boolean(r.blocked);
     if (condition === "screen-changes" && r.conditionMet) this.spatial.transition(dir);
     else this.spatial.applyWalk(dir, moved, blocked);
@@ -129,7 +188,7 @@ export class Executor {
     for (; presses < maxPresses; presses++) {
       const obs = await this.observe();
       if (obs.screen !== "dialogue" && obs.screen !== "battle") break;
-      await this.client.macro([{ press: "a", frames: 10 }]);
+      await this.submitMacro([{ press: "a", frames: 10 }]);
       await new Promise(r => setTimeout(r, 250));
     }
     return this.outcome("advanceDialogue", 0, presses >= maxPresses ? "max-presses" : "dialogue-ended");
