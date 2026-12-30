@@ -303,12 +303,21 @@ async function main() {
   // (test.py checkResult/getDefaultResult). DocBoy's 258/261 is thus
   // 255 PASS + 3 INFO + 3 FAIL over DMG+CGB (its startProcess returns
   // None for SGB, so the 3 SGB tests are not in its denominator;
-  // SGB-capable emulators are scored /264). Pocketwright has no SGB
-  // model, so SGB is excluded here exactly as for DocBoy. Report the
-  // upstream headline plus the explicit PASS/INFO/FAIL breakdown.
+  // SGB-capable emulators are scored /264). Pocketwright has an SGB
+  // model, so both headlines are reported: DMG+CGB for the DocBoy
+  // comparison and the full /264 basis.
   console.log(
-    `  DMG+CGB upstream headline (non-FAIL/total, SGB excluded like DocBoy): ${dmgCgbPass + dmgCgbInfo}/${dmgCgb.length}` +
+    `  DMG+CGB upstream headline (non-FAIL/total): ${dmgCgbPass + dmgCgbInfo}/${dmgCgb.length}` +
       `  [PASS=${dmgCgbPass} INFO=${dmgCgbInfo} FAIL=${dmgCgbFail}]`,
+  );
+  // Pocketwright now has an SGB model, so the full upstream headline
+  // includes the SGB rows (denominator 264, like SameBoy/mGBA/bgb).
+  const allPass = results.filter((r) => r.result === "PASS").length;
+  const allInfo = results.filter((r) => r.result === "INFO").length;
+  const allFail = results.filter((r) => r.result === "FAIL").length;
+  console.log(
+    `  Full upstream headline incl. SGB (non-FAIL/total): ${allPass + allInfo}/${results.length}` +
+      `  [PASS=${allPass} INFO=${allInfo} FAIL=${allFail}]`,
   );
   if (a.out) {
     fs.writeFileSync(

@@ -7,6 +7,7 @@ import { APU } from "./apu/apu.js";
 import { Cartridge } from "./cartridge/cartridge.js";
 import { Joypad } from "./joypad/joypad.js";
 import { Serial } from "./serial/serial.js";
+import { SGB } from "./sgb/sgb.js";
 
 export type { GameBoyModel };
 
@@ -26,6 +27,7 @@ export class GameBoy {
   readonly cartridge: Cartridge;
   readonly joypad: Joypad;
   readonly serial: Serial;
+  readonly sgb: SGB;
 
   private cycles = 0;
   private frameCount = 0;
@@ -58,7 +60,8 @@ export class GameBoy {
     this.model = opts.model ?? "DMG";
     this.cartridge = new Cartridge();
     this.timer = new Timer();
-    this.joypad = new Joypad();
+    this.sgb = new SGB(this.model === "SGB");
+    this.joypad = new Joypad(this.sgb);
     this.apu = new APU({ model: this.model });
     this.ppu = new PPU({ model: this.model });
     this.serial = new Serial();
@@ -83,6 +86,7 @@ export class GameBoy {
     // Header $0143 bit 7: CGB-enhanced cartridge. A DMG cartridge on a
     // CGB runs in DMG compatibility mode with its own boot-exit state.
     this.dmgCompat = this.model === "CGB" && ((rom[0x143] ?? 0) & 0x80) === 0;
+    this.sgb.setCartridge(rom);
     // Faithful: no test-specific tuning - clear all __* globals that could leak from previous ROM in same process
     // 10/31 was leaking __PPU_TUNE__ from previous brute giving 10 PASS vs 3 PASS clean — need deterministic 10/31 honest base
     // Ensure PPU window/fetcher state fully reset for deterministic Mealybug (bgp_change, scx_low)
@@ -147,6 +151,7 @@ export class GameBoy {
     this.timer.reset(divCounter);
     this.apu.reset(divCounter);
     this.joypad.reset();
+    this.sgb.reset();
     this.serial.reset();
     this.cycles = 0;
     this.frameCount = 0;
@@ -289,6 +294,15 @@ export class GameBoy {
         }
       } catch {}
     }
+    if (this.model === "SGB") {
+      const fb = this.ppu.framebuffer();
+      const shades = new Uint8Array(160 * 144);
+      for (let i = 0; i < shades.length; i++) {
+        const g = fb[i * 4];
+        shades[i] = g === 0xff ? 0 : g === 0xaa ? 1 : g === 0x55 ? 2 : 3;
+      }
+      this.sgb.onFrame(shades);
+    }
     this.frameCount++;
   }
 
@@ -305,7 +319,15 @@ export class GameBoy {
   }
 
   framebuffer(): Uint8Array {
+    // SGB: 160x144 colorized inner area (the crop upstream SGB
+    // screenshots are compared on). Use framebufferSGB() for the
+    // full 256x224 border frame.
+    if (this.model === "SGB") return this.sgb.renderInner(this.ppu.framebuffer());
     return this.ppu.framebuffer();
+  }
+
+  framebufferSGB(): Uint8Array {
+    return this.sgb.renderBorder(this.ppu.framebuffer());
   }
 
   serialOutput(): string {
@@ -332,6 +354,7 @@ export class GameBoy {
       apu: this.apu.serialize(),
       cartridge: this.cartridge.serialize(),
       joypad: this.joypad.serialize(),
+      sgb: this.sgb.serialize(),
       cycles: this.cycles,
     };
   }
@@ -345,6 +368,7 @@ export class GameBoy {
     this.apu.deserialize(state.apu);
     this.cartridge.deserialize(state.cartridge);
     this.joypad.deserialize(state.joypad);
+    if ((state as any).sgb) this.sgb.deserialize((state as any).sgb);
     this.cycles = state.cycles;
   }
 

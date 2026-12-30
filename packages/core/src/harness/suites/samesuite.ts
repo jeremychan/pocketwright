@@ -79,7 +79,7 @@ export const sameSuiteRunner: SuiteRunner = {
       return { passed: false, skipped: true, skipReason: "PCM-audio-required — no analog capture in Phase 1", reason: "skipped PCM" } as any;
     }
 
-    const effectiveModel = model === "SGB" ? "DMG" : "CGB";
+    const effectiveModel = model === "SGB" ? "SGB" : "CGB";
     const gb = new GameBoy({ model: effectiveModel as any });
     await gb.loadRom(romBytes);
 

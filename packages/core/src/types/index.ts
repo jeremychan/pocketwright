@@ -10,6 +10,7 @@ export interface SerializedState {
   apu: unknown;
   cartridge: unknown;
   joypad: unknown;
+  sgb?: unknown;
   cycles: number;
 }
 
