@@ -77,28 +77,38 @@ Model defaults from the cartridge header; `--model DMG|CGB|SGB` overrides.
 There is a ready-made agent skill in
 [`skills/pocketwright/SKILL.md`](skills/pocketwright/SKILL.md).
 
-## Watch an agent play
+## Watch an agent play, co-pilot, drop in
 
-An agent drives, a human observes. `serve` hosts the emulator with an
-HTTP API for the agent and a spectator page for you: live screen on the
-left, the agent's command feed on the right, frame number and hash on
-every command.
+An agent drives, humans observe — and can grab the pad. `serve` hosts
+the emulator with an HTTP API for the agent and a spectator page for
+you: live streamed screen on the left (binary WebSocket frames,
+palette-indexed RLE, typically ~4 KB/frame), the command feed on the
+right with human and agent inputs tagged distinctly.
 
 ```bash
 pocketwright serve game.gb --record session.jsonl
-# open http://localhost:8317/  (spectator)
+# open the drop-in link it prints: http://localhost:8317/?room=<code>
 node examples/agent-demo.mjs   # demo agent: boots, presses start, walks around
 ```
 
+Share the room link and anyone on the network can drop in and spectate;
+multiple spectators can watch at once. Spectators can also co-pilot:
+on-screen pad and keyboard on the spectator page send joypad inputs
+over the same socket (disable with `--no-copilot`). Human inputs are
+recorded in the session log alongside agent commands, so replay
+reproduces the whole session, whoever pressed what.
+
 Agent API (deterministic: frames advance only on command, unless
-`--realtime`):
+`--realtime` streams at 59.7fps):
 
 ```bash
 curl -X POST localhost:8317/press -d '{"button":"start","frames":12}'
 curl -X POST localhost:8317/step  -d '{"frames":60}'
-curl localhost:8317/state        # frame, hash, title, model, pc/sp, held
+curl localhost:8317/state        # frame, hash, title, model, pc/sp, held, room, peers
 curl -o frame.png localhost:8317/screen.png
-curl -N localhost:8317/events    # SSE: frame PNGs + command log, live
+curl -N localhost:8317/events    # SSE: command feed (human/agent tagged)
+# WS ws://localhost:8317/stream?room=<code>  binary frame stream;
+#    send {"type":"input","button":"a","action":"press"} to co-pilot
 ```
 
 Every command is recorded with its frame number to the JSONL log, and
@@ -111,6 +121,14 @@ pocketwright replay game.gb session.jsonl
 That is the capture story: share the log, anyone can reproduce the
 exact session frame-for-frame. No auth yet, so serve on localhost or a
 trusted network only.
+
+Transport note: WebRTC was evaluated first. A real video track needs a
+VP8/H264 encoder with no maintained pure/wasm option for Node, and
+datachannel frames need UDP, which is blocked in some sandboxes and
+needs TURN behind NAT. The peer layer (rooms, peers, input messages)
+is transport-agnostic over WebSocket today; a WebRTC datachannel can
+slot in as another peer transport for internet drop-in sessions
+without changing session semantics.
 
 ## Features
 
