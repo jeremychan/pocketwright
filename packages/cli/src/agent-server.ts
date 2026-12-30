@@ -19,16 +19,19 @@
  *   WS   /stream?room=<id>           binary RLE frame stream; peers may
  *                                    send {type:"input",button,action}
  *                                    co-pilot inputs if enabled
+ *   POST /webrtc/offer               {room, sdp} bundled-ICE offer ->
+ *                                    {type:"answer", sdp}; datachannel
+ *                                    carries the same binary frames and
+ *                                    co-pilot inputs as WS /stream
  *   GET  /?room=<id>                 spectator page (shareable drop-in link)
  *
- * Transport note: WebRTC was evaluated first (werift, pure TS). A real
- * video track needs a VP8/H264 encoder, which has no maintained pure/
- * wasm option for Node; datachannel frames would work but UDP is
- * unavailable in some sandboxes/CI, making it unverifiable there and
- * flaky behind NAT without TURN. The peer layer below is therefore
- * transport-agnostic (peers, rooms, input messages) over WebSocket
- * binary frames today; a WebRTC datachannel can slot in as another
- * peer transport without changing session/co-pilot/link semantics.
+ * Transport note: spectators connect over a WebRTC datachannel first
+ * (werift, pure TS; verified peer-to-peer on a UDP-capable host) and
+ * fall back to WebSocket binary frames. Both carry identical PWFR
+ * frames and co-pilot input messages through the transport-agnostic
+ * peer layer. A real video track would need a VP8/H264 encoder, which
+ * has no maintained pure/wasm option for Node, so frames ride the
+ * datachannel. Behind NAT, pass --stun; TURN is not bundled.
  */
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { readFileSync, appendFileSync, writeFileSync, existsSync } from "node:fs";
@@ -267,12 +270,11 @@ const feed=document.getElementById("feed"), canvas=document.getElementById("scre
       ctx=canvas.getContext("2d"), meta=document.getElementById("meta");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
-const ws=new WebSocket("ws://"+location.host+"/stream"+(room?"?room="+encodeURIComponent(room):""));
-ws.binaryType="arraybuffer";
-ws.onmessage=(e)=>{
-  const buf=new Uint8Array(e.data);
+let ws=null, dc=null, transport="connecting";
+function onFrame(data){
+  const buf=new Uint8Array(data);
   if(String.fromCharCode(...buf.subarray(0,4))!=="PWFR")return;
-  const dv=new DataView(e.data);
+  const dv=new DataView(data);
   curFrame=dv.getUint32(4,true);
   const w=dv.getUint16(8,true), h=dv.getUint16(10,true);
   if(canvas.width!==w){canvas.width=w;canvas.height=h;canvas.style.aspectRatio=w+"/"+h;}
@@ -293,9 +295,46 @@ ws.onmessage=(e)=>{
   frames++;
   const now=performance.now();
   if(now-lastFpsT>=1000){fps=frames;frames=0;lastFpsT=now;}
-  meta.textContent=title+" · frame "+curFrame+" · stream "+fps+" fps · room "+room;
-};
-ws.onclose=()=>{meta.textContent="stream closed";};
+  meta.textContent=title+" · frame "+curFrame+" · "+transport+" "+fps+" fps · room "+room;
+}
+function startWs(){
+  if(ws)return;
+  transport="websocket";
+  ws=new WebSocket("ws://"+location.host+"/stream"+(room?"?room="+encodeURIComponent(room):""));
+  ws.binaryType="arraybuffer";
+  ws.onmessage=(e)=>onFrame(e.data);
+  ws.onclose=()=>{meta.textContent="stream closed";};
+}
+async function startWebRtc(){
+  // WebRTC datachannel first (drop-in over the internet with --stun),
+  // WebSocket fallback if UDP/NAT blocks it. Bundled ICE both sides:
+  // wait for gathering to finish, one POST, no trickle endpoint.
+  try{
+    const pc=new RTCPeerConnection({iceServers:[{urls:"stun:stun.l.google.com:19302"}]});
+    const chan=pc.createDataChannel("pocketwright");
+    chan.binaryType="arraybuffer";
+    const opened=new Promise((res,rej)=>{
+      chan.onopen=()=>res(true);
+      setTimeout(()=>rej(new Error("webrtc timeout")),4000);
+    });
+    chan.onmessage=(e)=>onFrame(e.data);
+    chan.onclose=()=>{meta.textContent="stream closed";};
+    await pc.setLocalDescription(await pc.createOffer());
+    await new Promise((res)=>{
+      if(pc.iceGatheringState==="complete")return res();
+      pc.onicegatheringstatechange=()=>{if(pc.iceGatheringState==="complete")res();};
+      setTimeout(res,3000);
+    });
+    const r=await fetch("/webrtc/offer",{method:"POST",headers:{"content-type":"application/json"},
+      body:JSON.stringify({room,sdp:pc.localDescription.sdp})});
+    if(!r.ok)throw new Error("signaling "+r.status);
+    const answer=await r.json();
+    await pc.setRemoteDescription(answer);
+    await opened;
+    dc=chan; transport="webrtc";
+  }catch(e){ console.warn("webrtc unavailable, falling back to websocket",e); startWs(); }
+}
+startWebRtc();
 const es=new EventSource("/events");
 es.onmessage=(e)=>{
   const ev=JSON.parse(e.data);
@@ -310,7 +349,9 @@ es.onmessage=(e)=>{
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
 };
 function sendInput(button,action){
-  if(ws.readyState===1)ws.send(JSON.stringify({type:"input",button,action}));
+  const msg=JSON.stringify({type:"input",button,action});
+  if(dc&&dc.readyState==="open")dc.send(msg);
+  else if(ws&&ws.readyState===1)ws.send(msg);
 }
 for(const el of document.querySelectorAll("[data-btn]")){
   const b=el.dataset.btn;
@@ -382,7 +423,53 @@ function wsParse(buf: Buffer, onText: (t: string) => void, onClose: () => void, 
   }
 }
 
-export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string }
+
+/** WebRTC signaling: bundled-ICE offer -> answer. The datachannel
+ *  becomes a StreamPeer carrying the same PWFR frames + co-pilot
+ *  inputs as WS /stream. werift is loaded lazily so a missing/broken
+ *  install degrades to WebSocket-only instead of killing serve. */
+async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>, stun: string[]) {
+  const { RTCPeerConnection } = await import("werift");
+  const pc = new RTCPeerConnection({
+    iceServers: stun.map((urls) => ({ urls })),
+  });
+  let peer: StreamPeer | undefined;
+  pc.ondatachannel = ({ channel }) => {
+    peer = {
+      id: randomBytes(3).toString("hex"),
+      send: (data) => { channel.send(data); },
+      buffered: () => channel.bufferedAmount,
+      close: () => { try { channel.close(); } catch { /* already closed */ } },
+    };
+    channel.onopen = () => { if (peer) { s.peers.add(peer); streamFrame(s, true); } };
+    channel.onmessage = (e: { data: unknown }) => {
+      try {
+        const msg = JSON.parse(String(e.data));
+        if (msg.type === "input" && s.copilot &&
+            (msg.action === "press" || msg.action === "release")) {
+          applyCommand(s, { action: msg.action, button: String(msg.button ?? "") }, "human");
+        }
+      } catch { /* ignore malformed peer messages */ }
+    };
+    channel.onclose = () => { if (peer) s.peers.delete(peer); };
+  };
+  pc.onconnectionstatechange = () => {
+    if (["failed", "closed", "disconnected"].includes(pc.connectionState) && peer)
+      s.peers.delete(peer);
+  };
+  await pc.setRemoteDescription({ type: "offer", sdp: String(body.sdp ?? "") });
+  await pc.setLocalDescription(await pc.createAnswer());
+  await new Promise<void>((resolve) => {
+    if (pc.iceGatheringState === "complete") return resolve();
+    pc.onicegatheringstatechange = () => {
+      if (pc.iceGatheringState === "complete") resolve();
+    };
+    setTimeout(resolve, 3000);
+  });
+  return { type: "answer", sdp: pc.localDescription?.sdp ?? "" };
+}
+
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string; stun?: string[] }
 export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
   const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
   const realtime = !!o.realtime;
@@ -411,6 +498,16 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         req.on("close", () => s.listeners.delete(res));
         return;
       }
+      if (req.method === "POST" && url.pathname === "/webrtc/offer") {
+        const body = await readBody(req);
+        if (body.room && String(body.room) !== s.room)
+          return json(res, 404, { error: "unknown room" });
+        try {
+          return json(res, 200, await handleWebRtcOffer(s, body, o.stun ?? []));
+        } catch (e) {
+          return json(res, 501, { error: `webrtc unavailable: ${e instanceof Error ? e.message : String(e)}` });
+        }
+      }
       if (req.method === "POST" && ["/press", "/release", "/step"].includes(url.pathname)) {
         const body = await readBody(req);
         return json(res, 200, applyCommand(s, { action: url.pathname.slice(1), ...body }));
@@ -426,7 +523,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         broadcastFrame(s);
         return json(res, 200, stateOf(s));
       }
-      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /state", "GET /events", "WS /stream?room=", "POST /press", "POST /release", "POST /step", "POST /load"] });
+      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /state", "GET /events", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /load"] });
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -502,7 +599,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
-    console.log(`  agent API: POST /press /release /step /load · GET /screen.png /state /events · WS /stream?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /load /webrtc/offer · GET /screen.png /state /events · WS /stream?room=${s.room}`);
     console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
