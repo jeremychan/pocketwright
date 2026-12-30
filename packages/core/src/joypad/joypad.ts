@@ -48,13 +48,14 @@ export class Joypad {
     }
     const state = this.states[this.sgb.currentPlayer & 3];
     let lo = 0x0f;
-    if ((this.selectMask & 0x10) === 0) {
+    // P14 (bit 4) low selects directions, P15 (bit 5) low selects buttons.
+    if ((this.selectMask & 0x20) === 0) {
       if (state.a) lo &= ~0x01;
       if (state.b) lo &= ~0x02;
       if (state.select) lo &= ~0x04;
       if (state.start) lo &= ~0x08;
     }
-    if ((this.selectMask & 0x20) === 0) {
+    if ((this.selectMask & 0x10) === 0) {
       if (state.right) lo &= ~0x01;
       if (state.left) lo &= ~0x02;
       if (state.up) lo &= ~0x04;
