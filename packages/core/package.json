@@ -24,5 +24,32 @@
     "tsx": "^4.19.1",
     "vitest": "^2.1.8",
     "typescript": "^5.6.3"
-  }
+  },
+  "description": "Pocketwright core: the most accurate TypeScript Game Boy / Color / Super Game Boy emulator (263/264 GBEmulatorShootout), zero dependencies",
+  "license": "MIT",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jeremychan/pocketwright.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/jeremychan/pocketwright",
+  "keywords": [
+    "gameboy",
+    "game-boy",
+    "emulator",
+    "gbc",
+    "sgb",
+    "accuracy",
+    "typescript"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "sideEffects": false
 }
