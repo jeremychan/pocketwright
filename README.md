@@ -1,38 +1,20 @@
 # Pocketwright
 
-**The most accurate TypeScript Game Boy emulator.** DMG, Game Boy Color and
-Super Game Boy, in the browser or headless in Node, with zero runtime
-dependencies.
+**A Game Boy emulator you can play, embed, or hand to an agent.** DMG, Game
+Boy Color and Super Game Boy. Play ROMs in the browser, embed the core in
+any TypeScript/JavaScript app, or drive it headless from the CLI.
 
 [![CI](https://github.com/jeremychan/pocketwright/actions/workflows/ci.yml/badge.svg)](https://github.com/jeremychan/pocketwright/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
-## Accuracy
 
-**263/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
-manifest, measured locally with the upstream scoring basis (257 PASS + 3 INFO
-on DMG+CGB = 260/261, plus all 3 SGB rows). For scale, the official board's
-top entries are docboy 258/261 and SameBoy 255/264. Pocketwright is not yet
-listed upstream; the runner that produces this number is in
-[`tools/shootout-run.ts`](tools/shootout-run.ts) and the full methodology is in
-[`docs/accuracy.md`](docs/accuracy.md).
+## Tech stack
 
-| Suite | Result |
-|---|---|
-| Mooneye | 97/97 |
-| SameSuite | 68/68 |
-| Blargg | 51/51 |
-| Mealybug Tearoom | 24/24 pixel-exact |
-| CasualPokePlayer (cpp) | 4/4 |
-| ashiepaws | 3/3 |
-| ax6 | 3/3 |
-| daid | 7/9 (+1 INFO) |
-| acid | 3/5 (+2 INFO) |
-
-The single FAIL in the 264 is daid `ppu_scanline_bgp` on DMG, a
-hardware-unit phase variant: Pocketwright matches SameBoy's DMG-B exactly and
-the reference image came from a unit with different transition points. Tuning
-to it would break Mealybug exactness, so it stays.
+Pure TypeScript, zero runtime dependencies, no WASM, no native code, no
+boot ROM. The core is a plain library: it runs in the browser, Node and
+Bun, deterministic frame-for-frame, which is what makes it embeddable
+anywhere and testable headlessly. The player, CLI and examples are thin
+shells over the same core.
 
 ## Play in the browser
 
@@ -75,8 +57,10 @@ pnpm install && pnpm build
 node examples/headless.mjs your-rom.gb 600
 ```
 
-## CLI
+## CLI, for agents and scripts
 
+Headless and deterministic, so an agent (or CI) can run a ROM, screenshot
+it, script inputs and get a verdict without a display:
 ```bash
 pocketwright info game.gb                          # header facts as JSON
 pocketwright run game.gb --frames 600 --screenshot out.png
@@ -86,6 +70,10 @@ pocketwright run game.gb --press start@60,a@120 --save-ram game.sav
 ```
 
 Model defaults from the cartridge header; `--model DMG|CGB|SGB` overrides.
+`info` prints JSON, `test` exits non-zero on a failing serial verdict, and
+`run` is frame-exact: same ROM, same inputs, same screenshot, every time.
+There is a ready-made agent skill in
+[`skills/pocketwright/SKILL.md`](skills/pocketwright/SKILL.md).
 
 ## Features
 
@@ -117,6 +105,33 @@ npx tsx tools/run-rom-hash.ts --focused   # Mealybug canonical hashes
 Test ROMs are not committed; see [`docs/third-party.md`](docs/third-party.md)
 for provenance and [`CONTRIBUTING.md`](CONTRIBUTING.md) for the accuracy
 rules (evidence-first, no ROM detection, no expected-output data).
+
+## Accuracy
+
+**263/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
+manifest, measured locally with the upstream scoring basis (257 PASS + 3 INFO
+on DMG+CGB = 260/261, plus all 3 SGB rows). For scale, the official board's
+top entries are docboy 258/261 and SameBoy 255/264. Pocketwright is not yet
+listed upstream; the runner that produces this number is in
+[`tools/shootout-run.ts`](tools/shootout-run.ts) and the full methodology is in
+[`docs/accuracy.md`](docs/accuracy.md).
+
+| Suite | Result |
+|---|---|
+| Mooneye | 97/97 |
+| SameSuite | 68/68 |
+| Blargg | 51/51 |
+| Mealybug Tearoom | 24/24 pixel-exact |
+| CasualPokePlayer (cpp) | 4/4 |
+| ashiepaws | 3/3 |
+| ax6 | 3/3 |
+| daid | 7/9 (+1 INFO) |
+| acid | 3/5 (+2 INFO) |
+
+The single FAIL in the 264 is daid `ppu_scanline_bgp` on DMG, a
+hardware-unit phase variant: Pocketwright matches SameBoy's DMG-B exactly and
+the reference image came from a unit with different transition points. Tuning
+to it would break Mealybug exactness, so it stays.
 
 ## License
 
