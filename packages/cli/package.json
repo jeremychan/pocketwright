@@ -3,8 +3,41 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "build": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json",
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
-  "devDependencies": { "typescript": "^5.6.3" }
+  "devDependencies": {
+    "typescript": "^5.6.3"
+  },
+  "description": "Headless CLI for Pocketwright, the accurate TypeScript Game Boy emulator: run ROMs, screenshots, serial test verdicts, benchmarks",
+  "license": "MIT",
+  "bin": {
+    "pocketwright": "./dist/index.js"
+  },
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=18"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jeremychan/pocketwright.git",
+    "directory": "packages/cli"
+  },
+  "keywords": [
+    "gameboy",
+    "emulator",
+    "cli",
+    "headless",
+    "testing"
+  ],
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@pocketwright/core": "workspace:*"
+  }
 }
