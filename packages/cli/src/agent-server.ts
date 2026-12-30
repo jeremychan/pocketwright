@@ -521,7 +521,12 @@ const SPECTATOR = `<!doctype html>
   header{padding:16px 20px 0} h1{font-size:20px;margin:0} h1 span{color:#8fd18b}
   main{display:flex;gap:16px;padding:16px 20px;flex-wrap:wrap}
   #screen{width:min(92vw,560px);aspect-ratio:160/144;image-rendering:pixelated;background:#0a0d10;border:1px solid #2a343d;border-radius:8px}
-  #feed{flex:1;min-width:300px;max-height:75vh;overflow:auto;background:#0a0d10;border:1px solid #2a343d;border-radius:8px;padding:10px 14px;font-family:ui-monospace,monospace;font-size:13px}
+  .side{flex:1;min-width:300px;display:flex;flex-direction:column;gap:16px}
+  .box{background:#0a0d10;border:1px solid #2a343d;border-radius:8px;padding:10px 14px;overflow:auto}
+  .box h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9fb0bc;margin:0 0 8px}
+  #chat{flex:1;min-height:180px;max-height:42vh;font-size:14px}
+  #chat div{padding:4px 0;border-bottom:1px solid #1b232b}
+  #feed{flex:1;min-height:140px;max-height:32vh;font-family:ui-monospace,monospace;font-size:13px}
   #feed div{padding:2px 0;border-bottom:1px solid #1b232b}
   .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}.thought{color:#d6deeb;font-style:italic;font-family:inherit}
   button{background:#1b232b;color:#e8ecef;border:1px solid #33404c;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
@@ -540,10 +545,13 @@ const SPECTATOR = `<!doctype html>
   </div><br>
   <button id="shot">Grab screenshot</button>
   <button id="share">Copy drop-in link</button></div>
-  <div id="feed" aria-live="polite"></div>
+  <div class="side">
+    <div class="box" id="chat" aria-live="polite"><h2>Agent chat</h2></div>
+    <div class="box" id="feed" aria-live="polite"><h2>Commands</h2></div>
+  </div>
 </main>
 <script>
-const feed=document.getElementById("feed"), canvas=document.getElementById("screen"),
+const feed=document.getElementById("feed"), chat=document.getElementById("chat"), canvas=document.getElementById("screen"),
       ctx=canvas.getContext("2d"), meta=document.getElementById("meta"), runstats=document.getElementById("runstats");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
@@ -625,14 +633,14 @@ es.onmessage=(e)=>{
       :ev.action+(ev.button?" "+ev.button:"")+(ev.frames?" ×"+ev.frames+"f":"");
     const who=ev.source==="human"?"human":"agent";
     d.innerHTML='<span class="meta">'+ev.ts.slice(11,19)+' f'+ev.at+'→'+ev.frame+'</span> <span class="'+(who==="human"?"human":"cmd")+'">'+who+': '+what+'</span> <span class="meta">'+ev.hash+'</span>';
-    feed.prepend(d);
+    feed.querySelector("h2").after(d);
     showRun(ev.run);
   }
   if(ev.type==="thought"){
     const d=document.createElement("div"); d.className="thought";
     const t=document.createElement("span"); t.className="meta"; t.textContent=ev.ts.slice(11,19)+" f"+ev.frame+" ";
     const b=document.createElement("span"); b.textContent="💭 "+ev.text;
-    d.append(t,b); feed.prepend(d); showRun(ev.run);
+    d.append(t,b); chat.querySelector("h2").after(d); showRun(ev.run);
   }
   if(ev.type==="state"){title=ev.title+" · "+ev.model;
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
