@@ -131,9 +131,9 @@ export class PPU {
   private stopLcdcWasOn = false;
 
   // interrupt pending flags consumed by Bus/GameBoy
-  private vblankIrqPending = false;
+  vblankIrqPending = false;
   private vblankIrqArmed = false;
-  private statIrqPending = false;
+  statIrqPending = false;
   private statLine = false; // current STAT IRQ line state (level)
   private prevStatLine = false; // for edge detection if needed
 
@@ -174,6 +174,12 @@ export class PPU {
 
   // Fast mode for Blargg tests — skip rendering and heavy history filtering for speed
   public fastMode = false;
+  // Turbo stepping: skip scanline rendering (framebuffer goes stale)
+  // while keeping all PPU timing/STAT/IRQ behaviour exact. The
+  // renderer is side-effect free, so re-enabling before a frame
+  // starts renders that frame fully. Agent macro stepping renders
+  // every 3rd frame for spectators and skips the rest.
+  public skipRender = false;
   // Super-fast for aggregates — skip PPU LY/VBlank entirely, timer-only
   public aggregateFast = false;
 
@@ -2300,7 +2306,7 @@ export class PPU {
   }
 
   private renderScanline(ly: number): void {
-    if (this.fastMode) return;
+    if (this.fastMode || this.skipRender) return;
     if (ly >= 144) return;
     if (!this.isLcdOn()) return;    if (this.fastMode) return;
     if (ly >= 144) return;

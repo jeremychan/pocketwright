@@ -180,8 +180,10 @@ export class GameBoy {
       // than rounding up: (1 >> 1) || 1 ran PPU/APU at double rate.
       // Speed-switch freeze: PPU/APU hold for a few T-cycles while
       // timers keep running (SameBoy GB_advance_cycles).
-      const frozen = (this.bus as any).consumeSpeedSwitchT?.() ? true : false;
-      const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
+      const bus = this.bus;
+      const frozen = (bus.speedSwitchCountdown > 0 || bus.speedSwitchFreeze > 0)
+        ? bus.consumeSpeedSwitchT() : false;
+      const isDouble = bus.key1Double;
       (this.ppu as any).cgbDoubleSpeed = isDouble;
       (this.ppu as any).cpuHalted = this.cpu.halted || this.cpu.stopped;
       let ppuTick: number;
@@ -194,9 +196,8 @@ export class GameBoy {
         this.doubleSpeedCarry = 0;
       }
       if (frozen) ppuTick = 0;
-      const ppuAny = this.ppu as any;
-      const fast = ppuAny.fastMode;
-      const aggFast = ppuAny.aggregateFast;
+      const fast = this.ppu.fastMode || this.ppu.aggregateFast;
+      const aggFast = fast;
       if (this.cartridge.hasRtc) this.cartridge.tickCycles(ppuTick);
       if (aggFast || fast) {
         // Fast path: PPU.tick already does cheap LY, skip HDMA for speed
@@ -214,10 +215,7 @@ export class GameBoy {
       }
       this.ppu.tick(ppuTick);
       // CGB HDMA only transfers during HBlank mode0 — poll each tick
-      const b: any = this.bus as any;
-      if (b.pollHdmaOnHBlank) {
-        b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? (this.ppu as any).mode ?? 0, (this.ppu as any).lyPublic ?? (this.ppu as any).ly ?? 0);
-      }
+      if (bus.hdmaActive) bus.pollHdmaOnHBlank(this.ppu.modePublic, this.ppu.lyPublic);
       this.timer.tick(c); // DIV counts CPU T-cycles, incl. speed-switch freeze
       this.serial.tick(this.timer.div);
       this.queueApuTick(ppuTick, isDouble);
@@ -231,7 +229,7 @@ export class GameBoy {
   // Timing: GB runs at ~4.194304 MHz, ~70224 cycles per frame (154 scanlines * 456 dots)
   /** Advance one video frame (70224 dots, ~59.7 fps). */
   runFrame(): void {
-    const isDouble = (this.bus as any).isDoubleSpeed?.() ? true : false;
+    const isDouble = this.bus.key1Double;
     const baseTarget = 70224;
     // In double-speed, CPU has twice cycles per frame but PPU still 70224 dots.
     const cpuTarget = this.cycles + baseTarget * (isDouble ? 2 : 1);
@@ -258,14 +256,13 @@ export class GameBoy {
       if (this.timer.popInterrupt()) {
         this.bus.requestInterrupt(2);
       }
-      if ((this.ppu as any).consumeVBlankIrq?.()) {
+      if (this.ppu.vblankIrqPending && this.ppu.consumeVBlankIrq()) {
         this.bus.requestInterrupt(0);
       }
-      if ((this.ppu as any).consumeStatIrq?.()) {
+      if (this.ppu.statIrqPending && this.ppu.consumeStatIrq()) {
         this.bus.requestInterrupt(1);
       }
-      const b: any = this.bus as any;
-      if (b.pollHdmaOnHBlank) b.pollHdmaOnHBlank((this.ppu as any).modePublic ?? 0, (this.ppu as any).lyPublic ?? 0);
+      if (this.bus.hdmaActive) this.bus.pollHdmaOnHBlank(this.ppu.modePublic, this.ppu.lyPublic);
       this.cycles += stepped;
       // Fix for cpu_instrs aggregate hang: PPU stuck in mode 3 (LY 90 cil 209, LY 103 cil 1, etc)
       // Root cause: CPU JP infinite loop not ticking PPU correctly (pendingCycles bug)
@@ -323,6 +320,16 @@ export class GameBoy {
 
   runFrames(n: number): void {
     for (let i = 0; i < n; i++) this.runFrame();
+  }
+
+  /**
+   * Turbo stepping: while enabled, scanline rendering is skipped
+   * (framebuffer stale) but PPU timing, STAT, IRQs and all other
+   * emulation stay exact. Disable before a frame starts to render
+   * that frame fully. For fast-forwarding intermediate frames.
+   */
+  setSkipRender(skip: boolean): void {
+    this.ppu.skipRender = skip;
   }
 
   runUntil(predicate: (gb: GameBoy) => boolean, maxFrames = 60_000): boolean {

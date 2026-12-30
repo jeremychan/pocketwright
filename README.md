@@ -143,9 +143,12 @@ curl -X POST localhost:8317/macro -d '{"steps":[
 
 Primitives: `{press, frames}`, `{step}`, `{repeat:{press, frames,
 gapFrames}, until, maxIterations}`, `{hold, until, maxFrames}`.
-Conditions, checked every frame: `stableFrames` (hash unchanged N
-frames), `hashChanges`, `hashEquals`, `regionChanges:{x,y,w,h}`,
-`framesElapsed`. Response: `framesAdvanced`, `iterations`,
+Conditions: `stableFrames` (hash unchanged N frames), `hashChanges`,
+`hashEquals`, `regionChanges:{x,y,w,h}`, `framesElapsed`. Turbo
+stepping skips scanline rendering on intermediate frames (PPU timing
+stays exact), renders every 6th frame for spectators and condition
+checks (`hashEquals` checks every frame), and streams those frames
+during the macro, so movement is continuous, not snapshots. Response: `framesAdvanced`, `iterations`,
 `finalHash`, `conditionMet`/`timedOut`, per-step results, optional
 base64 `screenshot`. A timed-out conditional step stops the macro.
 Macros are recorded in the JSONL log as one command and replay
