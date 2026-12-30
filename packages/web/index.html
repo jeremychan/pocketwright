@@ -31,8 +31,8 @@
 </head>
 <body>
 <h1>Pocket<span>wright</span></h1>
-<p class="sub">The most accurate TypeScript Game Boy emulator — 263/264 on GBEmulatorShootout.
-DMG, Game Boy Color and Super Game Boy. Your ROM never leaves this tab.</p>
+<p class="sub">Game Boy, Game Boy Color and Super Game Boy in your browser.
+Pure TypeScript. Your ROM never leaves this tab.</p>
 
 <div id="screen-wrap">
   <canvas id="screen" width="160" height="144"></canvas>
@@ -58,9 +58,15 @@ DMG, Game Boy Color and Super Game Boy. Your ROM never leaves this tab.</p>
   <a href="https://github.com/jeremychan/pocketwright">Source</a>
 </footer>
 
+<script>
+window.__pwBooted = false;
+setTimeout(() => { if (!window.__pwBooted) document.getElementById("status").textContent =
+  "Player failed to start. Serve the repo root over http (pnpm play) and open /packages/web/ — opening the file directly will not work."; }, 2500);
+</script>
 <script type="module">
-import { GameBoy } from "../../packages/core/dist/index.js";
+import { GameBoy } from "../core/dist/index.js";
 
+window.__pwBooted = true;
 const canvas = document.getElementById("screen");
 const ctx = canvas.getContext("2d");
 const status = document.getElementById("status");
@@ -161,7 +167,10 @@ async function loadRom(bytes, name) {
 }
 
 async function handleFile(file) {
-  if (file) loadRom(new Uint8Array(await file.arrayBuffer()), file.name);
+  if (!file) return;
+  status.textContent = `Loading ${file.name}...`;
+  try { await loadRom(new Uint8Array(await file.arrayBuffer()), file.name); }
+  catch (e) { console.error(e); status.textContent = `Could not load ${file.name}: ${e.message || e}`; }
 }
 drop.addEventListener("click", () => fileInput.click());
 fileInput.addEventListener("change", () => handleFile(fileInput.files[0]));
