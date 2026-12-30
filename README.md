@@ -8,6 +8,8 @@ any TypeScript/JavaScript app, or drive it headless from the CLI.
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
 
 
+![Pocketwright player running a Game Boy Color ROM in the browser](docs/assets/player.png)
+
 ## Tech stack
 
 Pure TypeScript, zero runtime dependencies, no WASM, no native code, no
