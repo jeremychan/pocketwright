@@ -122,6 +122,17 @@ That is the capture story: share the log, anyone can reproduce the
 exact session frame-for-frame. No auth yet, so serve on localhost or a
 trusted network only.
 
+### Link cable over the internet
+
+Two instances, one room code. The agent server doubles as a relay:
+both players open the [browser player](https://jeremychan.github.io/pocketwright/),
+enter the same link room code, and connect — serial bytes swap through
+`ws://<server>:8317/link?room=<code>`. Headless/embedder side, the core
+exposes `gb.linkTo(otherGb)` for same-process bit-level link and
+`gb.setSerialTransport(fn)` + `gb.serial.receiveByte(byte)` for byte
+transport over any channel. The relay forwards messages verbatim, so
+WebRTC signaling can ride it later for direct peer-to-peer sessions.
+
 Transport note: WebRTC was evaluated first. A real video track needs a
 VP8/H264 encoder with no maintained pure/wasm option for Node, and
 datachannel frames need UDP, which is blocked in some sandboxes and
@@ -142,8 +153,7 @@ without changing session semantics.
 - **Audio** capture as interleaved stereo Float32 at your sample rate
 - **Zero dependencies**, pure TypeScript, runs in browser, Node and Bun
 
-Known limits, honestly: no link-cable multiplayer between instances, no
-rewind, SGB BIOS border artwork/intro and SNES-side execution unmodelled,
+Known limits, honestly: no rewind, SGB BIOS border artwork/intro and SNES-side execution unmodelled,
 no cheat support. Current state and approximations are tracked in
 [`STATUS.md`](STATUS.md).
 
