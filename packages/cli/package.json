@@ -38,6 +38,7 @@
     "access": "public"
   },
   "dependencies": {
-    "@pocketwright/core": "workspace:*"
+    "@pocketwright/core": "workspace:*",
+    "werift": "0.29.4"
   }
 }

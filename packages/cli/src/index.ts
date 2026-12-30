@@ -114,6 +114,7 @@ Usage:
   pocketwright serve <rom> [--port 8317]       agent server + spectator page
                              [--record session.jsonl] [--realtime]
                             [--room code] [--no-copilot]
+                            [--stun stun:host:port,...]
   pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
                                                verify frame hashes
 
@@ -129,6 +130,8 @@ Options:
   --realtime             serve: advance at 59.7fps instead of on command
   --room code            serve: drop-in room code for spectator link
   --no-copilot           serve: spectators cannot send joypad inputs
+  --stun urls            serve: comma-separated STUN urls for WebRTC
+                         spectators behind NAT (TURN not bundled)
 `;
 
 async function main() {
@@ -146,6 +149,7 @@ async function main() {
       realtime: flags.has("realtime"),
       copilot: !flags.has("no-copilot"),
       room: flags.get("room"),
+      stun: flags.get("stun")?.split(",").map((u) => u.trim()).filter(Boolean),
     });
     return;
   }

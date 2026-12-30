@@ -48,6 +48,10 @@ curl -o frame.png localhost:8317/screen.png
 curl -N localhost:8317/events    # SSE command feed, human/agent tagged
 # WS ws://localhost:8317/stream?room=<code>  binary palette-RLE frame stream
 #    send {"type":"input","button":"a","action":"press"} to co-pilot
+# POST /webrtc/offer {room, sdp} -> {type:"answer",sdp} bundled ICE;
+#    datachannel carries same frames/inputs, spectator tries it first.
+#    Behind NAT: serve --stun stun:host:port (TURN not bundled).
+#    Headless check: node tools/webrtc-check.mjs http://localhost:8317 <room>
 pocketwright replay game.gb session.jsonl   # deterministic re-execution, hash-verified
 ```
 
