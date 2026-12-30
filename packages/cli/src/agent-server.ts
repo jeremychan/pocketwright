@@ -43,7 +43,7 @@ import { deflateSync } from "node:zlib";
 import { createHash, randomBytes } from "node:crypto";
 import type { Socket } from "node:net";
 import { GameBoy, type GameBoyModel } from "@pocketwright/core";
-import { toGray, estimateShift } from "./scroll.js";
+import { toGray, estimateShift, sceneChangeFraction } from "./scroll.js";
 
 const BUTTONS = ["up", "down", "left", "right", "a", "b", "start", "select"];
 
@@ -241,7 +241,10 @@ function stateOf(s: AgentSession) {
 export function encodeStreamFrame(s: AgentSession): Buffer {
   const sgb = s.gb.model === "SGB";
   const w = sgb ? 256 : 160, h = sgb ? 224 : 144;
-  const fb = sgb ? s.gb.framebufferSGB() : s.gb.framebuffer();
+  // Snapshot: never encode the live mutable framebuffer. Encoding
+  // is synchronous today, but the copy guarantees a torn frame can
+  // never reach spectators if encoding/streaming becomes async.
+  const fb = (sgb ? s.gb.framebufferSGB() : s.gb.framebuffer()).slice();
   const px = w * h;
   const head = Buffer.alloc(14);
   head.write("PWFR", 0, "ascii");
@@ -406,8 +409,11 @@ export interface MacroStepResult {
   blocked?: boolean;
   /** walk: whole tiles of background scroll achieved. */
   tilesMoved?: number;
-  /** walk: total background scroll, px (16px = 1 tile). */
+  /** walk: total background scroll, px (16px = 1 tile), measured
+   *  through the settle so it reflects the final tile position. */
   scrollPx?: number;
+  /** walk: scrollPx - tiles*16 (0 = landed exactly aligned). */
+  overshootPx?: number;
 }
 
 /** Validate the whole macro before executing any of it. */
@@ -431,6 +437,11 @@ function validateMacro(steps: unknown): Record<string, unknown>[] {
       if (!DIRECTIONS.includes(dir)) throw new Error(`walk needs a direction (up/down/left/right), got ${dir}`);
       const tiles = st.tiles === undefined ? 1 : Number(st.tiles);
       if (!Number.isInteger(tiles) || tiles < 1 || tiles > 128) throw new Error("walk tiles must be 1-128");
+      if (st.until !== undefined) validateCondition(st.until);
+      if (st.maxTiles !== undefined) {
+        const mt = Number(st.maxTiles);
+        if (!Number.isInteger(mt) || mt < 1 || mt > 128) throw new Error("walk maxTiles must be 1-128");
+      }
       checkFrames(st.maxFrames, 0, MACRO_MAX_FRAMES);
     }
     if ("repeat" in st) {
@@ -443,6 +454,25 @@ function validateMacro(steps: unknown): Record<string, unknown>[] {
     }
   }
   return steps as Record<string, unknown>[];
+}
+
+/** Strict intent sequence: a short route of intent primitives
+ *  (walk/press/hold-until-visible/repeat-until-visible) executed
+ *  sequentially with feedback; a blocked/timed-out step stops the
+ *  rest. Blind frame-count steps (step, hold framesElapsed) are
+ *  assisted-only: a human plans "down 1, right 2, up 1, A" while
+ *  watching, and the bump interrupts the plan. */
+function validateStrictSteps(rawSteps: unknown): void {
+  if (!Array.isArray(rawSteps)) return; // validateMacro reports shape
+  for (const step of rawSteps) {
+    const st = step as Record<string, unknown>;
+    if ("step" in st)
+      throw new Error("strict mode: blind frame-count step is assisted category (use walk/press/hold-until/repeat-until intent primitives)");
+    if ("hold" in st && st.until && typeof st.until === "object" && "framesElapsed" in (st.until as object))
+      throw new Error("strict mode: hold framesElapsed is blind frame-counting, assisted category (hold until a visible condition)");
+    if ("repeat" in st && st.until && typeof st.until === "object" && "framesElapsed" in (st.until as object))
+      throw new Error("strict mode: repeat framesElapsed is blind frame-counting, assisted category (repeat until a visible condition)");
+  }
 }
 
 // Turbo stepping: intermediate frames skip scanline rendering
@@ -467,12 +497,11 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
   // Strict category: one intent primitive per decision (press,
   // walk N tiles, hold/repeat until a visible condition). Blind
   // multi-step routes are assisted-category scripting.
-  if (s.strict && Array.isArray(rawSteps) && rawSteps.length > 1)
-    throw new Error(`strict mode: one primitive per /macro call, got ${rawSteps.length} steps (multi-step macros are assisted category)`);
+  if (s.strict) validateStrictSteps(rawSteps);
   const steps = validateMacro(rawSteps);
   const startFrame = s.frame;
   const results: MacroStepResult[] = [];
-  let iterations = 0, conditionMet = true, timedOut = false;
+  let iterations = 0, conditionMet = true, timedOut = false, blockedStep: number | undefined;
   const budget = () => s.frame - startFrame < MACRO_MAX_FRAMES;
   // One frame; render decides skipRender for that frame.
   const advance = function* (render: boolean): Generator<boolean> {
@@ -481,7 +510,8 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
     yield render;
   };
 
-  for (const st of steps) {
+  for (let stepIdx = 0; stepIdx < steps.length; stepIdx++) {
+    const st = steps[stepIdx];
     const stepStart = s.frame;
     if ("press" in st) {
       const button = checkButton(st.press);
@@ -526,7 +556,7 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       }
       s.gb.release(button); s.held.delete(button);
       results.push({ type: "hold", frames: s.frame - stepStart, conditionMet: met, timedOut: !met && !blocked, blocked });
-      if (!met) { conditionMet = false; timedOut = !blocked; break; }
+      if (!met) { conditionMet = false; timedOut = !blocked; blockedStep = stepIdx; break; }
     } else if ("walk" in st) {
       // Walk N tiles: hold the direction, count background scroll
       // (16px = 1 tile) via generic shift estimation between
@@ -534,7 +564,17 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       // reproduces the same stopping point. Blocked (collision)
       // ends early with tilesMoved < tiles.
       const dir = checkButton(st.walk);
-      const tiles = st.tiles === undefined ? 1 : Number(st.tiles);
+      // Conditional walk: {walk, until:{hashChanges|regionChanges|
+      // stableFrames}, maxTiles} walks until the screen changes
+      // scene (map transition), {walk, untilBlocked:true, maxTiles}
+      // walks until collision. E.g. leave a building: walk left 2,
+      // then walk down until screen changes.
+      const untilBlocked = st.untilBlocked === true;
+      const until = st.until !== undefined ? validateCondition(st.until) : undefined;
+      const conditional = untilBlocked || until !== undefined;
+      const tiles = conditional
+        ? (st.maxTiles === undefined ? 32 : Number(st.maxTiles))
+        : (st.tiles === undefined ? 1 : Number(st.tiles));
       const maxFrames = st.maxFrames !== undefined
         ? checkFrames(st.maxFrames, 0, MACRO_MAX_FRAMES)
         : tiles * 64 + 120;
@@ -545,39 +585,64 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       let prevGray = toGray(fb, w, h);
       let scrollPx = 0, blocked = false;
       let stallHash = fastHash(s), lastHashChange = 0, lastScroll = 0;
-      const targetPx = tiles * 16 - 3; // release just shy; settle completes the tile
-      s.gb.press(dir); s.held.add(dir);
-      while (scrollPx < targetPx && !blocked
-        && s.frame - stepStart < maxFrames && budget()) {
-        const next = s.frame - stepStart + 1;
-        const checkNow = next % 2 === 0; // render every 2nd: ~2px scroll per check
-        yield* advance(checkNow);
-        if (!checkNow) continue;
-        const at = s.frame - stepStart;
+      // Precision: render+measure every frame (1px/frame at
+      // Pokemon tile speed = 16 frames/tile), release 2px shy of
+      // the tile boundary, then measure scroll through the settle
+      // until it stops, so scrollPx/overshootPx reflect the final
+      // aligned position, not the release point. Turn-in-place
+      // frames produce no scroll and simply don't count.
+      const targetPx = tiles * 16 - 2;
+      let sceneChanged = false;
+      const measure = () => {
         const cur = displayFrame(s);
         const gray = toGray(cur.fb, cur.w, cur.h);
         const est = estimateShift(prevGray, gray, w, h, axis, sign);
+        if (until && ("hashChanges" in until || "regionChanges" in until)) {
+          // Discontinuity after accounting for scroll: normal
+          // walking aligns, a new scene does not.
+          const sc = sceneChangeFraction(prevGray, gray, w, h, axis, sign);
+          if (sc.fraction > 0.35) sceneChanged = true;
+        }
         prevGray = gray;
-        if (est.shift !== 0) { scrollPx += Math.abs(est.shift); lastScroll = at; }
+        return Math.abs(est.shift);
+      };
+      s.gb.press(dir); s.held.add(dir);
+      while (scrollPx < targetPx && !blocked && !sceneChanged
+        && s.frame - stepStart < maxFrames && budget()) {
+        yield* advance(true);
+        const at = s.frame - stepStart;
+        const moved = measure();
+        if (moved !== 0) { scrollPx += moved; lastScroll = at; }
+        if (until && "stableFrames" in until
+          && at - lastHashChange >= until.stableFrames && at > until.stableFrames)
+          sceneChanged = true; // screen settled: condition met
         const hash = fastHash(s);
         if (hash !== stallHash) { stallHash = hash; lastHashChange = at; }
         if (at - lastHashChange >= STALL_FRAMES) blocked = true;
         else if (at - lastScroll >= NO_SCROLL_FRAMES) blocked = true;
       }
       s.gb.release(dir); s.held.delete(dir);
-      const met = scrollPx >= targetPx;
-      if (met) {
-        // Settle: let the final tile step finish so the screenshot
-        // is tile-aligned, without holding into the next tile.
-        yield* advanceFrames(s, Math.min(12, Math.max(0, MACRO_MAX_FRAMES - (s.frame - startFrame))));
+      const met = conditional
+        ? (untilBlocked ? blocked : sceneChanged)
+        : scrollPx >= targetPx;
+      if (met && !conditional) {
+        // Settle: character completes the current tile after
+        // release. Measure until scroll stops (max 20 frames) so
+        // the reported position is the landed one.
+        let still = 0;
+        for (let i = 0; i < 20 && still < 4 && budget(); i++) {
+          yield* advance(true);
+          const moved = measure();
+          if (moved !== 0) { scrollPx += moved; still = 0; } else still++;
+        }
       }
-      const tilesMoved = met ? tiles : Math.min(tiles, Math.floor((scrollPx + 8) / 16));
+      const tilesMoved = Math.min(tiles, Math.round(scrollPx / 16));
       results.push({
         type: "walk", frames: s.frame - stepStart,
-        conditionMet: met, timedOut: !met && !blocked, blocked,
-        tilesMoved, scrollPx,
+        conditionMet: met, timedOut: !met && !blocked, blocked: untilBlocked ? false : blocked,
+        tilesMoved, scrollPx, overshootPx: conditional ? 0 : scrollPx - tiles * 16,
       });
-      if (!met) { conditionMet = false; timedOut = !blocked; break; }
+      if (!met) { conditionMet = false; timedOut = !blocked; blockedStep = stepIdx; break; }
     } else { // repeat
       const r = st.repeat as Record<string, unknown>;
       const button = checkButton(r.press);
@@ -605,19 +670,20 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       }
       iterations += iters;
       results.push({ type: "repeat", frames: s.frame - stepStart, iterations: iters, conditionMet: met, timedOut: !met });
-      if (!met) { conditionMet = false; timedOut = true; break; }
+      if (!met) { conditionMet = false; timedOut = true; blockedStep = stepIdx; break; }
     }
   }
   s.gb.setSkipRender(false);
-  return macroResultOf(s, startFrame, iterations, conditionMet, timedOut, results);
+  return macroResultOf(s, startFrame, iterations, conditionMet, timedOut, results, blockedStep);
 }
 
 function macroResultOf(s: AgentSession, startFrame: number, iterations: number,
-  conditionMet: boolean, timedOut: boolean, results: MacroStepResult[]) {
+  conditionMet: boolean, timedOut: boolean, results: MacroStepResult[], blockedStep?: number) {
   return {
     framesAdvanced: s.frame - startFrame, iterations,
     finalHash: frameHash(s.gb), conditionMet, timedOut,
     blocked: results.some((r) => r.blocked),
+    ...(blockedStep !== undefined ? { blockedStep } : {}),
     tilesMoved: results.reduce((n, r) => n + (r.tilesMoved ?? 0), 0),
     results,
   };
@@ -732,8 +798,7 @@ export function enqueueCommand(s: AgentSession, cmd: Record<string, unknown>,
   // Validate now, not at execution: a queued command the agent
   // believes in must not fail silently minutes later.
   if (cmd.action === "macro") {
-    if (s.strict && Array.isArray(cmd.steps) && cmd.steps.length > 1)
-      throw new Error(`strict mode: one primitive per /macro call, got ${cmd.steps.length} steps (multi-step macros are assisted category)`);
+    if (s.strict) validateStrictSteps(cmd.steps);
     validateMacro(cmd.steps);
   }
   const cap = queueCap(s);
@@ -937,7 +1002,7 @@ function onFrame(data){
   const dv=new DataView(data);
   curFrame=dv.getUint32(4,true);
   const w=dv.getUint16(8,true), h=dv.getUint16(10,true);
-  if(canvas.width!==w){canvas.width=w;canvas.height=h;canvas.style.aspectRatio=w+"/"+h;}
+  if(canvas.width!==w||canvas.height!==h){canvas.width=w;canvas.height=h;canvas.style.aspectRatio=w+"/"+h;}
   const img=ctx.createImageData(w,h), out=img.data;
   if(buf[12]===0){out.set(buf.subarray(14,14+w*h*4));}
   else{
@@ -948,7 +1013,7 @@ function onFrame(data){
     if(buf[12]===3){for(let i=0;i<w*h;i++)put(buf[dataOff+i]);}
     else{let p=dataOff;while(p<buf.length){
       const run=buf[p]|(buf[p+1]<<8), idx=buf[p+2]; p+=3;
-      for(let i=0;i<run;i++)put(idx);
+      for(let i=0;i<run&&px<w*h;i++)put(idx);
     }}
   }
   ctx.putImageData(img,0,0);
@@ -1394,7 +1459,7 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);
     if (realtime) console.log(`  realtime mode: frames advance at 59.7fps`);
     console.log(`  pace: ${Number.isFinite(s.pace) ? `${s.pace}x realtime (watchable)` : "max (turbo macro stepping)"}`);
-    if (s.strict) console.log(`  strict run category: realtime pace 1, one intent primitive per /macro call${s.copilot || s.chatEnabled ? " (copilot/chat on: assistance counted)" : " (clean: no copilot/chat)"}`);
+    if (s.strict) console.log(`  strict run category: realtime pace 1, intent primitives/sequences per /macro call${s.copilot || s.chatEnabled ? " (copilot/chat on: assistance counted)" : " (clean: no copilot/chat)"}`);
   });
   server.on("close", () => {
     if (timer) clearInterval(timer);

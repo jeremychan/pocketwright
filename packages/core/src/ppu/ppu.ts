@@ -1664,6 +1664,14 @@ export class PPU {
             this.enterVBlank();
           } else if (this.ly === 0 && oldLy === 153) {
             this.winLineCounter = 0;
+            // Window renderer state resets at LY143 in renderScanline;
+            // with skipRender (turbo stepping) that frame may never
+            // render, leaving window_y stale so the next rendered
+            // frame draws the dialogue window offset/clipped. Reset
+            // at the frame boundary in tick, render or not.
+            (this as any).window_y = 0xFF;
+            (this as any).wx_triggered = false;
+            (this as any).window_tile_x = 0;
             this.wyTriggered = false;
             this.wyTriggerLine = -1;
             this.firstLineAfterEnable = false;

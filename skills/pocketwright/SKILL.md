@@ -99,10 +99,16 @@ Recorded as one JSONL command; replay reproduces it.
 
 Run categories (declare which one a timed run is):
 - **Strict** (`serve --strict --realtime`): pace 1 forced,
-  screenshot-only, ONE intent primitive per /macro call (press,
-  walk N tiles, hold/repeat until visible condition), decision
-  latency counts, no RAM/pathfinder/save-state reloads/blind
-  multi-step routes/turbo — server rejects multi-step macros,
+  screenshot-only, intent primitives per /macro call (press,
+  walk N tiles, hold/repeat until visible condition); short intent
+  sequences legal ([walk down1, walk right2, walk up1, press a] —
+  human plans a short route while watching, blocked step stops the
+  rest, blockedStep reports which). Conditional walk:
+  {walk:"down",until:{hashChanges:true},maxTiles:10} until scene
+  change (leave building), {walk:"down",untilBlocked:true,
+  maxTiles:10} until collision as success. Decision latency counts, no
+  RAM/pathfinder/save-state reloads/blind frame-count scripting/
+  turbo — server rejects step/hold-framesElapsed sequences,
   `--pace >1` and `/load`. Copilot/chat allowed but counted in
   run stats; clean run omits `--copilot --chat`. Publish JSONL
   replay (records run-config + every command). Walk is legal:

@@ -191,12 +191,20 @@ do is execute a preplanned 40-step route while thinking about
 something else, or fast-forward the game. So two categories:
 
 **Strict** (`serve --strict --realtime`): realtime pace 1 forced,
-screenshot-only perception, one intent primitive per decision —
+screenshot-only perception, intent primitives per decision —
 `press`, `walk` N tiles, `hold`/`repeat` until a visible condition.
+A short intent sequence is strict-legal ("down 1, right 2, up 1, A"):
+a human plans a short route while watching, each step executes with
+feedback, and a blocked step stops the rest of the sequence
+(`blockedStep` reports which). Conditional walk leaves buildings:
+`{walk:"down", until:{hashChanges:true}, maxTiles:10}` walks until
+the scene changes (map transition, detected as a frame discontinuity
+normal scroll cannot explain), `{walk:"down", untilBlocked:true,
+maxTiles:10}` walks until collision as success.
 Decision latency counts in full: while the agent looks at a
 screenshot, the game clock runs. No RAM reading, no pathfinder, no
-save-state reloads (`/load` is disabled), no blind multi-step
-routes (multi-step `/macro` calls are rejected), no turbo
+save-state reloads (`/load` is disabled), no blind frame-count
+scripting (`step` / `hold framesElapsed` sequences are rejected), no turbo
 (`--pace` above 1 is rejected). Human interventions and chat
 messages are still possible with `--copilot`/`--chat`, but they are
 counted in run stats and declared; a clean strict run omits both.
