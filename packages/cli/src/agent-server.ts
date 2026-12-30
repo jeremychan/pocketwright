@@ -91,6 +91,11 @@ export interface StreamPeer {
   close(): void;
 }
 
+export interface ChatMessage {
+  id: number; type: "chat"; source: "human"; name: string; text: string;
+  frame: number; hash: string; ts: string; run: ReturnType<typeof runStats>;
+}
+
 export interface AgentSession {
   gb: GameBoy;
   romPath: string;
@@ -101,12 +106,17 @@ export interface AgentSession {
   peers: Set<StreamPeer>;
   room: string;
   copilot: boolean;
+  chatEnabled: boolean;
+  chatInbox: ChatMessage[];      // last 200 human messages, agent polls
+  nextChatId: number;            // monotonic, survives inbox trimming
+  chatRate: Map<string, number[]>; // per-IP timestamps, 10/min
   lastStreamHash: string;
   // Run management: wall-clock + decision economy for timed runs.
   statsStartMs: number;
   statsFrame0: number;
   decisions: number;      // agent press/macro calls
   interventions: number;  // human co-pilot presses
+  chatMessages: number;   // human chat messages (assistance, not interventions)
   autosavePath?: string;
   lastAutosaveFrame: number;
 }
@@ -117,8 +127,9 @@ export async function newSession(romPath: string, model?: string, recordPath?: s
   await gb.loadRom(rom, romPath);
   const s: AgentSession = {
     gb, romPath, frame: 0, held: new Set(), recordPath, listeners: new Set(),
-    peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false, lastStreamHash: "",
-    statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0,
+    peers: new Set(), room: randomBytes(3).toString("hex"), copilot: false,
+    chatEnabled: false, chatInbox: [], nextChatId: 1, chatRate: new Map(), lastStreamHash: "",
+    statsStartMs: Date.now(), statsFrame0: 0, decisions: 0, interventions: 0, chatMessages: 0,
     lastAutosaveFrame: -1,
   };
   if (recordPath) {
@@ -183,6 +194,7 @@ export function runStats(s: AgentSession) {
   const frames = s.frame - s.statsFrame0;
   return {
     elapsedMs, decisions: s.decisions, interventions: s.interventions,
+    chatMessages: s.chatMessages,
     frames: s.frame,
     fps: elapsedMs > 0 ? Math.round((frames / (elapsedMs / 1000)) * 10) / 10 : 0,
   };
@@ -194,6 +206,7 @@ function stateOf(s: AgentSession) {
     title: s.gb.cartridgeInfo().title, rom: s.romPath,
     pc: s.gb.cpu.pc, sp: s.gb.cpu.sp, held: [...s.held],
     room: s.room, peers: s.peers.size, copilot: s.copilot,
+    chatEnabled: s.chatEnabled, chatLastId: s.nextChatId - 1,
     run: runStats(s),
   };
 }
@@ -479,6 +492,39 @@ export function postThought(s: AgentSession, text: string) {
   return entry;
 }
 
+export class ChatError extends Error {
+  constructor(message: string, readonly status: number) { super(message); }
+}
+
+/** Human-to-agent chat: a hint channel from spectators to the agent.
+ *  Off by default (--chat), like co-pilot intervention. Broadcast to
+ *  the feed, recorded in the JSONL log (replay skips chat; it carries
+ *  no frames), and kept in an inbox the agent polls between decisions.
+ *  Counted as chatMessages: assistance to publish for record runs,
+ *  neither a decision nor a joypad intervention. Room code is the
+ *  only gate; no identity or moderation, trusted networks only. */
+export function postChat(s: AgentSession, body: Record<string, unknown>, ip: string): ChatMessage {
+  if (!s.chatEnabled) throw new ChatError("chat is disabled (enable with --chat)", 403);
+  const text = String(body.text ?? "").trim();
+  if (!text) throw new ChatError("chat text required", 400);
+  if (text.length > 500) throw new ChatError("chat text over 500 characters", 400);
+  const now = Date.now();
+  const hits = (s.chatRate.get(ip) ?? []).filter((t) => now - t < 60000);
+  if (hits.length >= 10) throw new ChatError("chat rate limit: 10 messages per minute", 429);
+  hits.push(now); s.chatRate.set(ip, hits);
+  const name = String(body.name ?? "").trim().slice(0, 32) || "spectator";
+  s.chatMessages++;
+  const entry: ChatMessage = {
+    id: s.nextChatId++, type: "chat", source: "human", name, text,
+    frame: s.frame, hash: frameHash(s.gb), ts: new Date().toISOString(), run: runStats(s),
+  };
+  s.chatInbox.push(entry);
+  if (s.chatInbox.length > 200) s.chatInbox.splice(0, s.chatInbox.length - 200);
+  if (s.recordPath) appendFileSync(s.recordPath, JSON.stringify(entry) + "\n");
+  broadcast(s, entry);
+  return entry;
+}
+
 /** Autosave: whole-machine save state + run stats, written atomically.
  *  Resume restores frame and counters so a timed run survives a restart. */
 export function writeAutosave(s: AgentSession, path: string) {
@@ -486,7 +532,7 @@ export function writeAutosave(s: AgentSession, path: string) {
     type: "pocketwright-autosave", version: 1,
     rom: s.romPath, model: s.gb.model, title: s.gb.cartridgeInfo().title,
     frame: s.frame, savedAt: new Date().toISOString(),
-    stats: { decisions: s.decisions, interventions: s.interventions, elapsedMs: Date.now() - s.statsStartMs },
+    stats: { decisions: s.decisions, interventions: s.interventions, chatMessages: s.chatMessages, elapsedMs: Date.now() - s.statsStartMs },
     state: s.gb.saveState(),
   };
   writeFileSync(path + ".tmp", JSON.stringify(payload));
@@ -504,6 +550,7 @@ export function loadAutosave(s: AgentSession, path: string): { frame: number; sa
   s.held.clear();
   s.decisions = Number(payload.stats?.decisions ?? 0);
   s.interventions = Number(payload.stats?.interventions ?? 0);
+  s.chatMessages = Number(payload.stats?.chatMessages ?? 0);
   // Keep the run clock continuous across the restart.
   s.statsStartMs = Date.now() - Number(payload.stats?.elapsedMs ?? 0);
   s.statsFrame0 = s.frame;
@@ -524,11 +571,16 @@ const SPECTATOR = `<!doctype html>
   .side{flex:1;min-width:300px;display:flex;flex-direction:column;gap:16px}
   .box{background:#0a0d10;border:1px solid #2a343d;border-radius:8px;padding:10px 14px;overflow:auto}
   .box h2{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:#9fb0bc;margin:0 0 8px}
-  #chat{flex:1;min-height:180px;max-height:42vh;font-size:14px}
-  #chat div{padding:4px 0;border-bottom:1px solid #1b232b}
+  #chat{flex:1;min-height:180px;max-height:42vh;font-size:14px;display:flex;flex-direction:column}
+  #chatlog{flex:1;overflow:auto}
+  #chatlog div{padding:4px 0;border-bottom:1px solid #1b232b}
+  #chatform{display:flex;gap:8px;margin-top:10px}
+  #chatinput{flex:1;background:#101418;color:#e8ecef;border:1px solid #33404c;border-radius:6px;padding:7px 10px;font:inherit}
+  #chatinput:disabled,#chatsend:disabled{opacity:.45;cursor:not-allowed}
+  #chathint{font-size:12px;margin:6px 0 0}
   #feed{flex:1;min-height:140px;max-height:32vh;font-family:ui-monospace,monospace;font-size:13px}
   #feed div{padding:2px 0;border-bottom:1px solid #1b232b}
-  .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}.thought{color:#d6deeb;font-style:italic;font-family:inherit}
+  .cmd{color:#8fd18b}.human{color:#e8c87a}.meta{color:#9fb0bc}.thought{color:#d6deeb;font-style:italic;font-family:inherit}.chat-human{color:#e8ecef}.chat-human b{color:#e8c87a}
   button{background:#1b232b;color:#e8ecef;border:1px solid #33404c;border-radius:6px;padding:7px 12px;font:inherit;cursor:pointer}
   .pad button{min-width:48px;touch-action:none;user-select:none}
 </style></head><body>
@@ -546,12 +598,19 @@ const SPECTATOR = `<!doctype html>
   <button id="shot">Grab screenshot</button>
   <button id="share">Copy drop-in link</button></div>
   <div class="side">
-    <div class="box" id="chat" aria-live="polite"><h2>Agent chat</h2></div>
+    <div class="box" id="chat"><h2>Agent chat</h2>
+      <div id="chatlog" aria-live="polite"></div>
+      <form id="chatform">
+        <input id="chatinput" maxlength="500" placeholder="Chat to the agent…" disabled>
+        <button id="chatsend" type="submit" disabled>Send</button>
+      </form>
+      <p class="meta" id="chathint">Chat is off. Start serve with --chat to let spectators message the agent.</p>
+    </div>
     <div class="box" id="feed" aria-live="polite"><h2>Commands</h2></div>
   </div>
 </main>
 <script>
-const feed=document.getElementById("feed"), chat=document.getElementById("chat"), canvas=document.getElementById("screen"),
+const feed=document.getElementById("feed"), chatlog=document.getElementById("chatlog"), canvas=document.getElementById("screen"),
       ctx=canvas.getContext("2d"), meta=document.getElementById("meta"), runstats=document.getElementById("runstats");
 const room=new URLSearchParams(location.search).get("room")||"";
 let frames=0, fps=0, lastFpsT=performance.now(), curFrame=0, title="";
@@ -640,9 +699,16 @@ es.onmessage=(e)=>{
     const d=document.createElement("div"); d.className="thought";
     const t=document.createElement("span"); t.className="meta"; t.textContent=ev.ts.slice(11,19)+" f"+ev.frame+" ";
     const b=document.createElement("span"); b.textContent="💭 "+ev.text;
-    d.append(t,b); chat.querySelector("h2").after(d); showRun(ev.run);
+    d.append(t,b); chatlog.prepend(d); showRun(ev.run);
   }
-  if(ev.type==="state"){title=ev.title+" · "+ev.model;
+  if(ev.type==="chat"){
+    const d=document.createElement("div"); d.className="chat-human";
+    const t=document.createElement("span"); t.className="meta"; t.textContent=ev.ts.slice(11,19)+" f"+ev.frame+" ";
+    const n=document.createElement("b"); n.textContent=ev.name+": ";
+    const b=document.createElement("span"); b.textContent=ev.text;
+    d.append(t,n,b); chatlog.prepend(d); showRun(ev.run);
+  }
+  if(ev.type==="state"){title=ev.title+" · "+ev.model; setChatEnabled(!!ev.chatEnabled);
     if(!room&&ev.room)history.replaceState(null,"","?room="+ev.room);}
 };
 function sendInput(button,action){
@@ -657,16 +723,30 @@ for(const el of document.querySelectorAll("[data-btn]")){
     el.addEventListener(t,()=>sendInput(b,"release"));
 }
 const KEYMAP={ArrowUp:"up",ArrowDown:"down",ArrowLeft:"left",ArrowRight:"right",KeyZ:"b",KeyX:"a",Enter:"start",ShiftLeft:"select",ShiftRight:"select"};
-addEventListener("keydown",(e)=>{const b=KEYMAP[e.code];if(b&&!e.repeat){e.preventDefault();sendInput(b,"press");}});
-addEventListener("keyup",(e)=>{const b=KEYMAP[e.code];if(b){e.preventDefault();sendInput(b,"release");}});
+addEventListener("keydown",(e)=>{if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;const b=KEYMAP[e.code];if(b&&!e.repeat){e.preventDefault();sendInput(b,"press");}});
+addEventListener("keyup",(e)=>{if(e.target&&(e.target.tagName==="INPUT"||e.target.tagName==="TEXTAREA"))return;const b=KEYMAP[e.code];if(b){e.preventDefault();sendInput(b,"release");}});
 function showRun(run){
   if(!run)return;
   const t=Math.floor(run.elapsedMs/1000);
   const clock=String(Math.floor(t/60)).padStart(2,"0")+":"+String(t%60).padStart(2,"0");
   runstats.textContent="run "+clock+" · "+run.decisions+" agent decisions · "
-    +run.interventions+" human interventions · frame "+run.frames+" · "+run.fps+" fps";
+    +run.interventions+" human interventions · "+(run.chatMessages||0)+" chat messages · frame "+run.frames+" · "+run.fps+" fps";
 }
-setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);}catch(e){}},1000);
+const chatinput=document.getElementById("chatinput"), chatsend=document.getElementById("chatsend"), chathint=document.getElementById("chathint");
+function setChatEnabled(on){
+  chatinput.disabled=!on; chatsend.disabled=!on;
+  chathint.textContent=on?"Messages go to the agent and are recorded in the session log.":"Chat is off. Start serve with --chat to let spectators message the agent.";
+}
+document.getElementById("chatform").addEventListener("submit",async(e)=>{
+  e.preventDefault();
+  const text=chatinput.value.trim(); if(!text)return;
+  try{
+    const r=await fetch("/chat",{method:"POST",headers:{"content-type":"application/json"},body:JSON.stringify({text})});
+    if(!r.ok){const err=await r.json().catch(()=>({})); chathint.textContent=err.error||("chat failed: "+r.status); return;}
+    chatinput.value="";
+  }catch(err){chathint.textContent="chat failed: "+err;}
+});
+setInterval(async()=>{try{const st=await (await fetch("/state")).json();showRun(st.run);setChatEnabled(!!st.chatEnabled);}catch(e){}},1000);
 document.getElementById("shot").onclick=()=>{
   const a=document.createElement("a");a.href="/screen.png";a.download="pocketwright-frame.png";a.click();
 };
@@ -780,11 +860,12 @@ async function handleWebRtcOffer(s: AgentSession, body: Record<string, unknown>,
   return { type: "answer", sdp: pc.localDescription?.sdp ?? "" };
 }
 
-export interface ServeOptions { realtime?: boolean; copilot?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number }
+export interface ServeOptions { realtime?: boolean; copilot?: boolean; chat?: boolean; room?: string; stun?: string[]; autosave?: string; autosaveIntervalMs?: number }
 export function serveAgent(session: AgentSession, port: number, opts: ServeOptions | boolean = false) {
   const o: ServeOptions = typeof opts === "boolean" ? { realtime: opts } : opts;
   const realtime = !!o.realtime;
   if (o.copilot !== undefined) session.copilot = o.copilot;
+  if (o.chat !== undefined) session.chatEnabled = o.chat;
   if (o.room) session.room = o.room;
   let s = session;
   let timer: ReturnType<typeof setInterval> | undefined;
@@ -857,8 +938,24 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         const body = await readBody(req);
         return json(res, 200, postThought(s, String(body.text ?? "")));
       }
+      if (req.method === "POST" && url.pathname === "/chat") {
+        const body = await readBody(req);
+        try {
+          return json(res, 200, postChat(s, body, req.socket.remoteAddress ?? "unknown"));
+        } catch (e) {
+          if (e instanceof ChatError) return json(res, e.status, { error: e.message });
+          throw e;
+        }
+      }
+      if (req.method === "GET" && url.pathname === "/chat") {
+        const since = Math.max(0, Number(url.searchParams.get("since") ?? 0) | 0);
+        return json(res, 200, {
+          enabled: s.chatEnabled, lastId: s.nextChatId - 1,
+          messages: s.chatInbox.filter((m) => m.id > since),
+        });
+      }
       if (req.method === "POST" && url.pathname === "/run/reset-stats") {
-        s.decisions = 0; s.interventions = 0;
+        s.decisions = 0; s.interventions = 0; s.chatMessages = 0;
         s.statsStartMs = Date.now(); s.statsFrame0 = s.frame;
         broadcast(s, { type: "state", ...stateOf(s) });
         return json(res, 200, stateOf(s));
@@ -867,15 +964,17 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
         const body = await readBody(req);
         const path = String(body.path ?? "");
         if (!path || !existsSync(path)) return json(res, 400, { error: `no such ROM: ${path}` });
-        const { listeners, peers, room, copilot, autosavePath } = s;
+        const { listeners, peers, room, copilot, chatEnabled, chatInbox, nextChatId, chatRate, chatMessages, autosavePath } = s;
         s = await newSession(path, body.model ? String(body.model) : undefined, s.recordPath);
         s.listeners = listeners; s.peers = peers; s.room = room; s.copilot = copilot;
+        s.chatEnabled = chatEnabled; s.chatInbox = chatInbox; s.nextChatId = nextChatId;
+        s.chatRate = chatRate; s.chatMessages = chatMessages;
         s.autosavePath = autosavePath;
         broadcast(s, { type: "state", ...stateOf(s) });
         broadcastFrame(s);
         return json(res, 200, stateOf(s));
       }
-      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /screen.json", "GET /state", "GET /events", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /macro", "POST /run/reset-stats", "POST /load"] });
+      return json(res, 404, { error: "not found", routes: ["GET /", "GET /screen.png", "GET /screen.json", "GET /state", "GET /events", "GET /chat?since=", "WS /stream?room=", "POST /webrtc/offer", "POST /press", "POST /release", "POST /step", "POST /macro", "POST /thought", "POST /chat", "POST /run/reset-stats", "POST /load"] });
     } catch (e) {
       return json(res, 400, { error: e instanceof Error ? e.message : String(e) });
     }
@@ -952,7 +1051,8 @@ export function serveAgent(session: AgentSession, port: number, opts: ServeOptio
     console.log(`pocketwright agent server: http://localhost:${port}/  (spectator)`);
     console.log(`  ROM ${s.romPath} · ${s.gb.model} · ${s.gb.cartridgeInfo().title}`);
     console.log(`  drop-in link: http://localhost:${port}/?room=${s.room}`);
-    console.log(`  agent API: POST /press /release /step /macro /thought /load /webrtc/offer · GET /screen.png /screen.json /state /events · WS /stream?room=${s.room}`);
+    console.log(`  agent API: POST /press /release /step /macro /thought /chat /load /webrtc/offer · GET /screen.png /screen.json /state /events /chat · WS /stream?room=${s.room}`);
+    console.log(`  spectator chat: ${s.chatEnabled ? "allowed (hint channel; counted as assistance)" : "disabled (enable with --chat)"}`);
     console.log(`  co-pilot inputs: ${s.copilot ? "allowed (localhost/trusted network only)" : "disabled (enable with --copilot)"}`);
     if (s.recordPath) console.log(`  recording commands to ${s.recordPath}`);
     if (o.autosave) console.log(`  autosave: ${o.autosave} every ${Math.round((o.autosaveIntervalMs ?? 30000) / 1000)}s`);

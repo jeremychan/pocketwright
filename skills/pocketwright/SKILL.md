@@ -82,9 +82,15 @@ Narrate for spectators: `POST /thought {"text":"..."}` posts
 reasoning to the feed + JSONL log. Do this before/after decisions
 so watchers follow the plan. Not counted as a decision.
 
+Check for human hints between decisions: `GET /chat?since=<lastId>`
+returns spectator messages (only if serve ran with `--chat`; off by
+default). Track the highest `id` seen and pass it as `since` next
+poll. Chat is assistance: for record runs publish the `chatMessages`
+count from run stats alongside decisions/interventions.
+
 Run stats in `/state.run` and on the spectator page: `elapsedMs`,
 `decisions` (agent press/macro calls), `interventions` (human
-co-pilot presses), `frames`, `fps`. `POST /run/reset-stats` zeroes
+co-pilot presses), `chatMessages` (human chat hints), `frames`, `fps`. `POST /run/reset-stats` zeroes
 them. Timed runs: `serve game.gb --autosave state.json` saves state
 + stats periodically; add `--resume` on restart to continue.
 

@@ -27,7 +27,7 @@ function parseArgs(argv: string[]) {
     if (a.startsWith("--")) {
       const eq = a.indexOf("=");
       if (eq >= 0) flags.set(a.slice(2, eq), a.slice(eq + 1));
-      else if (["realtime", "copilot", "no-copilot", "resume"].includes(a.slice(2))) flags.set(a.slice(2), "true");
+      else if (["realtime", "copilot", "no-copilot", "chat", "resume"].includes(a.slice(2))) flags.set(a.slice(2), "true");
       else flags.set(a.slice(2), argv[++i] ?? "true");
     }
   }
@@ -113,7 +113,7 @@ Usage:
   pocketwright bench <rom> [--frames N]        frames/sec
   pocketwright serve <rom> [--port 8317]       agent server + spectator page
                              [--record session.jsonl] [--realtime]
-                            [--room code] [--copilot]
+                            [--room code] [--copilot] [--chat]
                             [--stun stun:host:port,...]
   pocketwright replay <rom> <session.jsonl>    re-execute a recorded session,
                                                verify frame hashes
@@ -130,6 +130,7 @@ Options:
   --realtime             serve: advance at 59.7fps instead of on command
   --room code            serve: drop-in room code for spectator link
   --copilot              serve: allow spectator joypad inputs (human intervention; off by default)
+  --chat                 serve: allow spectators to chat to the agent (hint channel; off by default)
   --stun urls            serve: comma-separated STUN urls for WebRTC
                          spectators behind NAT (TURN not bundled)
   --autosave file        serve: periodically save whole-machine state
@@ -163,6 +164,7 @@ async function main() {
     serveAgent(session, Number(flags.get("port") ?? 8317), {
       realtime: flags.has("realtime"),
       copilot: flags.has("copilot") && !flags.has("no-copilot"),
+      chat: flags.has("chat"),
       room: flags.get("room"),
       stun: flags.get("stun")?.split(",").map((u) => u.trim()).filter(Boolean),
       autosave,

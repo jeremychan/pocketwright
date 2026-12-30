@@ -156,9 +156,20 @@ The agent can narrate like a Twitch host: `POST /thought
 the JSONL log alongside commands (replay skips thoughts). Thoughts
 are neither decisions nor interventions.
 
+Spectators can talk back, if you let them: serve with `--chat`
+(off by default, like `--copilot`) and the chat box gains an input.
+`POST /chat {"text":"...","name":"..."}` (500 chars, 10/min per IP)
+broadcasts to the feed, is recorded in the JSONL log (replay skips
+chat), and lands in an inbox the agent polls between decisions with
+`GET /chat?since=<id>` (monotonic ids, last 200 kept). Chat is a
+hint channel: for record runs it counts as assistance, so run stats
+carry a separate `chatMessages` count to publish alongside decisions
+and interventions. No identity or moderation; the room code is the
+only gate, so trusted networks only.
+
 Run management for timed attempts: `/state` and the spectator page
 show wall-clock elapsed, agent decisions (press/macro calls), human
-interventions (co-pilot presses), frames and fps.
+interventions (co-pilot presses), chat messages, frames and fps.
 `POST /run/reset-stats` zeroes the clock and counters at the start
 line. `--autosave state.json` periodically writes whole-machine
 state plus run stats (atomic); restart with `--autosave state.json
