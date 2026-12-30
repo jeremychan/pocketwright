@@ -476,16 +476,31 @@ function validateStrictSteps(rawSteps: unknown): void {
 }
 
 // Turbo stepping: intermediate frames skip scanline rendering
-// (PPU timing stays exact, framebuffer stale). Every RENDER_EVERY-th
-// frame renders so spectators see movement and condition checks have
-// a fresh frame; the final frame of a command always renders.
-// Deterministic: sync (replay) and async (live) drivers share this
-// generator, so frame counts and hashes match exactly.
+// (framebuffer stale). Every RENDER_EVERY-th frame renders so
+// spectators see movement and condition checks have a fresh frame;
+// the final frame of a command always renders. Deterministic: sync
+// (replay) and async (live) drivers share this generator, so frame
+// counts and hashes match exactly.
+//
+// BUT the renderer is NOT side-effect free: it carries window state
+// (window_y, winLineCounter, wx_triggered, window_tile_x,
+// window_pixels_drawn) across scanlines/frames. Skipping frames
+// corrupts that state and the next rendered frame draws the
+// dialogue window offset/clipped (reproduced: 4/10 Mealybug window
+// ROMs hash-differ under skip-5-of-6 vs render-all, even after the
+// LY153 window_y reset). Correctness first: skip-render only when
+// pace > 1 (turbo/assisted). At pace 1 (strict/realtime) every
+// frame renders; render-all is ~80fps on a Mac, above the 59.7fps
+// realtime budget, so nothing is lost.
 const RENDER_EVERY = 6;
+function renderEvery(s: AgentSession): number {
+  return s.pace <= 1 ? 1 : RENDER_EVERY;
+}
 
 function* advanceFrames(s: AgentSession, frames: number): Generator<boolean> {
   for (let i = 0; i < frames; i++) {
-    const render = i % RENDER_EVERY === RENDER_EVERY - 1 || i === frames - 1;
+    const every = renderEvery(s);
+    const render = i % every === every - 1 || i === frames - 1;
     s.gb.setSkipRender(!render);
     s.gb.runFrame(); s.frame++;
     yield render;
@@ -505,6 +520,7 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
   const budget = () => s.frame - startFrame < MACRO_MAX_FRAMES;
   // One frame; render decides skipRender for that frame.
   const advance = function* (render: boolean): Generator<boolean> {
+    if (s.pace <= 1) render = true; // strict/realtime: never skip (window state)
     s.gb.setSkipRender(!render);
     s.gb.runFrame(); s.frame++;
     yield render;
@@ -543,7 +559,7 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       s.gb.press(button); s.held.add(button);
       while (!met && !blocked && s.frame - stepStart < maxFrames && budget()) {
         const next = s.frame - stepStart + 1;
-        const checkNow = everyFrame || next % RENDER_EVERY === 0 || next === maxFrames;
+        const checkNow = everyFrame || next % renderEvery(s) === 0 || next === maxFrames;
         yield* advance(checkNow);
         if (checkNow) {
           met = checker.check(s.frame - stepStart);
@@ -655,7 +671,7 @@ function* executeMacroGen(s: AgentSession, rawSteps: unknown): Generator<boolean
       let met = checker.check(0), iters = 0;
       const advanceChecked = function* (finalFrame: boolean): Generator<boolean> {
         const next = s.frame - stepStart + 1;
-        const checkNow = everyFrame || next % RENDER_EVERY === 0;
+        const checkNow = everyFrame || next % renderEvery(s) === 0;
         yield* advance(checkNow || finalFrame);
         if (checkNow) met = checker.check(s.frame - stepStart);
       };
