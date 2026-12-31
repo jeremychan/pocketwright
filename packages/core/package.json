@@ -17,7 +17,8 @@
     "test": "vitest run",
     "test:accuracy": "tsx src/cli/accuracy.ts",
     "benchmark": "tsx src/cli/benchmark.ts",
-    "dev": "vitest --watch"
+    "dev": "vitest --watch",
+    "prepack": "node -e \"for (const f of ['LICENSE','THIRD_PARTY_NOTICES.md']) require('fs').copyFileSync('../../'+f, f)\""
   },
   "dependencies": {},
   "devDependencies": {
@@ -25,10 +26,11 @@
     "vitest": "^2.1.8",
     "typescript": "^5.6.3"
   },
-  "description": "Pocketwright core: the most accurate TypeScript Game Boy / Color / Super Game Boy emulator (263/264 GBEmulatorShootout), zero dependencies",
+  "description": "Pocketwright core: cycle-level TypeScript Game Boy / Color / Super Game Boy emulator with zero dependencies",
   "license": "MIT",
   "files": [
-    "dist"
+    "dist",
+    "THIRD_PARTY_NOTICES.md"
   ],
   "engines": {
     "node": ">=18"
