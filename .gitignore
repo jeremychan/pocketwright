@@ -28,3 +28,7 @@ tools/shootout/.todo.json
 # local tooling
 tools/shootout/.todo-*.json
 *.sav
+
+# copied from the repo root by prepack
+packages/*/LICENSE
+packages/*/THIRD_PARTY_NOTICES.md

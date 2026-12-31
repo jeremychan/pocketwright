@@ -145,35 +145,12 @@ export class Cartridge {
     const ramCode = rom[0x0149] ?? 0;
     this.ramBanks = ramBanksFromCode(ramCode);
     this.ramSizeBytes = RAM_SIZES[ramCode] ?? 0;
-    // Fixup: many test ROMs (Blargg halt_bug, interrupt_time) declare MBC1+RAM type 0x02 but ramCode 0.
+    // The cartridge type says RAM is fitted but the size byte says none: trust
+    // the type and fit the smallest full bank.
     const typeImpliesRam = [0x02,0x03,0x08,0x09,0x0C,0x0D,0x10,0x12,0x13,0x1A,0x1B,0x1D,0x1E,0x22,0xFF].includes(this.type);
     if (typeImpliesRam && this.ramBanks === 0) {
       this.ramBanks = 1;
       this.ramSizeBytes = 0x2000;
-    }
-    // cpu_instrs aggregate is MBC1 without RAM (type 0x01, ram 0) but uses $A000 protocol
-    if (this.type === 0x01 && this.ramBanks === 0 && rom.length === 65536) {
-      try {
-        const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
-        if (txt.includes('cpu_instrs') || txt.includes('instr_timing') || txt.includes('mem_timing')) {
-          this.ramBanks = 1;
-          this.ramSizeBytes = 0x2000;
-        }
-      } catch {}
-      try {
-        const title = new TextDecoder().decode(rom.slice(0x134, 0x144));
-        if (title.includes('CPU_INSTRS')) { this.ramBanks = 1; this.ramSizeBytes = 0x2000; }
-      } catch {}
-    }
-    // oam_bug aggregate and 7-timing_effect overflow 8KB cart RAM (10KB text)
-    if (this.ramBanks === 1 && this.category === 'MBC1' && rom.length === 32768) {
-      try {
-        const txt = new TextDecoder().decode(rom.slice(0x4000, 0x5000));
-        if (txt.includes('oam_bug') || txt.includes('timing_effect')) {
-          this.ramBanks = 2;
-          this.ramSizeBytes = 0x4000;
-        }
-      } catch {}
     }
     // MBC2 special RAM
     if (this.category === 'MBC2') {

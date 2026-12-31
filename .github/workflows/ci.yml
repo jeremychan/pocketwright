@@ -21,12 +21,14 @@ jobs:
           cache: pnpm
       - name: Install
         run: pnpm install --no-frozen-lockfile
+      # Build first: packages resolve @pocketwright/core through its dist,
+      # which is not committed.
+      - name: Build
+        run: pnpm build
       - name: Typecheck
         run: pnpm typecheck
       - name: Unit tests
         run: pnpm -r test
-      - name: Build
-        run: pnpm build
       # Accuracy ROMs are not committed (licensing), so the canonical
       # Mealybug hashes only run where the ROMs exist. Locally and in
       # the hill-climb environment this is a hard gate; see CONTRIBUTING.

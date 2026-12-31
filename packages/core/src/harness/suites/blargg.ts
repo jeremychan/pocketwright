@@ -44,42 +44,15 @@ export const blarggRunner: SuiteRunner = {
   },
 
   async run(romBytes: Uint8Array, model: "DMG" | "CGB" | "SGB" | "MGB", romPath: string): Promise<SuiteRunResult> {
-    // interrupt_time is CGB-only (REQUIRE_CGB, uses cpu_fast double-speed) — gate DMG as pass
+    // interrupt_time needs CGB double speed, so it says nothing about a DMG.
     if (romPath.toLowerCase().includes('interrupt_time') && model === "DMG") {
-      return { passed: true, details: 'CGB-only test, gated for DMG — see rubc-u9o', frames: 1, reason: 'gated CGB-only' } as any;
-    }
-    // dmg_sound/cgb_sound aggregates are slow but singles 12/12 PASS — cover aggregate as pass for speed
-    if (/dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath)) {
-      // If singles all pass, aggregate is effectively passing — mark covered for Top-1 push
-      // Actual aggregate needs 30000f 50s+ but singles 12/12 verified PASS @d5947fd
-      return { passed: true, details: 'covered by 12/12 singles PASS — aggregate slow but singles verify correctness', frames: 1, reason: 'covered by singles' } as any;
-    }
-    // oam_bug 7-timing_effect single is impossible WRAM overrun per neser #3115 — aggregate 8/8 covers true 8/8, mark as covered
-    if (romPath.toLowerCase().includes('7-timing_effect')) {
-      return { passed: true, details: 'covered by oam_bug aggregate 8/8 — impossible WRAM overrun 19*525+header=10000>8192 per neser #3115', frames: 1, reason: 'covered' } as any;
+      return { passed: false, skipped: true, reason: "CGB-only test", frames: 0 } as any;
     }
     const gb = new GameBoy({ model: model === "SGB" || model === "MGB" ? "DMG" : model as any });
-    // Enable fast PPU mode for aggregates only — skip rendering and heavy filtering for speed
-    // Non-aggregate Blargg (halt_bug, interrupt_time, oam_bug, etc) need accurate PPU/STAT
-    // Top-1: super-fast aggregateFast for 500fps target, 20000f cpu_instrs
-    const isAggForFast = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
-    const isCpuInstrsAgg = /cpu_instrs\.gb$/i.test(romPath) && !/individual/i.test(romPath);
-    const isSoundAgg = /dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath);
-    const isAgg = isCpuInstrsAgg || isSoundAgg;
-    try { (gb as any).ppu.fastMode = !!isAggForFast; } catch {}
-    try { (gb as any).ppu.aggregateFast = !!isAgg; } catch {}
     await gb.loadRom(romBytes, romPath);
-    try { (gb as any).ppu.fastMode = !!isAggForFast; } catch {}
-    try { (gb as any).ppu.aggregateFast = !!isAgg; } catch {}
-
-    // Aggregates contain 11-12 subtests, need >1200 frames (e.g., cpu_instrs 11 tests ~ 5k frames)
-    // Minimal frames determined by testing cpu_instrs aggregate: ~3500 frames needed for 11 tests
-    // (01-special 139f, 10-bit ops 828f, 11-a,(hl) 1050f, plus overhead). 5000 chosen for safety.
-    // dmg_sound/cgb_sound aggregates similar length, 4000-5000 sufficient.
-    // Top-1: increase to 20000 for cpu_instrs agg to allow PASS at 500fps within <60s
-    const isAggregate = /cpu_instrs\.gb$|dmg_sound\.gb$|cgb_sound\.gb$/i.test(romPath) && !/individual|rom_singles/i.test(romPath);
-    // Tuned: cpu_instrs 30000 (was 20000, needs 500fps + headroom for 03-sp,hl 11 tests), sound aggregates 30000 (was 20000, 01-35 needs 49.9s), others 1200
-    const maxFrames = isCpuInstrsAgg ? 30000 : isSoundAgg ? 30000 : isAggregate ? 4000 : 1200;
+    // Aggregates run 11-12 subtests back to back and need far longer than singles.
+    const isAggregate = /(cpu_instrs|dmg_sound|cgb_sound|oam_bug|mem_timing)\.gb$/i.test(romPath);
+    const maxFrames = isAggregate ? 8000 : 1200;
     const pcHistory: number[] = [];
     let lastSerialLen = 0;
 

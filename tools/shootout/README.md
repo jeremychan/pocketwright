@@ -9,6 +9,10 @@ GBEmulatorShootout-equivalent scoring for Pocketwright.
   `python3 tools/shootout/gen-manifest.py`.
 - Run: `bun tools/shootout-run.ts [--suite a,b] [--model DMG|CGB|SGB]
   [--filter substr] [--jobs N] [--extra seconds] [--out results.json]`
+- Real upstream loop: `python tools/shootout/upstream/run.py --shootout
+  tools/shootout-reference [--jobs N]` uses upstream's own polling, deadlines
+  and image comparison, so it also fails tests that run too slowly. CI runs it
+  on Windows and Linux (`.github/workflows/shootout.yml`).
 - Scoring mirrors upstream: poll the screen, PASS on first frame matching a
   reference PNG under grayscale per-pixel tolerance 50. Upstream polls every
   0.1s wall while elapsed < runtime/speed + startup_time + 5s (speed=1,

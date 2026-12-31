@@ -34,7 +34,7 @@ jobs:
       - name: Assemble site
         run: |
           mkdir -p _site/packages/web _site/packages/core
-          cp index.html _site/
+          cp index.html LICENSE THIRD_PARTY_NOTICES.md _site/
           cp packages/web/index.html _site/packages/web/
           # Versioned dist path: Pages caches JS for 10 min, and a stale
           # joypad.js under fresh HTML is a real bug we shipped once.

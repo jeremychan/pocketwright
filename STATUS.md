@@ -1,3 +1,39 @@
+# Pocketwright Status — 2026-12-31 benchmark integrity cleanup, 263/264
+
+## Current (2026-12-31)
+- An outside review of f8c1ed1 found benchmark-specific code in the
+  emulator. Its findings were correct, and all of it is removed:
+  - The renderer overrode the shade at x=158/159 on chosen scanline
+    bands. The overrides earned no passes. Removing them moved daid
+    ppu_scanline_bgp DMG from 581 to 464 differing pixels.
+  - gameboy.ts detected cpu_instrs, dmg_sound and cgb_sound by title,
+    filename and contents, and could force the PPU forward.
+  - The cartridge allocated RAM when a ROM contained certain test names.
+  - loadRom deleted every host global starting with "__".
+  - Per-test render paths, tuning hooks, diagnostic logging, three unused
+    reference framebuffers and four superseded renderers.
+- ppu/scanline.ts is the new, single renderer. Frame hashes over 122
+  PPU ROM/model pairs match the old renderer without the overrides.
+- The accuracy CLI's Blargg suite counted some tests as passed without
+  running them (sound aggregates, oam_bug 7, interrupt_time on DMG). It now
+  runs them, or marks them skipped. The sound and cpu_instrs aggregates
+  pass. oam_bug 7-timing_effect FAILS; it is not in the shootout manifest.
+- Shootout --no-cache, twice, identical: 263/264 [PASS=260 INFO=3 FAIL=1],
+  DMG+CGB 260/261. Every other row is unchanged, to the frame.
+- Speed: 27-40 fps before, 101-145 fps now in one process (real time is
+  59.7). The old speed is why upstream's wall-clock loop gave 251/264: long
+  tests ran out of time. tools/shootout/upstream/run.py runs that loop, and
+  gives 263/264 on Linux.
+- Correction: entries below say Pocketwright equals SameBoy DMG-B exactly
+  on ppu_scanline_bgp. That was too strong. The review found 117 pixels of
+  difference, all in the two overridden columns. The rest matched, but in a
+  setup with hand-initialised boot state. The hardware-unit phase
+  explanation for the remaining failure is a hypothesis.
+- Two passes are close to upstream's deadline because of how long the ROMs
+  run, not speed: cpu_instrs 11 (17.6 s of 19) and rtc3test-3 (25.1 of 26).
+- Gates: focused 14/14, protected 8/8, unit tests and typecheck green from
+  a clean checkout with the build first.
+
 # Pocketwright Status — 2026-12-30 SGB model 263/264 (was 260/261 DMG+CGB)
 
 ## Current (2026-12-30, feat/sgb-model)

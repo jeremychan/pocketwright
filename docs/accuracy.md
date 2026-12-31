@@ -57,7 +57,10 @@ Example: if a ROM requires RTC wall-clock beyond deterministic mock, skip with r
 
 This file expands as suites are integrated.
 
-### Blargg oam_bug (6/8 PASS, 75% — best honest without cycle-accurate CPU rewrite)
+### Blargg oam_bug
+
+Current result (2026-12-31): 1-6 and 8 pass, 7 fails. The notes below are from
+an earlier stage and are kept for history.
 
 - **7-timing_effect** — FAIL, known impossible on hardware/emulator without self-modifying crash. Test allocates 19×525 + header ≈ 10,000 bytes WRAM buffer for OAM capture but WRAM is only 8,192 bytes (0xC000–0xDFFF). ROM overwrites its own code at C000, buffer overrun impossible, PC ends at 0xC40C (or 0xC0DD/0xC007 depending on WRAM protection). Upstream #[ignore]d per neser #3115 — same reasoning (10K > 8192 WRAM, C000 overwrite). No emulator passes it honestly; SameBoy, mGBA, binjgb all fail/ignore. Documented as wontfix unless test harness rewritten.
 

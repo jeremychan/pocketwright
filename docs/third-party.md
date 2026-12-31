@@ -22,8 +22,8 @@ All accuracy ROMs are fetched separately unless licence explicitly permits redis
 ## GBEmulatorShootout Infra
 - energeticbark/gbemulatorshootout: MIT — cloned to tools/shootout-reference
 
-## Emulator Comparators (reference only)
-- SameBoy: MIT
+## Emulator Comparators
+- SameBoy: Expat. Also the source of ported code, see below
 - mGBA: MPL-2.0
 - Gambatte: GPL-2.0
 - PyBoy: LGPL
@@ -36,7 +36,9 @@ Browser-native references 2026-08-20:
 - torch2424/wasmBoy: BSD-ish check
 
 ## Rules
-- Never embed SameBoy/mGBA/Gambatte/PyBoy
+- Never embed or wrap another emulator's binary
+- Code ported from another emulator needs a compatible licence and its full
+  notice in `THIRD_PARTY_NOTICES.md`. SameBoy is the only one so far
 - Never compile & expose as Pocketwright
 - No ROM SHA detection, no benchmark special-casing
 - Boot ROMs and commercial ROMs never in repo
