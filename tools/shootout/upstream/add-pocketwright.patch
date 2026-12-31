@@ -33,7 +33,7 @@ index 56b7dd7..05fce6f 100644
  - [VisualBoyAdvance](https://sourceforge.net/projects/vba/)
 diff --git a/emulators/pocketwright.py b/emulators/pocketwright.py
 new file mode 100644
-index 0000000..d381688
+index 0000000..d2e2249
 --- /dev/null
 +++ b/emulators/pocketwright.py
 @@ -0,0 +1,52 @@
@@ -46,7 +46,7 @@ index 0000000..d381688
 +class Pocketwright(Emulator):
 +    # Pocketwright is a library, so there is no window to capture. pocketwright.ts
 +    # runs it at normal Game Boy speed and sends back the current frame on request.
-+    COMMIT = "5de6d3784e84fd8b6f8bd03e975a37b4db74a4f4"
++    COMMIT = "096c9d2fd6e07424c3ca738ef7e818f0336e08ae"
 +    BUN_VERSION = "1.4.5"
 +
 +    def __init__(self):

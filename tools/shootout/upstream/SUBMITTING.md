@@ -44,8 +44,7 @@ Assisted-by: Claude:claude-opus-5-6
 > the frame is the area inside the border. The CI audio driver step is skipped
 > because nothing plays sound.
 >
-> **Result in my runs.** 263 of 264 (260 PASS, 3 INFO). The failure is
-> `daid/ppu_scanline_bgp.gb (DMG)`.
+> **Result in my runs.** 264 of 264 (261 PASS, 3 INFO).
 >
 > **AI disclosure.** Most of Pocketwright was written with AI agents, as its
 > commit history shows, so I marked it `‡`. Its APU is ported from SameBoy, and
