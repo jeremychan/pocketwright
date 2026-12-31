@@ -459,68 +459,37 @@ export class PPU {
   get lcdOnPublic(): boolean { return this.isLcdOn(); }
 
   // ----------------- VRAM/OAM access with restrictions -----------------
-  // Blocking ends at dot 85+mode3Len, the same dot the STAT mode
-  // bits leave mode 3 (physical window 80..80+mode3Len lagged 5).
-  // Evidence: mooneye lcdon_timing samples OAM at dot 253 of the
-  // first line after LCD enable (blocked, $FF) and dot 257 of the
-  // second line (accessible); intr_2_oam_ok_timing's handler reads
-  // OAM at dot 256 of a normal line and SameBoy returns $FF.
   private isLcdOn(): boolean { return (this.lcdc & LCDC_ENABLE) !== 0; }
+
+  // Blocking ends at dot 85+mode3Len, the same dot the STAT mode bits leave
+  // mode 3 (mooneye lcdon_timing and intr_2_oam_ok_timing).
+  // DMG windows open one dot later than CGB ones (SameBoy display.c: OAM and
+  // VRAM read blocking at cycles_for_line 3 and 80, write blocking at 4 and 84).
+  private get accessLag(): number { return this.model === "CGB" ? 0 : 1; }
+  /** Extra dots before mode 3 on the short first line after LCD enable (DMG). */
+  private get firstLineMode3Delay(): number {
+    return this.firstLineAfterEnable && this.model !== "CGB" ? 2 : 0;
+  }
+  /** First dot after mode 3 at which the CPU can reach VRAM and OAM again. */
+  private get accessEnd(): number { return 85 + this.firstLineMode3Delay + this.mode3Len; }
 
   private isVramBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
-    if (this.firstLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    } else if (this.secondLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
-    } else {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 80 && this.cyclesInLine < mode3End;
-    }
+    const start = this.firstLineAfterEnable ? 84 + this.firstLineMode3Delay : 80 + this.accessLag;
+    return this.cyclesInLine >= start && this.cyclesInLine < this.accessEnd;
   }
 
   private isVramWriteBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
-    if (this.firstLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    } else if (this.secondLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    } else {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    }
+    const start = 84 + (this.firstLineAfterEnable ? this.firstLineMode3Delay : this.accessLag);
+    return this.cyclesInLine >= start && this.cyclesInLine < this.accessEnd;
   }
 
   private isOamBlocked(): boolean {
     if (!this.isLcdOn() || this.ly >= 144) return false;
-    if (this.firstLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    } else if (this.secondLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine < mode3End;
-    } else {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine < mode3End;
-    }
-  }
-
-  private isOamWriteBlocked(): boolean {
-    if (!this.isLcdOn() || this.ly >= 144) return false;
-    if (this.firstLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return this.cyclesInLine >= 84 && this.cyclesInLine < mode3End;
-    } else if (this.secondLineAfterEnable) {
-      const mode3End = 85 + this.mode3Len;
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
-    } else {
-      const mode3End = 85 + this.mode3Len;
-      return (this.cyclesInLine >= 4 && this.cyclesInLine < 80) || (this.cyclesInLine >= 84 && this.cyclesInLine < mode3End);
-    }
+    let start = 4 * this.accessLag;
+    if (this.firstLineAfterEnable) start = 84 + this.firstLineMode3Delay;
+    return this.cyclesInLine >= start && this.cyclesInLine < this.accessEnd;
   }
 
   readVram(addr: number): number {
@@ -571,14 +540,7 @@ export class PPU {
     // OAM inaccessible during mode 2/3 returns 0xFF but mode 2 also triggers corruption
     if (this.isOamBlocked() && this.ly < 144 && this.isLcdOn()) {
       // If currently in OAM scan, trigger bug (DMG only)
-      if (this.model !== "CGB" && this.cyclesInLine < 80) {
-        // Only trigger when in OAM scan portion
-        if ((this.firstLineAfterEnable && false) ||
-            (this.secondLineAfterEnable && this.cyclesInLine >= 4 && this.cyclesInLine < 80) ||
-            (!this.firstLineAfterEnable && !this.secondLineAfterEnable && this.cyclesInLine < 80)) {
-          this.triggerOamBugRead();
-        }
-      }
+      if (this.isOamBugWindow()) this.triggerOamBugRead();
       return 0xff;
     }
     if (this.dmaActive && !(this.dmaCycles >= 4 && this.dmaCycles < 8)) return 0xff;
@@ -591,34 +553,20 @@ export class PPU {
   // 8-instr_effect POP/LD A,(HL+) use $FEF0), same gating as
   // readOam. Return value stays $FF.
   readUnusableOam(): number {
-    if (this.model !== "CGB" && this.isOamBlocked() && this.ly < 144 && this.isLcdOn() && this.cyclesInLine < 80) {
-      if ((this.secondLineAfterEnable && this.cyclesInLine >= 4) ||
-          (!this.firstLineAfterEnable && !this.secondLineAfterEnable)) {
-        this.triggerOamBugRead();
-      }
-    }
+    if (this.isOamBugWindow()) this.triggerOamBugRead();
     return 0xff;
   }
 
   // --- OAM corruption helpers (SameBoy) ---
+  /** DMG mode 2 as the OAM bug sees it: 20 rows, one per M-cycle, from dot 4. */
+  private isOamBugWindow(): boolean {
+    return this.model !== "CGB" && this.isLcdOn() && this.ly < 144
+      && !this.firstLineAfterEnable // no OAM search on the first line after LCD enable
+      && this.cyclesInLine >= 4 && this.cyclesInLine < 84;
+  }
   private getAccessedOamRow(): number {
-    if (!this.isLcdOn()) return 0xff;
-    if (this.firstLineAfterEnable) return 0xff; // first line after LCD enable has no OAM search per Mooneye
-    if (this.mode !== 2) return 0xff;
-    if (this.ly >= 144) return 0xff;
-    // Neser b911e5d: current_oam_row offset = second?4:0, row=(dot-offset)/4
-    // For DMG OAM bug, corruption window effectively starts ~1 M early (4 dots) = 452..455 of prev scanline as row0.
-    // We keep early window for Blargg 4-scanline_timing, but apply offset for scan1.
-    const offset = this.secondLineAfterEnable ? 4 : 0;
-    let dot = this.cyclesInLine;
-    // Early 4 dots before mode2 (452..455) still row0
-    if (dot >= 452) {
-      return 0; // row0 offset
-    }
-    if (dot < offset) return 0xff; // before OamScan start on scan1
-    const rowIndex = Math.floor((dot - offset) / 4);
-    if (rowIndex <0 || rowIndex >=20) return 0xff;
-    return rowIndex * 8; // byte offset
+    if (!this.isOamBugWindow()) return 0xff;
+    return ((this.cyclesInLine - 4) >> 2) * 8; // byte offset
   }
 
   private getOamWord(byteOff: number): number {
@@ -771,25 +719,14 @@ export class PPU {
     if (this.isLcdOn() && this.ly < 144) {
       let blocked = false;
       let isOamScanWrite = false;
+      const dot = this.cyclesInLine;
+      const lag = this.accessLag;
       if (this.firstLineAfterEnable) {
-        // Scan0: no OAM scan, blocked only during PixelTransfer
-        blocked = this.mode === 3;
-      } else if (this.secondLineAfterEnable) {
-        // Scan1 write blocked [4,80) ∪ [84,257+extra) — HBlank [0,4) not blocked for writes
-        if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
-          blocked = true;
-          isOamScanWrite = true;
-        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 85 + this.mode3Len) {
-          blocked = true;
-        }
+        // No OAM scan, blocked only during mode 3
+        blocked = this.model === "CGB" ? this.mode === 3 : dot >= 85 && dot < this.accessEnd;
       } else {
-        // Regular: write blocked [4,80) ∪ [84,257+extra)
-        if (this.cyclesInLine >= 4 && this.cyclesInLine < 80) {
-          blocked = true;
-          isOamScanWrite = true;
-        } else if (this.cyclesInLine >= 84 && this.cyclesInLine < 85 + this.mode3Len) {
-          blocked = true;
-        }
+        isOamScanWrite = dot >= 4 + lag && dot < 80 + lag;
+        blocked = isOamScanWrite || (dot >= 84 + lag && dot < this.accessEnd);
       }
       if (blocked) {
         if (isOamScanWrite && this.model !== "CGB") {
@@ -811,6 +748,8 @@ export class PPU {
         let lycFlag = 0;
         if (!this.isLcdOn()) {
           lycFlag = this.lycEqLyFrozen ? STAT_LYC_FLAG : 0;
+        } else if (this.model !== "CGB") {
+          lycFlag = this.lyForComparisonDmg() === this.lyc ? STAT_LYC_FLAG : 0;
         } else if (this.secondLineAfterEnable) {
           // Scan1: LYC coincidence delayed until dot>=4 (DMG)
           if (this.cyclesInLine >= 4) {
@@ -818,7 +757,7 @@ export class PPU {
           } else {
             lycFlag = 0;
           }
-        } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
+        } else if (this.ly === 153 && this.cyclesInLine >= 16) {
           lycFlag = this.lyc === 0 ? STAT_LYC_FLAG : 0;
         } else {
           if (this.oamPulseDelay > 0) {
@@ -835,19 +774,14 @@ export class PPU {
           modeBits = this.ly === 144 && this.cyclesInLine < 5 ? 0 : 1;
         } else {
           const physAt = (dot: number): number => {
-            // Physical windows are in the same shifted coordinate
-            // for every line (mode 3 at dots 80..80+mode3Len, STAT
-            // bits lagged 5 below). The first line after LCD enable
-            // has no OAM search: mode 0 where mode 2 would be. The
-            // second line is a normal visible line. Evidence:
-            // mooneye lcdon_timing reads STAT at dot 85 of the
-            // first line (SameBoy mode 3, Pocketwright mode 0 with
-            // the old dot-84 start) and dot 257 of the second line
-            // (SameBoy mode 0, Pocketwright mode 3 with the old
-            // +4 mode-3 end).
+            // Mode 3 runs over dots 80..80+mode3Len, STAT bits lagged 5
+            // below. The first line after LCD enable has no OAM search
+            // (mode 0 where mode 2 would be) and on DMG enters mode 3 two
+            // dots later (mooneye lcdon_timing).
             if (this.firstLineAfterEnable) {
-              const mode3End = 80 + this.mode3Len;
-              if (dot < 80) return 0;
+              const mode3Start = 80 + this.firstLineMode3Delay;
+              const mode3End = mode3Start + this.mode3Len;
+              if (dot < mode3Start) return 0;
               if (dot < mode3End) return 3;
               return 0;
             } else {
@@ -888,10 +822,7 @@ export class PPU {
         // Evidence: mooneye hblank_ly_scx_timing handler reads LY
         // at dot 0 of the new line and SameBoy returns the
         // previous line where Pocketwright returned the new one;
-        // mooneye lcdon_timing samples LY at dot 1 of line 1 after
-        // LCD enable and SameBoy already returns the new line, so
-        // the visible-line lag window is dot 0 only in
-        // Pocketwright coordinates. The dot-452 window keys off
+        // the next read, an M-cycle later, returns the new line. The dot-452 window keys off
         // earlyLyDone, not ly: internal ly=143 at dot 453 is both
         // the tail of line 142 (early-incremented, LY reads 142)
         // and the tail of line 143 itself (LY reads 143; mooneye
@@ -984,8 +915,9 @@ export class PPU {
           // LCD off — preserve LYC flag frozen for Mooneye stat_lyc_onoff
           // Real HW freezes comparison when PPU stops. Keep prevStatLine to
           // correctly handle edge on LCD on (true->true no IRQ, false->true IRQ).
-          const frozen = this.ly === this.lyc;
-          this.lycEqLyFrozen = frozen || this.lycEqLy;
+          this.lycEqLyFrozen = this.model === "CGB"
+            ? this.ly === this.lyc || this.lycEqLy
+            : this.lyForComparisonDmg() === this.lyc;
           // Preserve statLine/prevStatLine across off for edge detection on on.
           const keepStatLine = this.statLine;
           const keepPrev = this.prevStatLine;
@@ -1020,12 +952,13 @@ export class PPU {
           this.statLine = keepStatLine;
           this.prevStatLine = keepPrev;
         } else if (!wasOn && willOn) {
-          // LCD on: DMG starts at dot 4 (not 0), 452-dot first scanline.
-          // Scan 0: HBlank [4,84), PixelTransfer [84,256+extra), HBlank [256,456)
-          // STAT mode bits: physical (no lag), mode_for_irq = -1 (suppress all)
-          // Mirrors SameBoy / neser timing.rs Timing::new()
+          // LCD on: the first scanline is short. SameBoy's DMG line 0 idles
+          // one dot, then runs 448 (display.c), so in this file's dots the
+          // write lands at dot 7. It lands one dot before the end of its
+          // M-cycle (LCDC_DMG in cpu.ts), so every line then starts on an
+          // M-cycle boundary, just as it does after the boot ROM.
           this.ly = 0;
-          this.cyclesInLine = 4; // dot 4 start per DMG hardware
+          this.cyclesInLine = this.model === "CGB" ? 4 : 7;
           this.mode = 0 as PpuMode; // HBlank
           this.lycEqLy = this.ly === this.lyc;
           this.lycEqLyFrozen = this.lycEqLy;
@@ -1454,9 +1387,9 @@ export class PPU {
         // and only becomes the new line after the line-start sleeps
         // (SameBoy display.c
         // line loop), so LYC coincidence (and its STAT edge) must not
-        // rise at the dot-452 early increment. DMG keeps the early
-        // coincidence its blob calibration was built on.
-        this.lycEqLy = this.model === "CGB" ? false : this.lyEarly === this.lyc;
+        // rise at the dot-452 early increment. DMG compares through
+        // lyForComparisonDmg instead of this flag.
+        this.lycEqLy = false;
         if (!this.earlyLyDone) {
           this.ly = this.lyEarly;
           this.earlyLyDone = true;
@@ -1468,8 +1401,8 @@ export class PPU {
       if (this.ly < 144) {
         let mode3Start: number, mode3End: number;
         if (this.firstLineAfterEnable) {
-          mode3Start = 84;
-          mode3End = 84 + this.mode3Len;
+          mode3Start = 84 + this.firstLineMode3Delay;
+          mode3End = mode3Start + this.mode3Len;
           if (this.cyclesInLine === mode3Start) {
             if (this.mode !== 3) {
               this.mode = 3 as PpuMode;
@@ -1698,7 +1631,7 @@ export class PPU {
   private isQuietDot(dot: number): boolean {
     if (this.wy2_delay > 0 || this.oamPulseDelay > 0 || this.pendingRenderLy >= 0) return false;
     if (this.ly >= 144) return dot > 16 && dot < 456 && !this.vblankIrqArmed;
-    if (dot <= 84 || dot >= 450) return false;
+    if (dot <= 86 || dot >= 450) return false;
     // Mode 3 ends at 80+len, up to 4 dots later after LCD enable; the mode-0
     // STAT level follows at 86+len.
     return dot < 80 + this.mode3Len || dot > 90 + this.mode3Len;
@@ -1744,13 +1677,9 @@ export class PPU {
 
     let penalty = 0;
     if (objEnable && spritesOnLine.length > 0) {
-      // One extra dot whenever sprites are on the line, on top of
-      // the per-fetch stalls. Mooneye intr_2_mode0_timing_sprites
-      // handler bounds (SameBoy trace): ten sprites at X=1/9/167
-      // need total penalty 65/65/61 where the fetch stalls alone
-      // give 64/64/60, and ten sprites at X=168 (all off-screen
-      // right, no fetches) still delay mode 0 by at least 1 dot.
-      penalty += 1;
+      // CGB only: one extra dot whenever sprites are on the line. On DMG the
+      // fetch stalls alone match SameBoy's mode-0 dot at SCX=0.
+      if (this.model === "CGB") penalty += 1;
       let lastNonOverlapX = -1000;
       for (let i = 0; i < spritesOnLine.length; i++) {
         const s = spritesOnLine[i];
@@ -1805,6 +1734,22 @@ export class PPU {
     this.evaluateStatIrq();
   }
 
+  /**
+   * The line number DMG compares with LYC, or -1 while it matches nothing
+   * (SameBoy display.c ly_for_comparison). A visible line keeps the previous
+   * line's value until dot 4 and takes its own at dot 5; line 153 compares as
+   * 153 only briefly, then as 0 for the rest of the line.
+   */
+  private lyForComparisonDmg(): number {
+    const dot = this.cyclesInLine;
+    const line = this.earlyLyDone ? this.ly - 1 : this.ly;
+    if (line === 0) return 0;
+    if (dot === 0) return line - 1;
+    if (line === 153) return dot >= 13 ? 0 : dot === 7 || dot === 8 ? 153 : -1;
+    if (dot >= 5) return line;
+    return line < 144 && dot < 4 ? line - 1 : -1;
+  }
+
   private evaluateStatIrq(): void {
     const lycEnable = (this.stat & STAT_LYC_INT) !== 0;
     const mode2Enable = (this.stat & STAT_MODE2_INT) !== 0;
@@ -1815,13 +1760,14 @@ export class PPU {
     if (!this.isLcdOn()) {
       // LCD off: use frozen flag for Mooneye stat_lyc_onoff retention
       lycCoincNow = this.lycEqLyFrozen;
+    } else if (this.model !== "CGB") {
+      lycCoincNow = this.lyForComparisonDmg() === this.lyc;
     } else if (this.oamPulseDelay > 0) {
       // OAM pulse delay freezes LYC flag (hardware quirk)
       lycCoincNow = this.lycEqLyFrozen;
-    } else if (this.ly === 153 && this.cyclesInLine >= (this.model === "CGB" ? 16 : 12)) {
-      // Line 153: LYC comparison value becomes 0 at dot 12 on DMG
-      // and dot 16 on CGB-D+ (SameBoy display.c line-153 sleeps:
-      // DMG 2+4+2+4, CGB-D+ 2+2+4+4+4; ly_for_comparison
+    } else if (this.ly === 153 && this.cyclesInLine >= 16) {
+      // Line 153: LYC comparison value becomes 0 at dot 16 on CGB-D+
+      // (SameBoy display.c line-153 sleeps 2+2+4+4+4; ly_for_comparison
       // sequence 153 -> -1 -> 0), so LYC=0
       // coincidence sets before line 0 begins. Record it in the
       // frozen flag too: the first dot of line 0 evaluates through
@@ -1844,7 +1790,7 @@ export class PPU {
       if (this.firstLineAfterEnable && this.ly === 0) {
         // First line after LCD enable has no OAM search — no mode2 pulse
         mode2Pulse = false;
-      } else if (this.ly < 144 && this.cyclesInLine === (this.ly === 0 ? 8 : 4)) {
+      } else if (this.ly < 144 && this.cyclesInLine === (this.ly !== 0 ? 4 : this.model === "CGB" ? 8 : 5)) {
         // DMG mode-2 STAT edge (SameBoy display.c): mode_for_interrupt
         // is set to 2 at the end of the previous line, but the STAT
         // line is only evaluated after the line-start sleeps (2+1 dots,
@@ -1852,16 +1798,9 @@ export class PPU {
         // at dot 3 of lines 1-143 in SameBoy cycles_for_line, one dot
         // before the STAT mode bits change to 2; Pocketwright's dot
         // coordinate runs 1 later (handler writes land at SameBoy+1),
-        // so the edge is dot 4 here and mode bits lag by 5. On line 0 mode_for_interrupt is not preset and
-        // dispatch begins 4 dots later than on line 1 (SameBoy trace,
-        // m3_scy_change frame 9: LY0->LY1 dispatch ticks differ by
-        // 452, LY1->LY2 by 456; mealybug handlers compensate with a
-        // 4-dot-shorter LY==0 path and writes land at the same dot).
-        // The dot-8 line-0 edge reproduces that dispatch offset in
-        // Pocketwright's CPU phase. Trace evidence: SameBoy dispatch
-        // begins at dot 4 of line 1 (SCY write at cycles_for_line 91,
-        // 87T after dispatch); Pocketwright's former dot-1 pulse with
-        // the +4T dispatch leak landed handler writes 3 dots early.
+        // so the edge is dot 4 here and mode bits lag by 5. On line 0
+        // mode_for_interrupt is not preset, so the edge waits for the
+        // mode bits: dot 5 on DMG.
         mode2Pulse = true;
       } else if (this.ly === 144 && this.cyclesInLine === 3) {
         // DMG: mode2 also triggers at VBlank start (SameBoy sets IF
@@ -1901,7 +1840,7 @@ export class PPU {
     // one-dot gap this closes).
     let mode0Level = false;
     if (mode0Enable && this.ly < 144) {
-      const internalStart = 86 + this.mode3Len;
+      const internalStart = 86 + this.firstLineMode3Delay + this.mode3Len;
       if (this.cyclesInLine >= internalStart) mode0Level = true;
       if (this.ly >= 1 && this.cyclesInLine < 4) mode0Level = true;
     }

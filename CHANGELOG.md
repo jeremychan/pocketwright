@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- DMG LCD timing: the first line after LCD enable had the wrong length, and
+  the renderer, OAM and VRAM access windows, LYC interrupt and sprite timing
+  had offsets that hid it. daid ppu_scanline_bgp DMG now passes: 264/264
 - Removed `GameBoy.record`/`replay` and the `bootRom`/`seed` options. The
   options were ignored, and `replay` restored the end state without replaying
   inputs. Use the CLI's `serve --record` and `replay`

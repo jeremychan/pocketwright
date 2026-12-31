@@ -1,6 +1,6 @@
 # Contributing to Pocketwright
 
-Pocketwright's whole point is measured accuracy: 263/264 on the
+Pocketwright's whole point is measured accuracy: 264/264 on the
 GBEmulatorShootout manifest, measured locally. Contributions are welcome, and the rules below
 are what keep that number honest.
 

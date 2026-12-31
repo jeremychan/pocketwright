@@ -321,9 +321,9 @@ rules (evidence-first, no ROM detection, no expected-output data).
 
 ## Accuracy
 
-**263/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
-manifest, measured locally with the upstream scoring basis (257 PASS + 3 INFO
-on DMG+CGB = 260/261, plus all 3 SGB rows). This is our own measurement, not an
+**264/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
+manifest, measured locally with the upstream scoring basis (258 PASS + 3 INFO
+on DMG+CGB = 261/261, plus all 3 SGB rows). This is our own measurement, not an
 official result: Pocketwright is not listed upstream, so it makes no ranking
 claim. Two runners produce the same number:
 
@@ -344,13 +344,10 @@ real hardware has too.
 | CasualPokePlayer (cpp) | 4/4 |
 | ashiepaws | 3/3 |
 | ax6 | 3/3 |
-| daid | 7/9 (+1 INFO) |
+| daid | 8/9 (+1 INFO) |
 | acid | 3/5 (+2 INFO) |
 
-The single FAIL in the 264 is daid `ppu_scanline_bgp` on DMG, a
-464 pixel difference from the closest reference image. The likely cause is that
-palette transitions land a pixel or two apart on different hardware units, but
-that has not been proven, so it counts as a plain failure.
+The 3 INFO rows have no reference image upstream, so no emulator can pass them.
 
 Outside the scored manifest, Blargg's `oam_bug/7-timing_effect` also fails.
 

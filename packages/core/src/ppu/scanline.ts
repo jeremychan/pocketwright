@@ -183,58 +183,52 @@ export function renderScanline(ly: number, ctx: ScanlineContext): void {
   const isCgb = ctx.model === "CGB";
   const { fb, vram, oam, lcdcLineStart, lcdcWrites } = ctx;
 
-  // DMG write-log dots are recorded one dot after the dot at which the PPU
-  // sees the write, so DMG samples look one dot ahead in the log.
-  const phase = isCgb ? 0 : 1;
-
   // DMG blob revision: an object fetch stalls the BG fetcher one dot longer
   // than on DMG-B, but the extra dot does not delay pixel output. Registers
   // read by the fetcher sample one dot later after each object, while those
   // read at pixel output use the unshifted dot: render dot minus the number of
   // object fetches already done on the line.
   let fetchedObjs = 0;
-  const outputDot = (dot: number): number => dot + phase - (isCgb ? 0 : fetchedObjs);
+  const outputDot = (dot: number): number => dot - (isCgb ? 0 : fetchedObjs);
 
   // --- register sampling ---
   const scxAt = (dot: number): number => sample(ctx.scxWrites, ly, outputDot(dot), ctx.scxLineStart);
   // The fine-scroll discard comparison sees SCX two dots later on DMG.
   const scxFineAt = (dot: number): number =>
-    sample(ctx.scxWrites, ly, dot + (isCgb ? 2 : -1), ctx.scxLineStart) & 7;
+    sample(ctx.scxWrites, ly, dot + (isCgb ? 2 : -2), ctx.scxLineStart) & 7;
   // The live SCY read includes a write landing on the read's own dot, except
   // for the CGB tile-index and low-byte reads.
   const scyAt = (dot: number, inclusive: boolean): number =>
-    sample(ctx.scyWrites, ly, dot + phase - (inclusive ? 0 : 1), ctx.scyLineStart);
-  const wxAt = (dot: number): number => sample(ctx.wxWrites, ly, dot + 1, ctx.wxLineStart);
+    sample(ctx.scyWrites, ly, dot - (inclusive ? 0 : 1), ctx.scyLineStart);
+  const wxAt = (dot: number): number => sample(ctx.wxWrites, ly, dot + (isCgb ? 1 : 0), ctx.wxLineStart);
   const lcdcAt = (dot: number): number => {
     if (lcdcWrites.length === 0) return lcdcLineStart;
-    const d = dot + phase;
-    const i = lastWrite(lcdcWrites, ly, d);
+    const i = lastWrite(lcdcWrites, ly, dot);
     if (i < 0) return lcdcLineStart;
     const cur = lcdcWrites[i].val;
-    if (!isCgb || lcdcWrites[i].dot !== d) return cur;
+    if (!isCgb || lcdcWrites[i].dot !== dot) return cur;
     const prev = previousLcdc(i);
     return (prev & ~CGB_LCDC_IMMEDIATE) | (cur & CGB_LCDC_IMMEDIATE);
   };
   const previousLcdc = (i: number): number =>
     i > 0 && lcdcWrites[i - 1].ly === ly ? lcdcWrites[i - 1].val : lcdcLineStart;
   const winEnAt = (dot: number): boolean =>
-    (sample(lcdcWrites, ly, dot + phase, lcdcLineStart) & LCDC_WIN_EN) !== 0;
+    (sample(lcdcWrites, ly, dot, lcdcLineStart) & LCDC_WIN_EN) !== 0;
   const bgEnAt = (dot: number): boolean => {
     if (isCgb) return true; // on CGB the bit only affects priority
     // The first pixel is sampled at its real render dot: an object fetch that
     // stalls before x=0 delays it by the full stall.
-    const d = lcdX === 0 ? dot + phase : outputDot(dot);
+    const d = lcdX === 0 ? dot : outputDot(dot);
     return (sample(lcdcWrites, ly, d, lcdcLineStart) & LCDC_BG_EN) !== 0;
   };
   // OBJ_EN takes effect one dot after the write, except that DMG drops it at
   // once while an object fetch is in progress or before the first pixel.
   const objEnAt = (dot: number): boolean => {
     if (lcdcWrites.length === 0) return (lcdcLineStart & LCDC_OBJ_EN) !== 0;
-    const d = dot + phase;
-    const i = lastWrite(lcdcWrites, ly, d);
+    const i = lastWrite(lcdcWrites, ly, dot);
     if (i < 0) return (lcdcLineStart & LCDC_OBJ_EN) !== 0;
     const cur = (lcdcWrites[i].val & LCDC_OBJ_EN) !== 0;
-    if (lcdcWrites[i].dot !== d) return cur;
+    if (lcdcWrites[i].dot !== dot) return cur;
     const prev = (previousLcdc(i) & LCDC_OBJ_EN) !== 0;
     if (prev && !cur && !isCgb && (duringObjectFetch || pos === 0 || lcdX === 0)) return false;
     return prev;
@@ -496,13 +490,13 @@ export function renderScanline(ly: number, ctx: ScanlineContext): void {
   };
   // A WX write suppresses the DMG late trigger on its own dot and the next.
   const wxJustChanged = (dot: number): boolean =>
-    ctx.wxWrites.some((w) => w.ly === ly && (w.dot === dot + 1 || w.dot === dot));
+    ctx.wxWrites.some((w) => w.ly === ly && (w.dot === dot || w.dot === dot - 1));
 
   // --- object fetch ---
   // DMG aborts an object fetch when OBJ_EN is cleared during it.
   const objFetchAborted = (): boolean => {
     if (isCgb) return false;
-    const d = 80 + dots + phase;
+    const d = 80 + dots;
     for (let i = lcdcWrites.length - 1; i >= 0; i--) {
       const w = lcdcWrites[i];
       if (w.ly === ly && w.dot === d && !(w.val & LCDC_OBJ_EN) && previousLcdc(i) & LCDC_OBJ_EN) return true;

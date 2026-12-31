@@ -50,9 +50,6 @@ counted as passed.
 
 ## Known failures
 
-- **daid `ppu_scanline_bgp` (DMG)** is the only failure in the shootout list,
-  464 pixels from the closest reference image. Hardware units differ in when
-  palette changes land, which may explain it, but that is not proven.
 - **Blargg `oam_bug/7-timing_effect`** is not in the shootout list. See below.
 
 ## Historical notes: Blargg oam_bug
