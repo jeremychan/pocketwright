@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Benchmark integrity: removed hardcoded pixel overrides, ROM detection,
+  host-global deletion, tuning hooks and diagnostic logging. Score is still
+  263/264. `loadRom`'s path argument is now ignored
+- About three times faster, and above real time, so upstream's wall-clock
+  loop also gives 263/264 (was 251/264)
+- SameBoy's licence notice added and shipped in the npm packages
+- CI builds core before typechecking; new workflow runs the upstream loop
+  on Windows and Linux
 - Frontend ergonomics: audio capture API, battery RAM import/export,
   cartridge info, typed buttons
 - Real CLI (`pocketwright info/run/test/bench`, PNG screenshots)

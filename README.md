@@ -321,11 +321,17 @@ rules (evidence-first, no ROM detection, no expected-output data).
 
 **263/264** on the [GBEmulatorShootout](https://gbdev.io/GBEmulatorShootout/)
 manifest, measured locally with the upstream scoring basis (257 PASS + 3 INFO
-on DMG+CGB = 260/261, plus all 3 SGB rows). For scale, the official board's
-top entries are docboy 258/261 and SameBoy 255/264. Pocketwright is not yet
-listed upstream; the runner that produces this number is in
-[`tools/shootout-run.ts`](tools/shootout-run.ts) and the full methodology is in
-[`docs/accuracy.md`](docs/accuracy.md).
+on DMG+CGB = 260/261, plus all 3 SGB rows). This is our own measurement, not an
+official result: Pocketwright is not listed upstream, so it makes no ranking
+claim. Two runners produce the same number:
+
+- [`tools/shootout-run.ts`](tools/shootout-run.ts) counts emulated frames.
+- [`tools/shootout/upstream/run.py`](tools/shootout/upstream/run.py) runs
+  upstream's own loop, with its wall-clock polling and deadlines.
+
+The emulator does not look at ROM titles, filenames or contents to change its
+behaviour. The one title lookup is the Super Game Boy BIOS palette table, which
+real hardware has too.
 
 | Suite | Result |
 |---|---|
@@ -340,10 +346,14 @@ listed upstream; the runner that produces this number is in
 | acid | 3/5 (+2 INFO) |
 
 The single FAIL in the 264 is daid `ppu_scanline_bgp` on DMG, a
-hardware-unit phase variant: Pocketwright matches SameBoy's DMG-B exactly and
-the reference image came from a unit with different transition points. Tuning
-to it would break Mealybug exactness, so it stays.
+464 pixel difference from the closest reference image. The likely cause is that
+palette transitions land a pixel or two apart on different hardware units, but
+that has not been proven, so it counts as a plain failure.
+
+Outside the scored manifest, Blargg's `oam_bug/7-timing_effect` also fails.
 
 ## License
 
-MIT. No commercial ROMs, no boot ROMs; bring your own.
+MIT. The APU is ported from [SameBoy](https://github.com/LIJI32/SameBoy) and the
+PPU, CPU timing and bus follow it closely; its notice is in
+[`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md). No commercial ROMs, no boot ROMs; bring your own.

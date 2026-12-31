@@ -1,7 +1,7 @@
 # Contributing to Pocketwright
 
 Pocketwright's whole point is measured accuracy: 263/264 on the
-GBEmulatorShootout manifest. Contributions are welcome, and the rules below
+GBEmulatorShootout manifest, measured locally. Contributions are welcome, and the rules below
 are what keep that number honest.
 
 ## Setup
@@ -32,6 +32,10 @@ Accuracy changes additionally need a shootout measurement before/after:
 npx tsx tools/shootout-run.ts --no-cache
 ```
 
+That runner counts emulated frames. The real leaderboard uses wall-clock
+deadlines, so also check speed-sensitive changes with upstream's own loop:
+`python tools/shootout/upstream/run.py --shootout <checkout>`.
+
 A slice merges only if protected hashes stay exact, nothing previously
 passing regresses, and the measured score improves or holds with a general,
 evidence-backed fix.
@@ -42,15 +46,14 @@ evidence-backed fix.
    (SameBoy trace, hardware documentation, test ROM source), then fix that.
    Blind offset sweeps are how this project lost four months in 2026.
 2. **No ROM detection.** No title checks, no per-ROM branches, no
-   expected-framebuffer data, no test-only globals. The two pre-existing
-   aggregate workarounds in `gameboy.ts` are documented exceptions, never
-   to be expanded.
+   expected-framebuffer data, no test-only globals. No overrides at chosen
+   screen coordinates or scanlines either. There are no exceptions.
 3. **One general correction at a time.** Small conventional commits,
    `fix(ppu): ...`, with the evidence in the message.
 4. **No diagnostic logging in commits.** Trace instrumentation stays local.
-5. **Dist is committed.** Rebuild `packages/core/dist` in the same change
-   (`pnpm --filter @pocketwright/core build`) so the browser player and
-   examples always run current code.
+5. **Dist is not committed.** Run `pnpm build` after changing core: the
+   other packages, the browser player and the examples read
+   `packages/core/dist`.
 6. **Metrics only move on verified flips.** Update `STATUS.md` and
    `metrics/current.json` when a canonical test actually changes state,
    keeping history intact.

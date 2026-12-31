@@ -1,6 +1,6 @@
-# Pocketwright Architecture — Original Design (Not a Port)
+# Pocketwright Architecture — Original Design
 
-> Non-goals: do not translate SameBoy/mGBA/Gambatte line-by-line. Use Pan Docs, Mooneye docs, hardware tests as behavioural source.
+> This is the original plan. The code has since departed from it in one important way: the APU is ported from SameBoy, and the PPU, CPU timing and bus follow its model closely. See `THIRD_PARTY_NOTICES.md`.
 
 ## 1. Goals (per prompt §2 hierarchy)
 

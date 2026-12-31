@@ -1,13 +1,13 @@
 {
-  "commit": "40b0409",
-  "date": "2026-12-30T06:17:12Z",
+  "commit": "d0bb083",
+  "date": "2026-12-31T11:00:00Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "SGB model (feat/sgb-model): packet receiver with hardware/SameBoy semantics (bit committed on return to $30 with preceding pulse value; corrupt stop accepted; $20->$10 commits 1; $00 mid-packet discards), all documented commands PAL01/23/03/12, ATTR_BLK/LIN/DIV/CHR, SOUND, SOU_TRN, PAL_SET/TRN, ATRC_EN, TEST_EN, ICON_EN, DATA_SND/TRN, MLT_REQ incl 3P glitch, JUMP, CHR_TRN, PCT_TRN, ATTR_TRN/SET, MASK_EN, OBJ_TRN, PAL_PRI; commands gated on SGB header flag, BIOS default palette by title otherwise; colorized 160x144 inner framebuffer + 256x224 border frame. cpp sgb-ext 172px -> PASS, samesuite MLT_REQ x2 PASS under real SGB model. Full shootout --no-cache: 263/264 headline [PASS=260 INFO=3 FAIL=1], DMG+CGB unchanged 260/261. Only FAIL remains daid ppu_scanline_bgp DMG hardware phase variant. Gates: focused 14/14, protected 8/8, mealybug 24/24, bun src 50/50, src+dist 100/100, core tsc PASS, dist rebuilt.",
+  "note": "Benchmark integrity cleanup: pixel overrides, ROM detection, global deletion, tuning hooks and logging removed; single scanline renderer. Score unchanged at 263/264, measured twice with identical results. Upstream wall-clock loop on Linux: 263/264. The one FAIL, daid ppu_scanline_bgp DMG, went from 581 to 464 differing pixels.",
   "overall": 0.9962121212121212,
   "overall_tests": {
     "passed": 260,
@@ -34,11 +34,12 @@
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
   "gates": {
-    "bun_test": "100/100 PASS (50/50 src, incl 10 SGB unit tests)",
-    "tsc": "core PASS 2048MB",
+    "unit": "core 65/65 (vitest)",
+    "tsc": "all packages PASS",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "263/264 headline [PASS=260 INFO=3 FAIL=1]; DMG+CGB 260/261 unchanged"
+    "shootout": "263/264 headline [PASS=260 INFO=3 FAIL=1]; DMG+CGB 260/261",
+    "upstream_loop": "263/264 on linux, 3 jobs, GBEmulatorShootout dc6cc9f"
   },
   "shootout": {
     "passed": 260,

@@ -19,7 +19,7 @@ new GameBoy(options?: {
 
 | Method | What it does |
 |---|---|
-| `await gb.loadRom(bytes, path?)` | Load a `.gb`/`.gbc` image, reset to post-boot state. `path` only improves diagnostics. |
+| `await gb.loadRom(bytes, path?)` | Load a `.gb`/`.gbc` image, reset to post-boot state. `path` is ignored; emulation depends only on the bytes. |
 | `gb.runFrame()` | Advance one frame (70224 dots, 59.7275 fps). |
 | `gb.runFrames(n)` | Advance n frames. |
 | `gb.runUntil(predicate, maxFrames?)` | Run until `predicate(gb)` is true. Returns whether it fired. |
