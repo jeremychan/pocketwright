@@ -1,0 +1,42 @@
+# Runs the pinned upstream GBEmulatorShootout loop (wall-clock polling and
+# deadlines) on Windows, which is what the leaderboard uses, and on Linux.
+name: shootout
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - packages/core/src/**
+      - tools/shootout/upstream/**
+      - .github/workflows/shootout.yml
+
+permissions:
+  contents: read
+
+jobs:
+  upstream-loop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gbdev/GBEmulatorShootout
+          ref: dc6cc9f5dbb09938b1025ba239861bb2a92a1a8d
+          path: shootout-reference
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.5
+      - run: python -m pip install pyautogui pillow requests tqdm
+      - run: python tools/shootout/upstream/run.py --shootout shootout-reference --out upstream-results.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: upstream-results-${{ matrix.os }}
+          path: upstream-results.json
