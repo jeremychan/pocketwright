@@ -1,0 +1,47 @@
+# Applies the patch meant for GBEmulatorShootout and runs upstream's own
+# main.py on Windows, the way the leaderboard does. The patch pins which
+# Pocketwright commit is measured; shootout.yml tests the current one.
+name: leaderboard adapter
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - tools/shootout/upstream/add-pocketwright.patch
+      - .github/workflows/leaderboard-adapter.yml
+
+permissions:
+  contents: read
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: gbdev/GBEmulatorShootout
+          ref: dc6cc9f5dbb09938b1025ba239861bb2a92a1a8d
+          path: upstream
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Run upstream's main.py
+        working-directory: upstream
+        env:
+          PYTHONUNBUFFERED: "1"
+        run: |
+          git apply ../tools/shootout/upstream/add-pocketwright.patch
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          python -m pip install -r requirements-core.txt
+          python main.py --emulator Pocketwright
+          if ($LASTEXITCODE -ne 0) { exit 1 }
+          $tests = (Get-Content -Raw pocketwright.json | ConvertFrom-Json).tests.psobject.Properties
+          $tests.Value | Group-Object result | ForEach-Object { "$($_.Name) $($_.Count)" }
+          $tests | Where-Object { $_.Value.result -eq 'FAIL' } | ForEach-Object { "FAIL: $($_.Name)" }
+          if (@($tests).Count -ne 264) { throw "Expected 264 results" }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: leaderboard-adapter-results
+          path: upstream/pocketwright.json

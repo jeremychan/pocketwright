@@ -1,0 +1,157 @@
+diff --git a/.github/workflows/ci-all.yml b/.github/workflows/ci-all.yml
+index 6d29dbe..dad3ef7 100644
+--- a/.github/workflows/ci-all.yml
++++ b/.github/workflows/ci-all.yml
+@@ -25,6 +25,7 @@ on:
+           - KiGB
+           - mGBA
+           - No$gmb
++          - Pocketwright
+           - PyBoy
+           - SameBoy
+           - VisualBoyAdvance
+@@ -82,7 +83,7 @@ jobs:
+       emulator: ${{ matrix.emulator }}
+       test: ${{ inputs.test }}
+       needs_chromedriver: ${{ matrix.emulator == 'Emmy' }}
+-      needs_audio: ${{ matrix.emulator != 'Emmy' && matrix.emulator != 'VisualBoyAdvance' }}
++      needs_audio: ${{ matrix.emulator != 'Emmy' && matrix.emulator != 'VisualBoyAdvance' && matrix.emulator != 'Pocketwright' }}
+       extra_requirements: ${{ matrix.emulator == 'Emmy' && 'requirements-emmy.txt' || '' }}
+ 
+   deploy-pages:
+diff --git a/README.md b/README.md
+index 56b7dd7..05fce6f 100644
+--- a/README.md
++++ b/README.md
+@@ -33,6 +33,7 @@ If you'd like to contribute to the project, please read [CONTRIBUTING.md](CONTRI
+ - [KiGB](http://kigb.emuunlim.com/)
+ - [mGBA](https://mgba.io/)
+ - [NO$GMB](https://problemkaputt.de/gmb.htm)
++- [Pocketwright](https://github.com/jeremychan/pocketwright) ‡
+ - [PyBoy](https://github.com/Baekalfen/PyBoy)
+ - [SameBoy](https://sameboy.github.io/)
+ - [VisualBoyAdvance](https://sourceforge.net/projects/vba/)
+diff --git a/emulators/pocketwright.py b/emulators/pocketwright.py
+new file mode 100644
+index 0000000..d381688
+--- /dev/null
++++ b/emulators/pocketwright.py
+@@ -0,0 +1,52 @@
++from util import *
++from emulator import Emulator
++from test import *
++import sys
++
++
++class Pocketwright(Emulator):
++    # Pocketwright is a library, so there is no window to capture. pocketwright.ts
++    # runs it at normal Game Boy speed and sends back the current frame on request.
++    COMMIT = "5de6d3784e84fd8b6f8bd03e975a37b4db74a4f4"
++    BUN_VERSION = "1.4.5"
++
++    def __init__(self):
++        super().__init__("Pocketwright", "https://github.com/jeremychan/pocketwright", startup_time=1, features=(PCM,))
++        self.process = None
++        self.ready = False
++
++    def setup(self):
++        platform = "windows" if sys.platform == "win32" else "linux"
++        bun = f"bun-{platform}-x64"
++        download(f"https://github.com/oven-sh/bun/releases/download/bun-v{self.BUN_VERSION}/{bun}.zip", f"downloads/{bun}-{self.BUN_VERSION}.zip")
++        extract(f"downloads/{bun}-{self.BUN_VERSION}.zip", f"emu/bun-{self.BUN_VERSION}")
++        self.bun = os.path.abspath(f"emu/bun-{self.BUN_VERSION}/{bun}/bun" + (".exe" if platform == "windows" else ""))
++        os.chmod(self.bun, 0o755)
++
++        download(f"{self.url}/archive/{self.COMMIT}.zip", f"downloads/pocketwright-{self.COMMIT}.zip")
++        extract(f"downloads/pocketwright-{self.COMMIT}.zip", "emu/pocketwright-" + self.COMMIT)
++        self.core = os.path.abspath(f"emu/pocketwright-{self.COMMIT}/pocketwright-{self.COMMIT}/packages/core/src/index.ts")
++
++    def startProcess(self, rom, *, model, required_features):
++        host = os.path.join(os.path.dirname(os.path.abspath(__file__)), "pocketwright.ts")
++        self.ready = False
++        self.process = subprocess.Popen([self.bun, host, self.core, os.path.abspath(rom), model],
++                                        stdin=subprocess.PIPE, stdout=subprocess.PIPE)
++        return self.process
++
++    def isWindowOpen(self):
++        # The host writes one byte when the ROM is loaded.
++        if not self.ready:
++            self.ready = self.process.stdout.read(1) == b"R"
++        return self.ready
++
++    def getScreenshot(self):
++        self.process.stdin.write(b"s")
++        self.process.stdin.flush()
++        return PIL.Image.frombytes("RGB", (160, 144), self.process.stdout.read(160 * 144 * 3))
++
++    def endProcess(self, p):
++        p.terminate()
++        p.wait()
++        p.stdin.close()
++        p.stdout.close()
+diff --git a/emulators/pocketwright.ts b/emulators/pocketwright.ts
+new file mode 100644
+index 0000000..3f66fe3
+--- /dev/null
++++ b/emulators/pocketwright.ts
+@@ -0,0 +1,43 @@
++// Runs one ROM in Pocketwright at normal Game Boy speed, without a window.
++// Every byte received on stdin is answered with the current 160x144 RGB frame.
++// Usage: bun pocketwright.ts <core index.ts> <rom> <DMG|CGB|SGB>
++import { readFileSync } from "node:fs";
++import { pathToFileURL } from "node:url";
++
++const [core, rom, model] = process.argv.slice(2);
++const { GameBoy } = await import(pathToFileURL(core).href);
++const gb = new GameBoy({ model });
++await gb.loadRom(new Uint8Array(readFileSync(rom)));
++
++let requests = 0;
++process.stdin.on("data", (data: Buffer) => { requests += data.length; });
++process.stdin.on("end", () => process.exit(0));
++
++function sendFrame() {
++  const rgba = gb.framebuffer(); // for SGB, the area inside the border
++  const rgb = Buffer.alloc(160 * 144 * 3);
++  for (let from = 0, to = 0; from < rgba.length; from += 4) {
++    rgb[to++] = rgba[from];
++    rgb[to++] = rgba[from + 1];
++    rgb[to++] = rgba[from + 2];
++  }
++  process.stdout.write(rgb);
++}
++
++process.stdout.write("R");
++
++const FRAME_MS = 70224 / 4194.304;
++const start = performance.now();
++let frames = 0;
++
++function loop() {
++  // Never run ahead of real time. When behind, catch up a few frames at a time
++  // so that requests are still answered.
++  for (let i = 0; i < 4 && frames * FRAME_MS <= performance.now() - start; i++) {
++    gb.runFrame();
++    frames++;
++  }
++  for (; requests > 0; requests--) sendFrame();
++  setTimeout(loop, Math.max(0, frames * FRAME_MS - (performance.now() - start)));
++}
++loop();
+diff --git a/main.py b/main.py
+index 4ceee4f..4e0fae1 100644
+--- a/main.py
++++ b/main.py
+@@ -162,6 +162,12 @@ EMULATOR_SPECS = [
+         'name': "GSE",
+         'url': "https://github.com/CasualPokePlayer/GSE",
+     },
++    {
++        'factory': lambda: _new_instance("emulators.pocketwright", "Pocketwright"),
++        'keywords': ["Pocketwright", "pocketwright"],
++        'name': "Pocketwright",
++        'url': "https://github.com/jeremychan/pocketwright",
++    },
+ ]
+ 
+ 
