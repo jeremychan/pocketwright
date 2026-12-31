@@ -1,19 +1,19 @@
 {
-  "commit": "d0bb083",
-  "date": "2026-12-31T11:00:00Z",
+  "commit": "bbaff36",
+  "date": "2026-12-31T17:20:00Z",
   "focused": {
     "passed": 14,
     "failed": 0,
     "total": 14
   },
   "model": "DMG",
-  "note": "Benchmark integrity cleanup: pixel overrides, ROM detection, global deletion, tuning hooks and logging removed; single scanline renderer. Score unchanged at 263/264, measured twice with identical results. Upstream wall-clock loop on Linux: 263/264. The one FAIL, daid ppu_scanline_bgp DMG, went from 581 to 464 differing pixels.",
-  "overall": 0.9962121212121212,
+  "note": "DMG LCD-on alignment corrected; compensating offsets removed. daid ppu_scanline_bgp DMG flipped to PASS, no other row changed result.",
+  "overall": 1.0,
   "overall_tests": {
-    "passed": 260,
+    "passed": 261,
     "info": 3,
-    "headline": 263,
-    "pct": 99.6,
+    "headline": 264,
+    "pct": 100.0,
     "total": 264,
     "basis": "GBEmulatorShootout full incl SGB upstream non-FAIL headline"
   },
@@ -34,17 +34,17 @@
     "m3_wx_4_change": "c9c2cf921e1d3849"
   },
   "gates": {
-    "unit": "core 65/65 (vitest)",
+    "unit": "core 67/67 (vitest)",
     "tsc": "all packages PASS",
     "focused": "14/14 canonical, protected 8/8",
     "mealybug": "24/24 dmg_blob exact",
-    "shootout": "263/264 headline [PASS=260 INFO=3 FAIL=1]; DMG+CGB 260/261",
-    "upstream_loop": "263/264 on linux, 3 jobs, GBEmulatorShootout dc6cc9f"
+    "shootout": "264/264 headline [PASS=261 INFO=3 FAIL=0]; DMG+CGB 261/261",
+    "upstream_loop": "264/264 on linux, 3 jobs, GBEmulatorShootout dc6cc9f"
   },
   "shootout": {
-    "passed": 260,
+    "passed": 261,
     "total": 264,
-    "pct": 99.6,
+    "pct": 100.0,
     "baseline_50aa2ba": 106,
     "per_suite": {
       "acid": "3/5 info=2",
@@ -52,7 +52,7 @@
       "ax6": "3/3",
       "blargg": "51/51",
       "cpp": "4/4",
-      "daid": "7/9 info=1",
+      "daid": "8/9 info=1",
       "mealybug": "24/24",
       "mooneye": "97/97",
       "samesuite": "68/68"
@@ -71,6 +71,6 @@
     "info": 3,
     "sgb_excluded": 0,
     "runner": "bun tools/shootout-run.ts --no-cache",
-    "headline": 263
+    "headline": 264
   }
 }

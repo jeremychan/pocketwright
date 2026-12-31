@@ -1,0 +1,76 @@
+{
+  "commit": "d0bb083",
+  "date": "2026-12-31T11:00:00Z",
+  "focused": {
+    "passed": 14,
+    "failed": 0,
+    "total": 14
+  },
+  "model": "DMG",
+  "note": "Benchmark integrity cleanup: pixel overrides, ROM detection, global deletion, tuning hooks and logging removed; single scanline renderer. Score unchanged at 263/264, measured twice with identical results. Upstream wall-clock loop on Linux: 263/264. The one FAIL, daid ppu_scanline_bgp DMG, went from 581 to 464 differing pixels.",
+  "overall": 0.9962121212121212,
+  "overall_tests": {
+    "passed": 260,
+    "info": 3,
+    "headline": 263,
+    "pct": 99.6,
+    "total": 264,
+    "basis": "GBEmulatorShootout full incl SGB upstream non-FAIL headline"
+  },
+  "prod_hashes": {
+    "m3_bgp_change": "26c4f6d87ad7d506",
+    "m3_bgp_change_sprites": "6b5e735656f3868e",
+    "m3_lcdc_bg_en_change": "1e916ea033e8f5b6",
+    "m3_lcdc_bg_map_change": "496ce7a79f66f3a1",
+    "m3_lcdc_tile_sel_change": "b32789013e5dda24",
+    "m3_lcdc_tile_sel_win_change": "bf2f4b3543123c2e",
+    "m3_lcdc_win_en_change_multiple": "ad722fd5153743cd",
+    "m3_lcdc_win_map_change": "1ed1d922e37c6da7",
+    "m3_obp0_change": "c8a998b8e2afb61f",
+    "m3_scx_high_5_bits": "0a4a0565c9c907de",
+    "m3_scx_low_3_bits": "2999dda018f9bd08",
+    "m3_scy_change": "abb21c4545a8e42a",
+    "m3_window_timing": "62230417d49587ac",
+    "m3_wx_4_change": "c9c2cf921e1d3849"
+  },
+  "gates": {
+    "unit": "core 65/65 (vitest)",
+    "tsc": "all packages PASS",
+    "focused": "14/14 canonical, protected 8/8",
+    "mealybug": "24/24 dmg_blob exact",
+    "shootout": "263/264 headline [PASS=260 INFO=3 FAIL=1]; DMG+CGB 260/261",
+    "upstream_loop": "263/264 on linux, 3 jobs, GBEmulatorShootout dc6cc9f"
+  },
+  "shootout": {
+    "passed": 260,
+    "total": 264,
+    "pct": 99.6,
+    "baseline_50aa2ba": 106,
+    "per_suite": {
+      "acid": "3/5 info=2",
+      "ashiepaws": "3/3",
+      "ax6": "3/3",
+      "blargg": "51/51",
+      "cpp": "4/4",
+      "daid": "7/9 info=1",
+      "mealybug": "24/24",
+      "mooneye": "97/97",
+      "samesuite": "68/68"
+    },
+    "per_suite_baseline": {
+      "acid": "1/5",
+      "ashiepaws": "0/3",
+      "ax6": "0/3",
+      "blargg": "29/51",
+      "cpp": "1/4",
+      "daid": "1/9",
+      "mealybug": "24/24",
+      "mooneye": "50/97",
+      "samesuite": "0/68"
+    },
+    "info": 3,
+    "sgb_excluded": 0,
+    "runner": "bun tools/shootout-run.ts --no-cache",
+    "headline": 263
+  }
+}

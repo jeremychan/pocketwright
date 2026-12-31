@@ -1,3 +1,30 @@
+# Pocketwright Status — 2026-12-31 DMG LCD alignment, 264/264 (was 263/264)
+
+## Current (2026-12-31)
+- daid ppu_scanline_bgp DMG passes, so nothing in the 264 fails:
+  PASS=261 INFO=3 FAIL=0, DMG+CGB 261/261. The 3 INFO rows have no reference
+  image. No other row changed result.
+- Cause: our picture was daid's reference 1 shifted one pixel left on every
+  line. The same ROM with an LCD off/on added at the start already matched
+  exactly. This ROM keeps the LCD the boot ROM turned on; Mealybug restarts it.
+- SameBoy's DMG first line after LCD enable is a dot longer than its CGB one
+  and starts further in. We started at dot 4 where it is dot 7, so lines sat
+  one dot off the CPU's M-cycle grid after a restart, but not after boot. The
+  renderer's DMG "+1 dot" offset hid that for ROMs that restart the LCD.
+- Fixed by starting at dot 7 and removing the offset. Rules that had been
+  tuned around the old alignment now follow SameBoy's DMG dots: OAM and VRAM
+  access windows, OAM bug rows, LYC comparison, the line-0 mode-2 edge, and an
+  extra dot on lines with sprites. CGB timing is unchanged.
+- Side effect: DMG LYC interrupts used to fire one or two M-cycles early,
+  depending on the line. They now match SameBoy.
+- Evidence: SameBoy (DMG-B) and Pocketwright traced dot by dot from the LCDC
+  write. Handler writes land on the same dot for the mode-0, mode-2, LYC and
+  VBlank interrupts traced. SameBoy matches reference 1 exactly too.
+- Correction: the hardware-unit explanation below was wrong. The three
+  references do come from different units, but we matched none of them.
+- Still approximate: mode 3 length with several overlapping sprites, or with
+  sprites and fine SCX, differs from SameBoy by a few dots.
+
 # Pocketwright Status — 2026-12-31 benchmark integrity cleanup, 263/264
 
 ## Current (2026-12-31)
