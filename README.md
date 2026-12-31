@@ -18,6 +18,12 @@ Bun, deterministic frame-for-frame, which is what makes it embeddable
 anywhere and testable headlessly. The player, CLI and examples are thin
 shells over the same core.
 
+## Acknowledgements
+
+Pocketwright owes a great deal to [SameBoy](https://github.com/LIJI32/SameBoy)
+by Lior Halphon. The audio code is ported from it, and the graphics, CPU timing
+and bus behaviour follow it closely.
+
 ## Play in the browser
 
 **[Play now](https://jeremychan.github.io/pocketwright/)** — drop a ROM on
