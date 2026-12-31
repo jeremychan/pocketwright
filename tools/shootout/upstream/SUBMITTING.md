@@ -37,9 +37,9 @@ Assisted-by: Claude:claude-opus-5-6
 > Boy Color and Super Game Boy emulator core in TypeScript, with no
 > dependencies. It runs in browsers, Node and Bun.
 >
-> **How it runs.** Pocketwright is a library, so there is no window to capture.
-> A small Bun script runs it at normal Game Boy speed and returns the current
-> frame when `getScreenshot()` asks for it. Scoring, polling and time limits are
+> **How it runs.** Pocketwright has a browser player, but this adapter runs the
+> core directly, without a window. A small Bun script runs it at normal Game Boy
+> speed and returns the current frame when `getScreenshot()` asks for it. Scoring, polling and time limits are
 > unchanged. `setup()` downloads Bun and a pinned Pocketwright commit. For SGB,
 > the frame is the area inside the border. The CI audio driver step is skipped
 > because nothing plays sound.
