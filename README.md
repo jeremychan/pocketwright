@@ -27,6 +27,8 @@ localStorage. Or serve it yourself:
 ```bash
 git clone https://github.com/jeremychan/pocketwright
 cd pocketwright
+pnpm install
+pnpm --filter @pocketwright/core build   # the player loads packages/core/dist
 python3 -m http.server 8000
 # open http://localhost:8000/packages/web/
 ```

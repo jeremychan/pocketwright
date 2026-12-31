@@ -110,7 +110,7 @@ Future optional WASM: isolated module `packages/core/src/wasm/` written in our T
 
 - No `Date.now()` / `Math.random()` in core tick.
 - RTC `now: number` injectable, mocked to fixed epoch in tests.
-- Initial RAM model: choose `fill 0x00` vs random seeded from options.seed for Mealybug-type tests that expect non-zero fill — document choice.
+- Initial RAM model: choose `fill 0x00` vs seeded random for Mealybug-type tests that expect non-zero fill — document choice.
 - Input sequence `{frameIndex, button, type}` deterministic stepping `runFrames(n)` with `joypad.tick` mid-frame for STAT race accuracy later.
 - Serialization versioned (`{version:1, model, cpu, bus, ...}`) with SHA256 of ROM for mismatch detection.
 

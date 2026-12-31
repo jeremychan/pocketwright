@@ -38,7 +38,9 @@ Browser-native references 2026-08-20:
 ## Rules
 - Never embed or wrap another emulator's binary
 - Code ported from another emulator needs a compatible licence and its full
-  notice in `THIRD_PARTY_NOTICES.md`. SameBoy is the only one so far
+  notice in `THIRD_PARTY_NOTICES.md`. SameBoy is the only one so far.
+  dingbat, neser and rubc are named in comments as references only; no code was
+  copied from them
 - Never compile & expose as Pocketwright
 - No ROM SHA detection, no benchmark special-casing
 - Boot ROMs and commercial ROMs never in repo

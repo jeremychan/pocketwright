@@ -33,15 +33,5 @@ export interface AccuracySummary {
   results: AccuracyResult[];
 }
 
-export interface InputRecording {
-  seed: number;
-  model: GameBoyModel;
-  romHash: string;
-  frames: Array<{
-    frameIndex: number;
-    inputs: Array<{ type: "press" | "release"; button: string; durationFrames?: number }>;
-  }>;
-}
-
 /** Joypad buttons accepted by GameBoy.press/release (case-insensitive). */
 export type Button = "a" | "b" | "start" | "select" | "up" | "down" | "left" | "right";

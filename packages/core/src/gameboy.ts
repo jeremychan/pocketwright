@@ -15,8 +15,6 @@ export type { GameBoyModel };
 export interface GameBoyOptions {
   /** Hardware model to emulate. Default "DMG". */
   model?: GameBoyModel;
-  bootRom?: Uint8Array | null;
-  seed?: number;
 }
 
 /**
@@ -29,7 +27,6 @@ export interface GameBoyOptions {
  * gb.runFrame();
  * const rgba = gb.framebuffer(); // 160x144 RGBA
  */
-
 export class GameBoy {
   readonly model: GameBoyModel;
   readonly cpu: CPU;
@@ -321,21 +318,6 @@ export class GameBoy {
     this.joypad.deserialize(state.joypad);
     if ((state as any).sgb) this.sgb.deserialize((state as any).sgb);
     this.cycles = state.cycles;
-  }
-
-  async record(fn: (gb: GameBoy) => Promise<void> | void): Promise<unknown> {
-    // Deterministic recording stub — real impl records inputs + seed
-    const rec: any = { seed: 0, model: this.model, startState: this.saveState(), actions: [] };
-    await fn(this);
-    rec.endState = this.saveState();
-    rec.frameCount = this.frameCount;
-    return rec;
-  }
-
-  async replay(recording: any): Promise<void> {
-    if (recording.startState) this.loadState(recording.startState);
-    // Real impl would replay inputs; for now restore end state deterministically
-    if (recording.endState) this.loadState(recording.endState);
   }
 
   get cyclesCount(): number { return this.cycles; }

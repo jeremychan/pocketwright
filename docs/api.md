@@ -12,10 +12,10 @@ import { GameBoy } from "@pocketwright/core";
 ```ts
 new GameBoy(options?: {
   model?: "DMG" | "CGB" | "SGB";   // default "DMG"
-  bootRom?: Uint8Array | null;     // not required; post-boot state is built in
-  seed?: number;
 })
 ```
+
+No boot ROM is needed or accepted: every model starts in its post-boot state.
 
 | Method | What it does |
 |---|---|
@@ -46,6 +46,13 @@ Same ROM, same model, same input sequence: identical framebuffers and
 serial output on every run and platform. That is the testing-platform
 contract; `tools/run-rom-hash.ts` and the CLI `run` command print the
 framebuffer SHA-1 prefix so regressions are one string comparison.
+
+## Recording a session
+
+The core has no recorder. Runs are deterministic, so logging the inputs and
+their frame numbers is enough. The CLI does that: `pocketwright serve
+game.gb --record session.jsonl`, then `pocketwright replay game.gb
+session.jsonl`, which re-runs the session and checks the frame hashes.
 
 ## Also exported
 

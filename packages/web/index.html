@@ -88,7 +88,7 @@ Pure TypeScript. Your ROM never leaves this tab.</p>
 <script>
 window.__pwBooted = false;
 setTimeout(() => { if (!window.__pwBooted) document.getElementById("status").textContent =
-  "Player failed to start. Serve the repo root over http (pnpm play) and open /packages/web/ — opening the file directly will not work."; }, 2500);
+  "Player failed to start. Run pnpm build, serve the repo root over http (pnpm play) and open /packages/web/ — opening the file directly will not work."; }, 2500);
 </script>
 <script type="module">
 import { GameBoy } from "../core/dist/index.js";
