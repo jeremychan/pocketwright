@@ -1,14 +1,12 @@
 #!/usr/bin/env bun
 // PPU accuracy checker for mealybug m3_* tests
 // Runs all 31 DMG mealybug ROMs and reports hash vs expected (from STATUS.md or manifest)
-// Usage: bun tools/ppu_accuracy.ts [--true2]
+// Usage: bun tools/ppu_accuracy.ts
 
 import { GameBoy } from '../packages/core/src/index.ts';
 import fs from 'fs';
 import crypto from 'crypto';
 import path from 'path';
-
-const useTrue2 = process.argv.includes('--true2');
 
 const expected: Record<string,string> = {
   // from STATUS.md and earlier checkpoint
@@ -33,12 +31,11 @@ const romDir = 'tests/roms/mealybug';
 const files = fs.readdirSync(romDir).filter(f=>f.endsWith('.gb')).sort();
 
 let pass=0, fail=0, unknown=0;
-console.log(`Running ${files.length} mealybug tests (useTrue2=${useTrue2})`);
+console.log(`Running ${files.length} mealybug tests`);
 for(const file of files){
   const name = file.replace('.gb','');
   const rom = fs.readFileSync(path.join(romDir,file));
   const gb = new GameBoy({model:'DMG'} as any);
-  if(useTrue2) (gb.ppu as any).ppuTune = {useTrue2New:true};
   await gb.loadRom(rom);
   gb.runFrames(10);
   const h = crypto.createHash('sha1').update(gb.framebuffer()).digest('hex').slice(0,16);
@@ -52,5 +49,3 @@ for(const file of files){
   }
 }
 console.log(`\nSummary: ${pass} PASS, ${fail} FAIL, ${unknown} unknown (of ${files.length})`);
-if(useTrue2) console.log('Gated true2_new run');
-else console.log('Production run');

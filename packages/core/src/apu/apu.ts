@@ -1,6 +1,7 @@
 /**
  * Pocketwright APU — cycle-level model ported from SameBoy's Core/apu.c
- * (MIT, Lior Halphon), adapted to Pocketwright's per-T-cycle tick and
+ * (Copyright (c) 2015-2026 Lior Halphon, Expat License; full notice in
+ * THIRD_PARTY_NOTICES.md), adapted to Pocketwright's per-T-cycle tick and
  * register interface. Audio rendering (band-limited mixing, DAC discharge)
  * is omitted; per-channel digital samples[] are kept because PCM12/PCM34
  * expose them. Model mapping: "CGB" uses the CGB-E branches, "DMG" the
@@ -101,6 +102,8 @@ const newNoise = (): NoiseChannel => ({
 });
 
 export class APU {
+  /** Set by GameBoy: run batched APU time before a register access. */
+  flushPending?: () => void;
   private model: string;
   private isCgb: boolean;
   regs = new Uint8Array(0x30);

@@ -1,6 +1,8 @@
 // LR35902 (GB SM83) CPU core — original implementation for Pocketwright
 // Sources: Pan Docs CPU_Registers_and_Flags, CPU_Instruction_Set, pandocs.io gb-opcodes, GB dev community docs
-// Not derived line-by-line from another emulator; tables hand-built from spec.
+// Opcode tables are hand-built from the spec. Pending-cycle accounting, IO write
+// conflicts and HALT/STOP timing follow SameBoy's Core/sm83_cpu.c (Copyright (c)
+// 2015-2026 Lior Halphon, Expat License); see THIRD_PARTY_NOTICES.md.
 
 type BusLike = { read8(addr: number): number; write8(addr: number, v: number): void };
 
@@ -271,82 +273,32 @@ export class CPU {
           that.pendingCycles = 6;
           raw.write8(addr, v & 0xff);
         } else if (kind==='WX_DMG') {
-          // WX_DMG: adv pending, write, set wx_just_changed flag 1 T, adv1, pending=3 (vibeboy a4baa97)
+          // GB_CONFLICT_WX_DMG: the write lands after pending cycles; the
+          // renderer suppresses the late window trigger around it.
           that.tick(that.pendingCycles);
           raw.write8(addr, v & 0xff);
-          try {
-            const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu;
-            if (p) {
-              p.wx_just_changed = true;
-              p.__wx_just_changed = true;
-              p.wxJustChanged = true;
-            }
-          } catch {}
           that.tick(1);
-          try {
-            const p:any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu;
-            if (p) {
-              p.wx_just_changed = false;
-              p.__wx_just_changed = false;
-              p.wxJustChanged = false;
-            }
-          } catch {}
           that.pendingCycles = 3;
         } else if (kind==='LCDC_DMG') {
-          // DMG LCDC glitch: old = read, adv pending-2, display_sync, write old|BG_EN intermediate, adv1, write new, pending=5
-          // OBJ_EN suppression at position_in_line==0 or during sprite fetch (SameBoy sm83_cpu.c:230-234, vibeboy a4baa97)
-          let old = 0;
-          try { old = raw.read8(addr) &0xff; } catch {}
+          // GB_CONFLICT_DMG_LCDC: advance pending-2, conflict value for one
+          // dot, then the new value, pending=5.
+          const old = raw.read8(addr) & 0xff;
           const adv = Math.max(0, that.pendingCycles-2);
           if (adv) that.tick(adv);
-          let oldForGlitch = old;
-          try {
-            const ppu: any = (that as any).ppu ?? (that.rawBus as any)?.ppu ?? (that as any).bus?.ppu;
-            if (ppu) {
-              const pos = ppu.pos ?? ppu.position_in_line ?? ppu.__pos ?? -999;
-              const duringFetch = ppu.during_object_fetch ?? ppu.__during_object_fetch ?? ppu.sprite_fetch_active ?? false;
-              const isDisablingObjEn = (v & 0x02) === 0 && (old & 0x02) !== 0;
-              if (isDisablingObjEn && (pos === 0 || duringFetch)) {
-                oldForGlitch &= ~0x02;
-              }
-            }
-          } catch {}
           // DMG blob: the conflict intermediate is the old value; BG_EN
           // is not applied immediately (DMG-B applies it: old|(new&BG_EN)).
           // Evidence: m3_lcdc_bg_en_change dmg_blob ON edges land one
           // pixel later than DMG-B, OFF edges at the same pixel.
-          const intermediate = oldForGlitch &0xff;
-          try { raw.write8(addr, intermediate); } catch {}
+          raw.write8(addr, old);
           that.tick(1);
           that.pendingCycles = 5;
           raw.write8(addr, v & 0xff);
         } else if (kind==='LCDC_CGB') {
-          // CGB single-speed: write new, tile_sel_glitch 1T on 1->0 per SameBoy sm83_cpu.c 172-188
-          let old = 0;
-          try { old = raw.read8(addr) &0xff; } catch {}
+          // CGB single speed: plain write; the renderer derives the TILE_SEL
+          // glitch pulse from the LCDC write log.
           that.tick(that.pendingCycles);
           raw.write8(addr, v & 0xff);
-          const isFalling = (old & 0x10) && !(v & 0x10);
-          if (isFalling) {
-            try {
-              const ppu: any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu ?? (that as any);
-              if (ppu) {
-                // Set glitch flag for PPU to observe during next 1T if it checks instance flag
-                (ppu as any).tile_sel_glitch = true;
-                (ppu as any).__tile_sel_glitch = true;
-                (ppu as any)._tileSelGlitch = true;
-              }
-            } catch {}
-          }
           that.tick(1);
-          try {
-            const ppu: any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu ?? (that as any);
-            if (ppu) {
-              (ppu as any).tile_sel_glitch = false;
-              (ppu as any).__tile_sel_glitch = false;
-              (ppu as any)._tileSelGlitch = false;
-            }
-          } catch {}
           that.pendingCycles = 3;
         } else if (kind==='LCDC_CGB_DOUBLE') {
           // CGB double-speed: preserve BG_EN(0x01) and LCD_EN(0x80) old for 2T, tile_sel_glitch any direction 2T per SameBoy 189-201
@@ -356,26 +308,7 @@ export class CPU {
           if (adv) that.tick(adv);
           const intermediate = (v & ~(0x01 | 0x80)) | (old & (0x01 | 0x80));
           try { raw.write8(addr, intermediate &0xff); } catch {}
-          const tileSelChanged = ((old ^ v) & 0x10) !== 0;
-          if (tileSelChanged) {
-            try {
-              const ppu: any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu ?? (that as any);
-              if (ppu) {
-                (ppu as any).tile_sel_glitch = true;
-                (ppu as any).__tile_sel_glitch = true;
-                (ppu as any)._tileSelGlitch = true;
-              }
-            } catch {}
-          }
           that.tick(2);
-          try {
-            const ppu: any = (that.rawBus as any)?.ppu ?? (that as any).ppu ?? (that as any).bus?.ppu ?? (that as any);
-            if (ppu) {
-              (ppu as any).tile_sel_glitch = false;
-              (ppu as any).__tile_sel_glitch = false;
-              (ppu as any)._tileSelGlitch = false;
-            }
-          } catch {}
           that.pendingCycles = 4;
           raw.write8(addr, v & 0xff);
         } else {
