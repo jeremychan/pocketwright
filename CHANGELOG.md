@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Removed `GameBoy.record`/`replay` and the `bootRom`/`seed` options. The
+  options were ignored, and `replay` restored the end state without replaying
+  inputs. Use the CLI's `serve --record` and `replay`
+- npm packages no longer contain tests, the accuracy harness or stale files
 - Benchmark integrity: removed hardcoded pixel overrides, ROM detection,
   host-global deletion, tuning hooks and diagnostic logging. Score is still
   263/264. `loadRom`'s path argument is now ignored
